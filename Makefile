@@ -1,0 +1,56 @@
+# TokenHound developer tasks. POSIX shell recipes only, so every target works on
+# macOS, Linux and Windows (Git Bash).
+
+SHELL := /bin/sh
+
+GO                    ?= go
+GOLANGCI_LINT         ?= golangci-lint
+GOLANGCI_LINT_VERSION := v2.15.0
+GORELEASER            ?= goreleaser
+GORELEASER_VERSION    := v2.20.2
+FUZZTIME              ?= 30s
+# The race detector needs cgo: on by default only when cgo is enabled.
+RACE                  ?= $(if $(filter 1,$(shell $(GO) env CGO_ENABLED)),-race,)
+EXE                   := $(shell $(GO) env GOEXE)
+
+.DEFAULT_GOAL := help
+
+.PHONY: help build test lint lint-selftest dash-lint fuzz cover snapshot tools release-tools
+
+help: ## List the available targets
+	@echo "Usage: make <target>"
+	@echo
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-14s %s\n", $$1, $$2 }'
+
+build: ## Build bin/tokenhound for this platform
+	$(GO) build -trimpath -o bin/tokenhound$(EXE) ./cmd/tokenhound
+
+test: ## Run all unit tests (with -race by default)
+	$(GO) test $(RACE) ./...
+
+lint: ## Run golangci-lint (architecture rules) and the errtext checker
+	@command -v $(GOLANGCI_LINT) >/dev/null 2>&1 || { echo "golangci-lint not found; run 'make tools'"; exit 2; }
+	$(GOLANGCI_LINT) run ./...
+	$(GO) run ./scripts/errtextlint ./...
+
+lint-selftest: ## Prove every forbidigo and depguard rule fires on its fixture
+	GOLANGCI_LINT=$(GOLANGCI_LINT) sh scripts/lint-selftest.sh
+
+dash-lint: ## Fail on em dash, en dash and ellipsis characters in tracked files
+	$(GO) run ./scripts/dashlint
+
+fuzz: ## Run each fuzz target for FUZZTIME (default 30s)
+	GO=$(GO) FUZZTIME=$(FUZZTIME) sh scripts/fuzz.sh
+
+cover: ## Print per-package test coverage
+	$(GO) test -cover -coverprofile=coverage.out ./...
+
+snapshot: ## Build snapshot binaries for 6 targets into dist/ (no publish)
+	@command -v $(GORELEASER) >/dev/null 2>&1 || { echo "goreleaser not found; run 'make release-tools'"; exit 2; }
+	$(GORELEASER) release --snapshot --clean
+
+tools: ## Install the pinned golangci-lint into GOBIN
+	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
+
+release-tools: ## Install the pinned goreleaser into GOBIN (for snapshot)
+	$(GO) install github.com/goreleaser/goreleaser/v2@$(GORELEASER_VERSION)

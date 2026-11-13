@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Repository skeleton: Go module, package layout, `tokenhound --help`.
+- Apache-2.0 licence for the code and CC0-1.0 for registry data; contributing,
+  security, governance and code of conduct documents.
+- Lint gates for architecture rules (secret reveal, HTTP clients, error text, stage
+  imports) with a self-test, a dash lint, a cross-OS CI matrix, CodeQL and GoReleaser
+  snapshot builds.
+
+[Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

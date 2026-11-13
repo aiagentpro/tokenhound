@@ -1,0 +1,330 @@
+# golangci-lint v2 configuration. The pinned version is GOLANGCI_LINT_VERSION in the Makefile.
+#
+# The forbidigo and depguard rules encode architecture rules AD-1, AD-3, AD-7 and AD-13
+# (see docs/adr/0001-architecture-rules.md). Every forbidigo pattern and every depguard
+# rule has a violating fixture under internal/lintcheck/testdata/src, listed in
+# internal/lintcheck/testdata/expect.txt; `make lint-selftest` fails if any rule stops
+# firing or fires on an allowed fixture. Change rules, fixtures and expect.txt together.
+#
+# forbidigo cannot see error values formatted through fmt verbs or passed to log/slog;
+# scripts/errtextlint (run by `make lint` and CI) covers that half of AD-3 text hygiene.
+version: "2"
+
+run:
+  # Exclusion paths are relative to go.mod, so the same rules apply to this module
+  # and to the self-test fixture module (which has its own go.mod).
+  relative-path-mode: gomod
+  tests: true
+
+linters:
+  default: standard
+  enable:
+    - depguard
+    - forbidigo
+    - misspell
+  settings:
+    forbidigo:
+      # With analyze-types, an expression is matched as <pkg name>.<Type>.<Method> or
+      # <pkg name>.<Ident>, and `pkg` is matched against the full import path.
+      analyze-types: true
+      forbid:
+        # AD-3: key material is revealed only where a request or fingerprint needs it.
+        - pattern: ^secret\.Secret\.Reveal$
+          pkg: ^github\.com/aiagentpro/tokenhound/internal/secret$
+          msg: "[AD-3 reveal] Secret.Reveal is allowed only in internal/verify, internal/detect, internal/netx and internal/gitx"
+        # AD-7: only internal/netx builds HTTP clients and transports. The Client and
+        # Transport types are banned outright, which covers &http.Client{},
+        # new(http.Transport) and http.DefaultTransport.(*http.Transport).Clone().
+        - pattern: ^http\.(DefaultClient|DefaultTransport|Get|Head|Post|PostForm|Client|Transport)$
+          pkg: ^net/http$
+          msg: "[AD-7 http] HTTP clients and transports are built only in internal/netx"
+        # AD-7: no raw dialing or proxying around netx.
+        - pattern: ^net\.(Dial|DialTimeout|DialTCP|DialUDP|DialIP|DialUnix|Dialer)$
+          pkg: ^net$
+          msg: "[AD-7 dial] network connections are opened only in internal/netx"
+        - pattern: ^tls\.(Dial|DialWithDialer|Dialer)$
+          pkg: ^crypto/tls$
+          msg: "[AD-7 dial] network connections are opened only in internal/netx"
+        - pattern: ^httputil\.(ReverseProxy|NewSingleHostReverseProxy)$
+          pkg: ^net/http/httputil$
+          msg: "[AD-7 dial] network connections are opened only in internal/netx"
+        # AD-3 text hygiene: foreign error text never reaches warnings or logs.
+        # Matches err.Error() on the error interface and on concrete *Error types.
+        - pattern: ^(error|[A-Za-z0-9_]+\.[A-Za-z0-9_]*Error)\.Error$
+          msg: "[AD-3 errtext] do not read error text; build warnings with warnx.From(err)"
+    depguard:
+      rules:
+        # AD-1: only internal/engine imports stage packages.
+        only-engine-imports-stages:
+          files:
+            - $all
+            - "!**/internal/engine/**"
+            - "!**/internal/source/**"
+            - "!**/internal/decode/**"
+            - "!**/internal/detect/**"
+            - "!**/internal/suppress/**"
+            - "!**/internal/verify/**"
+            - "!**/internal/enrich/**"
+            - "!**/internal/grade/**"
+            - "!**/internal/fixplan/**"
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/internal/source
+              desc: "[AD-1] only internal/engine imports stage packages"
+            - pkg: github.com/aiagentpro/tokenhound/internal/decode
+              desc: "[AD-1] only internal/engine imports stage packages"
+            - pkg: github.com/aiagentpro/tokenhound/internal/detect
+              desc: "[AD-1] only internal/engine imports stage packages"
+            - pkg: github.com/aiagentpro/tokenhound/internal/suppress
+              desc: "[AD-1] only internal/engine imports stage packages"
+            - pkg: github.com/aiagentpro/tokenhound/internal/verify
+              desc: "[AD-1] only internal/engine imports stage packages"
+            - pkg: github.com/aiagentpro/tokenhound/internal/enrich
+              desc: "[AD-1] only internal/engine imports stage packages"
+            - pkg: github.com/aiagentpro/tokenhound/internal/grade
+              desc: "[AD-1] only internal/engine imports stage packages"
+            - pkg: github.com/aiagentpro/tokenhound/internal/fixplan
+              desc: "[AD-1] only internal/engine imports stage packages"
+        # AD-1: stages never import each other, nor the engine.
+        stage-source:
+          files: ["**/internal/source/**"]
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/internal/engine
+              desc: "[AD-1] stages never import the engine"
+            - pkg: github.com/aiagentpro/tokenhound/internal/decode
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/detect
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/suppress
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/verify
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/enrich
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/grade
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/fixplan
+              desc: "[AD-1] stages never import each other"
+        stage-decode:
+          files: ["**/internal/decode/**"]
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/internal/engine
+              desc: "[AD-1] stages never import the engine"
+            - pkg: github.com/aiagentpro/tokenhound/internal/source
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/detect
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/suppress
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/verify
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/enrich
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/grade
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/fixplan
+              desc: "[AD-1] stages never import each other"
+        stage-detect:
+          files: ["**/internal/detect/**"]
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/internal/engine
+              desc: "[AD-1] stages never import the engine"
+            - pkg: github.com/aiagentpro/tokenhound/internal/source
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/decode
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/suppress
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/verify
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/enrich
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/grade
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/fixplan
+              desc: "[AD-1] stages never import each other"
+        stage-suppress:
+          files: ["**/internal/suppress/**"]
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/internal/engine
+              desc: "[AD-1] stages never import the engine"
+            - pkg: github.com/aiagentpro/tokenhound/internal/source
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/decode
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/detect
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/verify
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/enrich
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/grade
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/fixplan
+              desc: "[AD-1] stages never import each other"
+        stage-verify:
+          files: ["**/internal/verify/**"]
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/internal/engine
+              desc: "[AD-1] stages never import the engine"
+            - pkg: github.com/aiagentpro/tokenhound/internal/source
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/decode
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/detect
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/suppress
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/enrich
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/grade
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/fixplan
+              desc: "[AD-1] stages never import each other"
+        stage-enrich:
+          files: ["**/internal/enrich/**"]
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/internal/engine
+              desc: "[AD-1] stages never import the engine"
+            - pkg: github.com/aiagentpro/tokenhound/internal/source
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/decode
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/detect
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/suppress
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/verify
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/grade
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/fixplan
+              desc: "[AD-1] stages never import each other"
+        stage-grade:
+          files: ["**/internal/grade/**"]
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/internal/engine
+              desc: "[AD-1] stages never import the engine"
+            - pkg: github.com/aiagentpro/tokenhound/internal/source
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/decode
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/detect
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/suppress
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/verify
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/enrich
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/fixplan
+              desc: "[AD-1] stages never import each other"
+        stage-fixplan:
+          files: ["**/internal/fixplan/**"]
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/internal/engine
+              desc: "[AD-1] stages never import the engine"
+            - pkg: github.com/aiagentpro/tokenhound/internal/source
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/decode
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/detect
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/suppress
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/verify
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/enrich
+              desc: "[AD-1] stages never import each other"
+            - pkg: github.com/aiagentpro/tokenhound/internal/grade
+              desc: "[AD-1] stages never import each other"
+        # AD-13: front doors and shared packages reach the pipeline only through the
+        # public API (the root package, which is the one importer of internal/engine).
+        front-doors-use-public-api:
+          files:
+            - "**/cmd/**"
+            - "**/config/**"
+            - "**/report/**"
+            - "**/scripts/**"
+            - "**/internal/cli/**"
+            - "**/internal/candidate/**"
+            - "**/internal/hook/**"
+            - "**/internal/mcpserver/**"
+            - "**/internal/secret/**"
+            - "**/internal/warnx/**"
+            - "**/internal/netx/**"
+            - "**/internal/registry/**"
+            - "**/internal/gitx/**"
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/internal/engine
+              desc: "[AD-13] front doors call the public tokenhound API, never the engine"
+        # AD-3: internal/secret imports nothing from TokenHound.
+        secret-is-a-leaf:
+          files:
+            - "**/internal/secret/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound
+              desc: "[AD-3] internal/secret imports nothing from TokenHound"
+        # Spine: warnx and registry import nothing from TokenHound except the root model
+        # package.
+        infra-imports-only-model:
+          files:
+            - "**/internal/warnx/**"
+            - "**/internal/registry/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/
+              desc: "[spine] warnx and registry import only the root model package"
+        # Spine plus AD-3: netx and gitx import only the root model package and
+        # internal/secret (to hand held credentials to requests and to git).
+        # In lax mode the longest match wins, so the secret allow beats the module deny.
+        netx-gitx-imports-model-and-secret:
+          list-mode: lax
+          files:
+            - "**/internal/netx/**"
+            - "**/internal/gitx/**"
+            - "!$test"
+          allow:
+            - github.com/aiagentpro/tokenhound/internal/secret
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/
+              desc: "[spine] netx and gitx import only the root model package and internal/secret"
+        # Spine: report imports only the root package, the standard library and
+        # internal/netx (for alert reporters).
+        report-imports:
+          list-mode: strict
+          files:
+            - "**/report/**"
+            - "!$test"
+          allow:
+            - $gostd
+            - github.com/aiagentpro/tokenhound
+            - github.com/aiagentpro/tokenhound/internal/netx
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/
+              desc: "[spine] report imports only the root package, stdlib and internal/netx"
+
+  exclusions:
+    generated: lax
+    rules:
+      - path: ^internal/(verify|detect|netx|gitx|secret)/
+        linters: [forbidigo]
+        text: "AD-3 reveal"
+      - path: ^internal/netx/
+        linters: [forbidigo]
+        text: "AD-7 "
+      - path: ^internal/warnx/
+        linters: [forbidigo]
+        text: "AD-3 errtext"
+      - path: _test\.go$
+        linters: [forbidigo]
+        text: "AD-3 errtext"
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 0

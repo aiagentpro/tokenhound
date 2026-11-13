@@ -1,0 +1,44 @@
+name: Bug report
+description: Something does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Never paste a real key, token or credential, not even a revoked one. Use the
+        redacted form TokenHound prints. Security problems go to a private advisory.
+  - type: input
+    id: version
+    attributes:
+      label: TokenHound version
+      placeholder: "the Build line of tokenhound --help, or the commit you built"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Linux, Windows, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Output and exit code. Redact anything sensitive.
+    validations:
+      required: true

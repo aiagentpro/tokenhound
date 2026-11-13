@@ -1,0 +1,35 @@
+name: Surface to add
+description: Ask TokenHound to scan another place where agents or tools store keys.
+labels: [registry, surface]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Surfaces are data: one YAML file under registry/surfaces/. Never include a real
+        key or a config file containing one.
+  - type: input
+    id: tool
+    attributes:
+      label: Tool or agent
+      description: Name, website and the version you checked.
+    validations:
+      required: true
+  - type: textarea
+    id: paths
+    attributes:
+      label: Paths per OS
+      description: Where the tool stores keys on macOS, Linux and Windows.
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: File format
+      options: [json, jsonc, toml, yaml, ini, dotenv, shell-history, jsonl, other]
+    validations:
+      required: true
+  - type: textarea
+    id: fields
+    attributes:
+      label: Fields that hold keys
+      description: Key names or paths inside the file, with values replaced by placeholders.

@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/aiagentpro/tokenhound/security/advisories/new
+    about: Report vulnerabilities privately. Never post security issues or real keys publicly.

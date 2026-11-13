@@ -26,5 +26,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `tokenhound version` shows the version, commit, build date, registry snapshot and
   schema version; `tokenhound providers` lists every provider with its detectors,
   verify host and revoke URL. Both support `--format json`.
+- Finding and Report model in the root package (statuses with live, unverified and
+  dead classes, confidence, grades, locations, targets, warnings) and the JSON Schema
+  `docs/schema/report.v1.json` (`schema_version: 1`, USD with two decimals, RFC 3339
+  UTC times).
+- `internal/secret.Secret`, an opaque key type whose every print, marshal and log
+  path shows only the redacted form (`sk-pro...a1b2 (51)`), never more than half of
+  a key; the `th_` fingerprint id; `internal/warnx` warnings built from error codes
+  without error text; and the internal detect-to-verify candidate envelope.
 
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

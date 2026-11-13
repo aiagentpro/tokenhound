@@ -6,12 +6,14 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
 
+	"github.com/aiagentpro/tokenhound"
 	regdata "github.com/aiagentpro/tokenhound/registry"
 )
 
@@ -154,6 +156,30 @@ func TestUnknownSchemeSkipsProviderOnly(t *testing.T) {
 	}
 	if _, ok := r.Provider("foo"); ok {
 		t.Error("skipped provider foo is loaded")
+	}
+}
+
+// TestLoaderWarningIsReportWarning asserts loader warnings are report warnings whose
+// code is documented in the report schema.
+func TestLoaderWarningIsReportWarning(t *testing.T) {
+	_, warns, err := Load(baseFS(t, map[string]string{
+		"providers/x.yaml": onDisk(t, "testdata/load/unknown-scheme.yaml"),
+	}))
+	if err != nil {
+		t.Fatalf("Load: %v", err)
+	}
+	if len(warns) != 1 {
+		t.Fatalf("warnings = %+v, want 1", warns)
+	}
+	w := warns[0]
+	if reflect.TypeOf(w) != reflect.TypeFor[tokenhound.Warning]() {
+		t.Errorf("Warning is %T, want tokenhound.Warning", w)
+	}
+	if !slices.Contains(tokenhound.WarningCodes(), w.Code) {
+		t.Errorf("loader code %q is not in tokenhound.WarningCodes() %v", w.Code, tokenhound.WarningCodes())
+	}
+	if CodeEntrySkipped != "registry_entry_skipped" {
+		t.Errorf("CodeEntrySkipped = %q", CodeEntrySkipped)
 	}
 }
 

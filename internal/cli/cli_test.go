@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -15,6 +16,7 @@ import (
 
 	"github.com/spf13/pflag"
 
+	"github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	regdata "github.com/aiagentpro/tokenhound/registry"
 )
@@ -92,10 +94,17 @@ func testDeps(loader func() (*registry.Registry, []registry.Warning, error)) dep
 		goarch:        "amd64",
 		loadRegistry:  loader,
 		stdin:         strings.NewReader(""),
-		scan:          scanReport,
+		scan:          offlineScan,
 		lookupEnv:     func(string) (string, bool) { return "", false },
 		userConfigDir: func() (string, error) { return "", errNoUserDir },
 	}
+}
+
+// offlineScan is the scan seam of tests: it forces verification off, so no test can
+// reach a real provider by accident. Tests of live verification use liveScan.
+func offlineScan(ctx context.Context, opts tokenhound.Options) (*tokenhound.Report, error) {
+	opts.Verify.Disabled = true
+	return scanReport(ctx, opts)
 }
 
 var errNoUserDir = errors.New("no user config directory in tests")

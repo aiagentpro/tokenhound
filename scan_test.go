@@ -35,6 +35,7 @@ func TestScanExample(t *testing.T) {
 	}
 
 	results, err := tokenhound.Scan(context.Background(), tokenhound.Options{
+		Verify:          tokenhound.VerifyOptions{Disabled: true},
 		Sources:         []tokenhound.Source{tokenhound.Path(dir), tokenhound.Reader("-", strings.NewReader(text))},
 		IncludeTestKeys: true,
 		Deterministic:   true,
@@ -90,6 +91,7 @@ func TestScanSuppressesTestKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	results, err := tokenhound.Scan(context.Background(), tokenhound.Options{
+		Verify:  tokenhound.VerifyOptions{Disabled: true},
 		Sources: []tokenhound.Source{tokenhound.Reader("-", strings.NewReader("k="+key))},
 	})
 	if err != nil {
@@ -111,6 +113,7 @@ func TestScanTimeout(t *testing.T) {
 	const timeout = 100 * time.Millisecond
 	start := time.Now()
 	results, err := tokenhound.Scan(context.Background(), tokenhound.Options{
+		Verify:  tokenhound.VerifyOptions{Disabled: true},
 		Sources: []tokenhound.Source{tokenhound.Reader("-", pr)},
 		Timeout: timeout,
 	})
@@ -175,7 +178,7 @@ func TestScanFilesScanned(t *testing.T) {
 		{tokenhound.Path(dir), 3},
 		{tokenhound.Reader("-", strings.NewReader("x")), 1},
 	} {
-		results, err := tokenhound.Scan(context.Background(), tokenhound.Options{Sources: []tokenhound.Source{tc.src}})
+		results, err := tokenhound.Scan(context.Background(), tokenhound.Options{Sources: []tokenhound.Source{tc.src}, Verify: tokenhound.VerifyOptions{Disabled: true}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -213,6 +216,7 @@ func TestScanNeverReadsConfig(t *testing.T) {
 	t.Setenv("TOKENHOUND_VERIFY", "false")
 	t.Setenv("TOKENHOUND_TIMEOUT", "1ns")
 	results, err := tokenhound.Scan(context.Background(), tokenhound.Options{
+		Verify:          tokenhound.VerifyOptions{Disabled: true},
 		Sources:         []tokenhound.Source{tokenhound.Path(dir)},
 		IncludeTestKeys: true,
 	})
@@ -240,6 +244,7 @@ func TestScanLimitsAndWarnings(t *testing.T) {
 	}
 	extra := tokenhound.Warning{Code: tokenhound.CodeUntrustedConfigKey, Location: "tokenhound.yaml:1:ping", DetailCode: "project_tier"}
 	results, err := tokenhound.Scan(context.Background(), tokenhound.Options{
+		Verify:   tokenhound.VerifyOptions{Disabled: true},
 		Sources:  []tokenhound.Source{tokenhound.Path(dir), tokenhound.Reader("-", strings.NewReader(strings.Repeat("y", 65)))},
 		Limits:   tokenhound.Limits{MaxFileBytes: 64},
 		Warnings: []tokenhound.Warning{extra},

@@ -7,9 +7,10 @@ import "time"
 // environment variables and flags into them, and Scan itself never reads a config
 // file or the environment. Zero numeric values mean the default.
 //
-// In this version Scan consumes Limits.MaxFileBytes, Limits.DecodeMaxDepth and
-// Warnings; the other values are handed to the stages that use them (verification,
-// pricing, grading, hooks, alerts and the network client) as those land.
+// In this version Scan consumes Verify, Network (proxy, CA bundle and AllowHosts for
+// verification), Limits.MaxFileBytes, Limits.DecodeMaxDepth and Warnings; the other
+// values are handed to the stages that use them (pricing, grading, hooks and alerts)
+// as those land.
 
 // VerifyOptions configures key verification.
 type VerifyOptions struct {

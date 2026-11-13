@@ -170,3 +170,6 @@ Langfuse, Helicone and Cerebras are detect-only in v1.0: their findings carry no
 verify spec, so they are never sent anywhere. Every verify URL is checked in CI
 against a denylist of generation endpoints (`/chat/completions`, `/messages`,
 `/embeddings` and similar), so verification stays read-only.
+
+How each key is checked, the auth schemes and every verify endpoint are in
+[verification.md](verification.md).

@@ -18,17 +18,23 @@
     "anthropic": {
       "name": "Anthropic",
       "revoke_url": "https://console.anthropic.com/settings/keys",
-      "rotate_doc": "https://support.anthropic.com/en/articles/9767949-api-key-best-practices-keeping-your-keys-safe-and-secure"
+      "rotate_doc": "https://support.anthropic.com/en/articles/9767949-api-key-best-practices-keeping-your-keys-safe-and-secure",
+      "verify_host": "api.anthropic.com",
+      "verify_note": "read-only GET call to api.anthropic.com (models)"
     },
     "aws": {
       "name": "AWS (Amazon Bedrock)",
       "revoke_url": "https://console.aws.amazon.com/iam/home#/security_credentials",
-      "rotate_doc": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id-credentials-access-keys-update.html"
+      "rotate_doc": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id-credentials-access-keys-update.html",
+      "verify_host": "bedrock.us-east-1.amazonaws.com",
+      "verify_note": "read-only GET call to bedrock.us-east-1.amazonaws.com (foundation models)"
     },
     "azure-openai": {
       "name": "Azure OpenAI",
       "revoke_url": "https://portal.azure.com/",
-      "rotate_doc": "https://learn.microsoft.com/en-us/azure/ai-services/rotate-keys"
+      "rotate_doc": "https://learn.microsoft.com/en-us/azure/ai-services/rotate-keys",
+      "verify_host": "*.openai.azure.com",
+      "verify_note": "read-only GET call to *.openai.azure.com (models)"
     },
     "cerebras": {
       "name": "Cerebras",
@@ -38,12 +44,16 @@
     "cohere": {
       "name": "Cohere",
       "revoke_url": "https://dashboard.cohere.com/api-keys",
-      "rotate_doc": "https://docs.cohere.com/reference/about"
+      "rotate_doc": "https://docs.cohere.com/reference/about",
+      "verify_host": "api.cohere.com",
+      "verify_note": "read-only GET call to api.cohere.com (models)"
     },
     "deepseek": {
       "name": "DeepSeek",
       "revoke_url": "https://platform.deepseek.com/api_keys",
-      "rotate_doc": "https://api-docs.deepseek.com/"
+      "rotate_doc": "https://api-docs.deepseek.com/",
+      "verify_host": "api.deepseek.com",
+      "verify_note": "read-only GET call to api.deepseek.com (models)"
     },
     "elevenlabs": {
       "name": "ElevenLabs",
@@ -61,17 +71,23 @@
     "google-gemini": {
       "name": "Google Gemini",
       "revoke_url": "https://aistudio.google.com/app/apikey",
-      "rotate_doc": "https://cloud.google.com/docs/authentication/api-keys-best-practices"
+      "rotate_doc": "https://cloud.google.com/docs/authentication/api-keys-best-practices",
+      "verify_host": "generativelanguage.googleapis.com",
+      "verify_note": "read-only GET call to generativelanguage.googleapis.com (models)"
     },
     "google-vertex": {
       "name": "Google Vertex AI",
       "revoke_url": "https://console.cloud.google.com/apis/credentials",
-      "rotate_doc": "https://cloud.google.com/docs/authentication/api-keys-best-practices"
+      "rotate_doc": "https://cloud.google.com/docs/authentication/api-keys-best-practices",
+      "verify_host": "aiplatform.googleapis.com",
+      "verify_note": "read-only GET call to aiplatform.googleapis.com (models)"
     },
     "groq": {
       "name": "Groq",
       "revoke_url": "https://console.groq.com/keys",
-      "rotate_doc": "https://console.groq.com/docs/quickstart"
+      "rotate_doc": "https://console.groq.com/docs/quickstart",
+      "verify_host": "api.groq.com",
+      "verify_note": "read-only GET call to api.groq.com (models)"
     },
     "helicone": {
       "name": "Helicone",
@@ -81,7 +97,9 @@
     "huggingface": {
       "name": "Hugging Face",
       "revoke_url": "https://huggingface.co/settings/tokens",
-      "rotate_doc": "https://huggingface.co/docs/hub/security-tokens"
+      "rotate_doc": "https://huggingface.co/docs/hub/security-tokens",
+      "verify_host": "huggingface.co",
+      "verify_note": "read-only GET call to huggingface.co (whoami v2)"
     },
     "jina": {
       "name": "Jina AI",
@@ -101,22 +119,30 @@
     "mistral": {
       "name": "Mistral AI",
       "revoke_url": "https://console.mistral.ai/api-keys",
-      "rotate_doc": "https://docs.mistral.ai/getting-started/quickstart/"
+      "rotate_doc": "https://docs.mistral.ai/getting-started/quickstart/",
+      "verify_host": "api.mistral.ai",
+      "verify_note": "read-only GET call to api.mistral.ai (models)"
     },
     "openai": {
       "name": "OpenAI",
       "revoke_url": "https://platform.openai.com/api-keys",
-      "rotate_doc": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety"
+      "rotate_doc": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
+      "verify_host": "api.openai.com",
+      "verify_note": "read-only GET call to api.openai.com (models)"
     },
     "openrouter": {
       "name": "OpenRouter",
       "revoke_url": "https://openrouter.ai/settings/keys",
-      "rotate_doc": "https://openrouter.ai/docs/api-reference/authentication"
+      "rotate_doc": "https://openrouter.ai/docs/api-reference/authentication",
+      "verify_host": "openrouter.ai",
+      "verify_note": "read-only GET call to openrouter.ai (key)"
     },
     "perplexity": {
       "name": "Perplexity",
       "revoke_url": "https://www.perplexity.ai/settings/api",
-      "rotate_doc": "https://docs.perplexity.ai/guides/getting-started"
+      "rotate_doc": "https://docs.perplexity.ai/guides/getting-started",
+      "verify_host": "api.perplexity.ai",
+      "verify_note": "read-only GET call to api.perplexity.ai (models)"
     },
     "pinecone": {
       "name": "Pinecone",
@@ -146,7 +172,9 @@
     "xai": {
       "name": "xAI",
       "revoke_url": "https://console.x.ai/",
-      "rotate_doc": "https://docs.x.ai/docs/overview"
+      "rotate_doc": "https://docs.x.ai/docs/overview",
+      "verify_host": "api.x.ai",
+      "verify_note": "read-only GET call to api.x.ai (models)"
     }
   },
   "detectors": {

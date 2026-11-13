@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aiagentpro/tokenhound/internal/engine"
+	"github.com/aiagentpro/tokenhound/internal/netx"
 )
 
 // Errors returned by Scan.
@@ -124,6 +125,17 @@ func Scan(ctx context.Context, opts Options) (*Results, error) {
 		MaxFileBytes:    opts.Limits.MaxFileBytes,
 		DecodeMaxDepth:  opts.Limits.DecodeMaxDepth,
 		ExtraWarnings:   slices.Clone(opts.Warnings),
+
+		VerifyEnabled:        !opts.Verify.Disabled,
+		VerifyMaxConcurrency: opts.Verify.MaxConcurrency,
+		VerifyTimeout:        opts.Verify.Timeout,
+		Network: netx.Config{
+			HTTPSProxy: opts.Network.HTTPSProxy,
+			NoProxy:    opts.Network.NoProxy,
+			CABundle:   slices.Clone(opts.Network.CABundle),
+			FromEnv:    opts.Network.FromEnv,
+		},
+		AllowHosts: slices.Clone(opts.Network.AllowHosts),
 	}
 	for i, s := range opts.Sources {
 		spec, ok := s.spec()

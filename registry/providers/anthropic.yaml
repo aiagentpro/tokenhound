@@ -31,6 +31,17 @@ patterns:
     test_marker: {position: start, encoding: plain}
     negative_examples:
       - "sk-ant-admin01-..."
+    # Read-only: reads the organization the admin key belongs to. Admin keys cannot
+    # call the models endpoint. The endpoint and the dead status are unconfirmed
+    # against the live service (see docs/verification.md).
+    verify:
+      method: GET
+      url: https://api.anthropic.com/v1/organizations/me
+      auth: {scheme: header, name: x-api-key}
+      headers: {anthropic-version: "2023-06-01"}
+      live_when: {status: [200]}
+      dead_when: {status: [401]}
+      rate: {per_second: 2, burst: 2}
 
 # Read-only: lists the models the key can use. Never a generation call.
 verify:

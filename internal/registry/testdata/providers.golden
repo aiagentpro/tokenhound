@@ -48,7 +48,32 @@
       },
       "negative_examples": [
         "sk-ant-admin01-..."
-      ]
+      ],
+      "verify": {
+        "method": "GET",
+        "url": "https://api.anthropic.com/v1/organizations/me",
+        "auth": {
+          "scheme": "header",
+          "name": "x-api-key"
+        },
+        "headers": {
+          "anthropic-version": "2023-06-01"
+        },
+        "live_when": {
+          "status": [
+            200
+          ]
+        },
+        "dead_when": {
+          "status": [
+            401
+          ]
+        },
+        "rate": {
+          "per_second": 2,
+          "burst": 2
+        }
+      }
     }
   ],
   "verify": {

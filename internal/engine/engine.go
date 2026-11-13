@@ -19,6 +19,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/enrich"
 	"github.com/aiagentpro/tokenhound/internal/fixplan"
 	"github.com/aiagentpro/tokenhound/internal/grade"
+	"github.com/aiagentpro/tokenhound/internal/netx"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/source"
 	"github.com/aiagentpro/tokenhound/internal/suppress"
@@ -100,6 +101,18 @@ type Config struct {
 	// DecodeMaxDepth bounds nested decoding (limits.decode_max_depth); 0 or less
 	// means the decoder default (3).
 	DecodeMaxDepth int
+	// VerifyEnabled selects the live verify adapter when Adapters.Verify is empty; the
+	// zero value keeps verification off.
+	VerifyEnabled bool
+	// VerifyMaxConcurrency caps concurrent verify calls (0: the verifier default, 8).
+	VerifyMaxConcurrency int
+	// VerifyTimeout bounds one verify call (0: the verifier default, 10s).
+	VerifyTimeout time.Duration
+	// Network is the transport configuration of the verify client (proxy, CA bundle,
+	// and the DialAddrs test hook, which only tests set).
+	Network netx.Config
+	// AllowHosts are extra hosts the verify client may reach.
+	AllowHosts []string
 }
 
 // Errors returned by Start.
@@ -198,6 +211,14 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 	return r, nil
 }
 
+// verifyDefault is the verify adapter used when Adapters.Verify is empty.
+func (r *Run) verifyDefault() string {
+	if r.cfg.VerifyEnabled {
+		return verify.Live
+	}
+	return defaults.Verify
+}
+
 func pick(name, def string) string {
 	if name == "" {
 		return def
@@ -238,8 +259,13 @@ func (r *Run) buildStages() error {
 		}); err != nil {
 		return err
 	}
-	if r.st.verifier, err = lookup("verify", pick(a.Verify, defaults.Verify), verify.Lookup,
-		func(f verify.Factory) (verify.Verifier, error) { return f(verify.Options{}) }); err != nil {
+	if r.st.verifier, err = lookup("verify", pick(a.Verify, r.verifyDefault()), verify.Lookup,
+		func(f verify.Factory) (verify.Verifier, error) {
+			return f(verify.Options{
+				Registry: r.reg, Network: r.cfg.Network, AllowHosts: r.cfg.AllowHosts,
+				Timeout: r.cfg.VerifyTimeout, MaxConcurrency: r.cfg.VerifyMaxConcurrency,
+			})
+		}); err != nil {
 		return err
 	}
 	if r.st.enricher, err = lookup("enrich", pick(a.Enrich, defaults.Enrich), enrich.Lookup,
@@ -409,6 +435,11 @@ func (r *Run) run(parent context.Context) {
 				c := it.cand
 				r.st.supp.Suppress(&c)
 				f := r.st.verifier.Verify(ctx, c)
+				// A not-verified result tells a reader nothing new, so only a result
+				// verification actually produced is announced.
+				if f.Status != model.StatusNotVerified && (f.Status != c.Finding.Status || f.Verified != c.Finding.Verified) {
+					r.event(model.Event{Kind: model.EventStatusUpdated, ID: f.ID, Provider: f.Provider, Detector: f.Detector, Redacted: f.Redacted})
+				}
 				r.st.enricher.Enrich(ctx, &f)
 				select {
 				case finds <- f:
@@ -484,7 +515,11 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 	// self-sufficient.
 	addRegistryProvider := func(id string) {
 		if p, ok := r.reg.Provider(id); ok {
-			rep.Providers[id] = model.ProviderInfo{Name: p.Name, RevokeURL: p.RevokeURL, RotateDoc: p.RotateDoc}
+			info := model.ProviderInfo{Name: p.Name, RevokeURL: p.RevokeURL, RotateDoc: p.RotateDoc}
+			if host, note, ok := verify.Describe(p); ok {
+				info.VerifyHost, info.VerifyNote = host, note
+			}
+			rep.Providers[id] = info
 		}
 	}
 	// The built-in generic detector has no registry entry, so its facts come from

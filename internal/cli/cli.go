@@ -200,6 +200,8 @@ func (a *app) preRun(cmd *cobra.Command, args []string) error {
 	default:
 		return usageErrorf("unknown log format %q (use text or json)", a.flags.logFormat)
 	}
+	// Stages log through the default logger (verify logs one debug line per call).
+	slog.SetDefault(a.log)
 	// `tokenhound help` never loads config, so a broken config cannot block help.
 	// (--help never reaches preRun: cobra prints help before running hooks.)
 	if isHelpCmd(cmd) {

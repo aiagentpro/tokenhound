@@ -281,6 +281,12 @@ type ProviderInfo struct {
 	Name      string `json:"name"`
 	RevokeURL string `json:"revoke_url,omitempty"`
 	RotateDoc string `json:"rotate_doc,omitempty"`
+	// VerifyHost is the host a read-only verification call goes to ("*" marks a
+	// templated label), for providers that have a verify block.
+	VerifyHost string `json:"verify_host,omitempty"`
+	// VerifyNote says in one short phrase how keys are checked, for example
+	// "read-only GET call to api.openai.com (models)".
+	VerifyNote string `json:"verify_note,omitempty"`
 }
 
 // DetectorInfo describes a detector referenced by a finding.

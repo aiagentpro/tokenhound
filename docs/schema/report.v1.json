@@ -191,7 +191,9 @@
       "properties": {
         "name": {"type": "string"},
         "revoke_url": {"type": "string"},
-        "rotate_doc": {"type": "string"}
+        "rotate_doc": {"type": "string"},
+        "verify_host": {"type": "string"},
+        "verify_note": {"type": "string"}
       }
     },
     "detector_info": {

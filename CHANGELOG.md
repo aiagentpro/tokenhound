@@ -154,6 +154,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unpaired `low` finding, a lone public key yields nothing. CI tests count the
   providers (at least 25, all FR-1.2 ids) and reject any `verify.url` path on the
   generation endpoint denylist.
+- Live verification (`internal/verify`, adapter `live`): one read-only request per
+  finding id, built only from the registry `verify` block (per-pattern block first)
+  and signed by an auth scheme (`bearer`, `header`, `query`, `basic`, `azure-key`,
+  `gcp-key`, stdlib `aws-sigv4`), sent through `netx` purpose `verify`. Responses map
+  to `live`, `dead` or `unknown` (`unexpected_response`, `redirect`, `timeout`,
+  `network_error`); 429 backs off exponentially (`Retry-After` honoured, 3 retries)
+  and ends `rate-limited`. Per-provider token bucket, run-wide concurrency cap,
+  in-memory cache with singleflight, capped evidence extraction (`org`, `tier`,
+  `scopes`, `limits`) that drops any value holding a key part, `status-updated`
+  events, Report `providers.<id>.verify_host` and `verify_note`, a read-only
+  per-pattern block for Anthropic admin keys, and `docs/verification.md` listing every
+  endpoint as unconfirmed against live services. `--no-verify`, `verify: false` and
+  `TOKENHOUND_VERIFY=false` still make zero dials.
 
 ### Changed
 

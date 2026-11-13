@@ -1,0 +1,26 @@
+{
+  "providers": [
+    {
+      "id": "anthropic",
+      "name": "Anthropic",
+      "detectors": [
+        "admin-key",
+        "api-key"
+      ],
+      "verify_host": "api.anthropic.com",
+      "revoke_url": "https://console.anthropic.com/settings/keys"
+    },
+    {
+      "id": "openai",
+      "name": "OpenAI",
+      "detectors": [
+        "admin-key",
+        "project-key",
+        "service-account-key",
+        "user-key"
+      ],
+      "verify_host": "api.openai.com",
+      "revoke_url": "https://platform.openai.com/api-keys"
+    }
+  ]
+}

@@ -1,0 +1,71 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+)
+
+// usageError is a command line mistake: printed as one line plus the correct form,
+// exit 2. Its message is built only from fixed TokenHound text and the user's own
+// input, never from foreign error text (AD-3).
+type usageError struct{ msg string }
+
+func (e *usageError) Error() string { return e.msg }
+
+func usageErrorf(format string, args ...any) error {
+	return &usageError{msg: fmt.Sprintf(format, args...)}
+}
+
+// fatalError is a runtime failure: printed as one line without a usage line, exit 2.
+type fatalError struct{ msg string }
+
+func (e *fatalError) Error() string { return e.msg }
+
+// noArgs rejects positional arguments the way cobra.NoArgs does, as a usage error.
+// On the root it reports an unknown verb.
+func noArgs(cmd *cobra.Command, args []string) error {
+	if len(args) > 0 {
+		return usageErrorf("unknown command %q for %q", args[0], cmd.CommandPath())
+	}
+	return nil
+}
+
+// flagError turns a pflag parse error into a usage error. The message is rebuilt from
+// the typed error's fields (the user's input), so no foreign error text is read.
+func flagError(_ *cobra.Command, err error) error {
+	if errors.Is(err, pflag.ErrHelp) {
+		return err
+	}
+	var notExist *pflag.NotExistError
+	var valueRequired *pflag.ValueRequiredError
+	var invalidValue *pflag.InvalidValueError
+	var invalidSyntax *pflag.InvalidSyntaxError
+	switch {
+	case errors.As(err, &notExist):
+		if short := notExist.GetSpecifiedShortnames(); short != "" {
+			return usageErrorf("unknown shorthand flag: %q in -%s", firstRune(notExist.GetSpecifiedName()), short)
+		}
+		return usageErrorf("unknown flag: --%s", notExist.GetSpecifiedName())
+	case errors.As(err, &valueRequired):
+		if short := valueRequired.GetSpecifiedShortnames(); short != "" {
+			return usageErrorf("flag needs an argument: %q in -%s", firstRune(valueRequired.GetSpecifiedName()), short)
+		}
+		return usageErrorf("flag needs an argument: --%s", valueRequired.GetSpecifiedName())
+	case errors.As(err, &invalidValue):
+		name := "--" + invalidValue.GetFlag().Name
+		return usageErrorf("invalid argument %q for %q flag", invalidValue.GetValue(), name)
+	case errors.As(err, &invalidSyntax):
+		return usageErrorf("bad flag syntax: %s", invalidSyntax.GetSpecifiedFlag())
+	}
+	return &usageError{msg: "invalid command line"}
+}
+
+func firstRune(s string) rune {
+	for _, r := range s {
+		return r
+	}
+	return '?'
+}

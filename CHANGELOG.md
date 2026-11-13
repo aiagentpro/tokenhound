@@ -20,5 +20,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Anthropic (API and admin keys), a validating loader that reports
   `file:line: field: message`, `_template.yaml`, the `tools/testkeys` generator,
   `make registry-test` and the `make registry-ids` id stability check.
+- CLI root with global flags (`--format`, `--config`, `--no-verify`, `--deterministic`,
+  `--no-color`, `--plain`, `--quiet`, `-v/--verbose`, `--log-format text|json`),
+  `log/slog` logging to stderr and one-line usage errors with the correct form (exit 2).
+- `tokenhound version` shows the version, commit, build date, registry snapshot and
+  schema version; `tokenhound providers` lists every provider with its detectors,
+  verify host and revoke URL. Both support `--format json`.
 
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

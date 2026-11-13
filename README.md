@@ -28,6 +28,17 @@ Or install straight into your `GOBIN`:
 go install github.com/aiagentpro/tokenhound/cmd/tokenhound@latest
 ```
 
+## Usage
+
+```sh
+tokenhound version                     # version, build and registry snapshot
+tokenhound providers                   # providers and detectors this binary knows
+tokenhound providers --format json     # the same as JSON
+```
+
+Every command accepts `--format`, `--log-format text|json` and `-v` for debug logs.
+A usage error prints one line saying what is wrong and the correct form, and exits 2.
+
 ## Development
 
 ```sh

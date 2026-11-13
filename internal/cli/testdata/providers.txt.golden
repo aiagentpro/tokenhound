@@ -1,0 +1,3 @@
+ID         NAME       DETECTORS                                           VERIFY HOST        REVOKE URL
+anthropic  Anthropic  admin-key,api-key                                   api.anthropic.com  https://console.anthropic.com/settings/keys
+openai     OpenAI     admin-key,project-key,service-account-key,user-key  api.openai.com     https://platform.openai.com/api-keys

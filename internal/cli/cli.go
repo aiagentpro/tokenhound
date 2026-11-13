@@ -1,11 +1,16 @@
 package cli
 
 import (
+	"errors"
 	"io"
+	"log/slog"
+	"runtime"
 	"runtime/debug"
 	"strings"
 
 	"github.com/spf13/cobra"
+
+	"github.com/aiagentpro/tokenhound/internal/registry"
 )
 
 // Build metadata, injected at link time by GoReleaser through ldflags:
@@ -26,30 +31,159 @@ const (
 	ExitUsage = 2
 )
 
-// NewRoot returns the root command. Verbs are added by later stories.
-func NewRoot(stdout, stderr io.Writer) *cobra.Command {
-	root := &cobra.Command{
-		Use:           "tokenhound",
-		Short:         "Find leaked AI keys before attackers do",
-		Long:          longHelp(),
-		SilenceErrors: true,
-		SilenceUsage:  true,
-		Args:          cobra.NoArgs,
-		RunE: func(cmd *cobra.Command, _ []string) error {
-			return cmd.Help()
-		},
-	}
-	root.SetOut(stdout)
-	root.SetErr(stderr)
-	return root
-}
-
 // Defaults that mean "not injected by ldflags".
 const (
 	defaultVersion = "dev"
 	defaultCommit  = "none"
 	defaultDate    = "unknown"
 )
+
+// Log formats accepted by --log-format.
+const (
+	logFormatText = "text"
+	logFormatJSON = "json"
+)
+
+// deps are the time-, OS-, toolchain- and data-dependent inputs of the CLI, injected
+// so tests are byte-stable on every OS.
+type deps struct {
+	buildInfo    func() (version, commit, date string)
+	goVersion    string
+	goos         string
+	goarch       string
+	loadRegistry func() (*registry.Registry, []registry.Warning, error)
+}
+
+// defaultDeps returns the production dependencies.
+func defaultDeps() deps {
+	return deps{
+		buildInfo:    BuildInfo,
+		goVersion:    runtime.Version(),
+		goos:         runtime.GOOS,
+		goarch:       runtime.GOARCH,
+		loadRegistry: registry.Default,
+	}
+}
+
+// globals holds the persistent flags every verb accepts. --config, --no-verify,
+// --deterministic, --no-color and --plain are parsed and stored only until the
+// stories that use them land.
+type globals struct {
+	format        string
+	config        string
+	noVerify      bool
+	deterministic bool
+	noColor       bool
+	plain         bool
+	quiet         bool
+	verbose       bool
+	logFormat     string
+}
+
+// app is the state of one CLI invocation: flags, the resolved output format, the
+// logger and the injected dependencies. Nothing here is process-global.
+type app struct {
+	stdout, stderr io.Writer
+	deps           deps
+	flags          globals
+	format         string
+	log            *slog.Logger
+}
+
+// NewRoot returns the root command with production dependencies.
+func NewRoot(stdout, stderr io.Writer) *cobra.Command {
+	return newApp(stdout, stderr, defaultDeps()).root()
+}
+
+func newApp(stdout, stderr io.Writer, d deps) *app {
+	return &app{
+		stdout: stdout,
+		stderr: stderr,
+		deps:   d,
+		format: formatTerminal,
+		// Replaced in PersistentPreRunE; discards until flags are known.
+		log: slog.New(slog.DiscardHandler),
+	}
+}
+
+// root builds the command tree.
+func (a *app) root() *cobra.Command {
+	root := &cobra.Command{
+		Use:                "tokenhound",
+		Short:              "Find leaked AI keys before attackers do",
+		Long:               "TokenHound finds leaked AI keys, verifies them safely and prices the exposure.",
+		SilenceErrors:      true,
+		SilenceUsage:       true,
+		DisableSuggestions: true,
+		Args:               noArgs,
+		PersistentPreRunE:  a.preRun,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return cmd.Help()
+		},
+	}
+	root.CompletionOptions.DisableDefaultCmd = true
+	root.SetOut(a.stdout)
+	root.SetErr(a.stderr)
+	root.SetFlagErrorFunc(flagError)
+
+	pf := root.PersistentFlags()
+	pf.StringVar(&a.flags.format, "format", formatTerminal, "output format ("+strings.Join(formats, ", ")+")")
+	pf.StringVar(&a.flags.config, "config", "", "path to a tokenhound.yaml config file")
+	pf.BoolVar(&a.flags.noVerify, "no-verify", false, "do not verify keys (offline)")
+	pf.BoolVar(&a.flags.deterministic, "deterministic", false, "zero durations and pin timestamps for byte-stable output")
+	pf.BoolVar(&a.flags.noColor, "no-color", false, "disable colour output")
+	pf.BoolVar(&a.flags.plain, "plain", false, "accepted; plain output arrives with later commands")
+	pf.BoolVar(&a.flags.quiet, "quiet", false, "log errors only")
+	pf.BoolVarP(&a.flags.verbose, "verbose", "v", false, "log debug messages")
+	pf.StringVar(&a.flags.logFormat, "log-format", logFormatText, "log format (text or json)")
+
+	root.AddCommand(a.versionCmd(), a.providersCmd())
+	return root
+}
+
+// preRun validates the global flags and builds the logger. It runs before every verb.
+func (a *app) preRun(cmd *cobra.Command, _ []string) error {
+	f, err := parseFormat(a.flags.format, implementedFormats(cmd))
+	if err != nil {
+		return err
+	}
+	a.format = f
+
+	level := slog.LevelInfo
+	switch {
+	case a.flags.verbose:
+		level = slog.LevelDebug
+	case a.flags.quiet:
+		level = slog.LevelError
+	}
+	opts := &slog.HandlerOptions{Level: level}
+	switch a.flags.logFormat {
+	case logFormatText:
+		a.log = slog.New(slog.NewTextHandler(asciiWriter{w: a.stderr}, opts))
+	case logFormatJSON:
+		a.log = slog.New(slog.NewJSONHandler(asciiWriter{w: a.stderr, json: true}, opts))
+	default:
+		return usageErrorf("unknown log format %q (use text or json)", a.flags.logFormat)
+	}
+	return nil
+}
+
+// loadRegistry loads the registry through deps, logging warnings. A load failure is
+// fatal and carries no loader text (AD-3).
+func (a *app) loadRegistry() (*registry.Registry, error) {
+	reg, warnings, err := a.deps.loadRegistry()
+	if err != nil || reg == nil {
+		return nil, &fatalError{msg: "embedded registry failed to load"}
+	}
+	for _, w := range warnings {
+		a.log.Warn("registry entry skipped",
+			slog.String("code", w.Code),
+			slog.String("location", w.Location),
+			slog.String("detail_code", w.DetailCode))
+	}
+	a.log.Debug("registry loaded", slog.String("snapshot", reg.Snapshot().Version))
+	return reg, nil
+}
 
 // BuildInfo returns the version, commit and date of this binary: the ldflags values
 // when set, otherwise the values recorded by the Go toolchain.
@@ -79,25 +213,53 @@ func resolveBuild(version, commit, date string, info *debug.BuildInfo, ok bool) 
 	return version, commit, date
 }
 
-// longHelp returns the root help text, which carries the build metadata until the
-// version verb lands (Story 1.3).
-func longHelp() string {
-	version, commit, date := BuildInfo()
-	return strings.Join([]string{
-		"TokenHound finds leaked AI keys, verifies them safely and prices the exposure.",
-		"",
-		"Build: " + version + " (commit " + commit + ", built " + date + ")",
-	}, "\n")
-}
-
 // Run executes the CLI with args and returns the process exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
-	root := NewRoot(stdout, stderr)
+	return run(args, stdout, stderr, defaultDeps())
+}
+
+// run is Run with injected dependencies. It is the single place that turns errors
+// into stderr lines and exit codes.
+func run(args []string, stdout, stderr io.Writer, d deps) int {
+	root := newApp(stdout, stderr, d).root()
 	root.SetArgs(args)
-	if err := root.Execute(); err != nil {
-		root.PrintErrln("Error:", err)
-		root.PrintErrln("Run 'tokenhound --help' for usage.")
+	cmd, err := root.ExecuteC()
+	if err == nil {
+		return ExitOK
+	}
+
+	var fatal *fatalError
+	if errors.As(err, &fatal) {
+		writeLine(stderr, "Error: "+fatal.msg)
 		return ExitUsage
 	}
-	return ExitOK
+	msg := "invalid command line"
+	var usage *usageError
+	if errors.As(err, &usage) {
+		msg = usage.msg
+	}
+	if cmd == nil {
+		cmd = root
+	}
+	writeLine(stderr, "Error: "+firstLine(msg))
+	writeLine(stderr, "Usage: "+correctForm(cmd))
+	return ExitUsage
+}
+
+// correctForm is the usage line shown after a usage error.
+func correctForm(cmd *cobra.Command) string {
+	if cmd.HasAvailableSubCommands() {
+		return cmd.CommandPath() + " <command> [flags]"
+	}
+	return cmd.UseLine()
+}
+
+// writeLine writes s as one ASCII line. Write errors on stderr cannot be reported.
+func writeLine(w io.Writer, s string) {
+	_, _ = io.WriteString(w, asciiText(s)+"\n")
+}
+
+func firstLine(s string) string {
+	line, _, _ := strings.Cut(s, "\n")
+	return line
 }

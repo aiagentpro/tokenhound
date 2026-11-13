@@ -1,0 +1,3 @@
+ID     NAME    DETECTORS             VERIFY HOST                 REVOKE URL
+alpha  Alpha   admin-key,secret-key  api.alpha.example.com:8443  https://alpha.example.com/keys
+zeta   Z?ta ?  token                 -                           https://zeta.example.com/keys

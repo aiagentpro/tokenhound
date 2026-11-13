@@ -125,6 +125,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `also_matched_by`).
 - `tools/testkeys` templates gain `b64`, `b64url`, `pct` and `jsonesc` so fixtures
   can hold generated keys in every encoding.
+- Frontier providers (registry snapshot `2026.11.13.1`): `google-gemini`,
+  `google-vertex`, `azure-openai`, `aws`, `mistral`, `cohere`, `groq`, `xai`,
+  `deepseek`, `openrouter` and `perplexity`, each with revoke, rotate and usage links
+  and a read-only verify request (`gcp-key`, `azure-key`, `aws-sigv4` against Bedrock
+  ListFoundationModels, or `bearer`). Prefix-less key shapes (Mistral, Cohere, Azure
+  keys, AWS secret access keys, Vertex AI keys) count only with keyword context.
+- Multi-part credentials: detect pairs the parts of a credential
+  (`credential.parts`, `same-file` or `same-surface-entry`) within one file and what
+  was decoded from it, nearest by line, and reports one finding whose id covers every
+  part in declared order. A primary part without its partners is reported alone with
+  `confidence: low` and `status_reason: unpaired`; a lone secondary part is not
+  reported. Pairing rules are in [`docs/detection.md`](docs/detection.md).
+- Provider schema: snake_case or kebab-case part names, a templated `verify.url`
+  (`https://<resource>.openai.azure.com/...`) with `verify.host_suffixes`, template
+  labels constrained to `[a-z0-9-]{1,63}`, and an optional per-pattern `verify` block
+  (AWS Bedrock API keys). The loader checks that templated hosts, suffixes and
+  placeholders agree.
+- `tools/testkeys` templates gain `{{keypart "<provider>" "<part>"}}`; boundary
+  groups such as `(?:^|[^A-Za-z0-9])` no longer add a character to generated keys.
 
 ### Changed
 

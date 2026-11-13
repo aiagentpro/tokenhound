@@ -1,11 +1,23 @@
-TokenHound 1.2.3  registry 2026.11.13  scanned fixture-repo (4 files) in 0.0s
-Found 9 AI keys: 0 live, 9 not verified, 0 dead, 0 suppressed.
-UNVER     Anthropic  sk-ant...BTAA (108)  app.env:4
-UNVER     OpenAI     sk-pro...TEST (56)   encoded.txt:4
-UNVER     OpenAI     sk-pro...TEST (56)   encoded.txt:2
-UNVER     OpenAI     sk-pro...TEST (56)   encoded.txt:6
-UNVER     OpenAI     sk-pro...TEST (56)   encoded.txt:7
-UNVER     Anthropic  sk-ant...AvAA (108)  encoded.txt:3
-UNVER     OpenAI     sk-pro...TEST (56)   app.env:3 +1 more
-UNVER     OpenAI     sk-adm...TEST (57)   config/settings.json:3
-UNVER     OpenAI     sk-pro...TEST (56)   encoded.txt:5
+TokenHound 1.2.3  registry 2026.11.13.1  scanned fixture-repo (5 files) in 0.0s
+Found 21 AI keys: 0 live, 21 not verified, 0 dead, 0 suppressed.
+UNVER     Anthropic             sk-ant...BTAA (108)  app.env:4
+UNVER     OpenRouter            sk-or-...5354 (73)   frontier.env:25
+UNVER     OpenAI                sk-pro...TEST (56)   encoded.txt:4
+UNVER     OpenAI                sk-pro...TEST (56)   encoded.txt:2
+UNVER     Google Gemini         AIzacp...TEST (39)   frontier.env:11
+UNVER     AWS (Amazon Bedrock)  AKIAVG...TEST (20)   frontier.env:3
+UNVER     Mistral AI            ikmPgG...TEST (32)   frontier.env:15
+UNVER     OpenAI                sk-pro...TEST (56)   encoded.txt:6
+UNVER     Google Vertex AI      AIzarl...TEST (39)   frontier.env:13
+UNVER     xAI                   xai-AV...TEST (84)   frontier.env:21
+UNVER     OpenAI                sk-pro...TEST (56)   encoded.txt:7
+UNVER     Anthropic             sk-ant...AvAA (108)  encoded.txt:3
+UNVER     OpenAI                sk-pro...TEST (56)   app.env:3 +1 more
+UNVER     Cohere                xM4Mut...TEST (40)   frontier.env:17
+UNVER     OpenAI                sk-adm...TEST (57)   config/settings.json:3
+UNVER     AWS (Amazon Bedrock)  ABSKQm...TEST (62)   frontier.env:6
+UNVER     OpenAI                sk-pro...TEST (56)   encoded.txt:5
+UNVER     Groq                  gsk_cl...TEST (56)   frontier.env:19
+UNVER     Azure OpenAI          bf0854...5354 (32)   frontier.env:8
+UNVER     Perplexity            pplx-X...TEST (53)   frontier.env:27
+UNVER     DeepSeek              sk-b86...5354 (35)   frontier.env:23

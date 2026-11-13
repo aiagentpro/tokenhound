@@ -199,6 +199,13 @@ func loadProvider(fsys fs.FS, name string, sch *jsonschema.Schema, iss *issues) 
 	if w := checkKnown(authSchemes, dig(doc.Val, "verify", "auth", "scheme"), file, DetailUnknownAuthScheme); w != nil {
 		return loadedProvider{}, w, false
 	}
+	if pts, ok := dig(doc.Val, "patterns").([]any); ok {
+		for _, pt := range pts {
+			if w := checkKnown(authSchemes, dig(pt, "verify", "auth", "scheme"), file, DetailUnknownAuthScheme); w != nil {
+				return loadedProvider{}, w, false
+			}
+		}
+	}
 	if !validate(sch, doc, file, iss) {
 		return loadedProvider{}, nil, false
 	}
@@ -237,7 +244,9 @@ func decodeStrict(doc yamlDoc, out any, file string, iss *issues) bool {
 
 // checkProvider runs the checks JSON Schema cannot express: regexes compile as RE2
 // with bounded repeats, capture groups exist, pattern names are unique,
-// requires_keywords comes with keywords and credential parts name real patterns.
+// requires_keywords comes with keywords, credential parts name real patterns (each
+// pattern at most once) and templated verify URLs are consistent with their host
+// suffixes and credential parts.
 func checkProvider(lp *loadedProvider, iss *issues) bool {
 	before := len(*iss)
 	add := func(loc []string, msg string) {
@@ -267,11 +276,18 @@ func checkProvider(lp *loadedProvider, iss *issues) bool {
 			add([]string{"patterns", idx, "secret_group"}, "regex has no capture group "+strconv.Itoa(pt.SecretGroup))
 		}
 	}
+	partNames := map[string]bool{}
+	if lp.Credential != nil {
+		for _, part := range lp.Credential.Parts {
+			partNames[part.Name] = true
+		}
+	}
 	if lp.Verify != nil {
-		for _, h := range slices.Sorted(maps.Keys(lp.Verify.Headers)) {
-			if !headerName.MatchString(h) {
-				add([]string{"verify", "headers", h}, "invalid header name")
-			}
+		checkVerify(*lp.Verify, []string{"verify"}, partNames, add)
+	}
+	for i, pt := range lp.Patterns {
+		if pt.Verify != nil {
+			checkVerify(*pt.Verify, []string{"patterns", strconv.Itoa(i), "verify"}, partNames, add)
 		}
 	}
 	for i, a := range lp.Aliases {
@@ -281,6 +297,7 @@ func checkProvider(lp *loadedProvider, iss *issues) bool {
 	}
 	if lp.Credential != nil {
 		parts := map[string]bool{}
+		usedBy := map[string]bool{}
 		for i, part := range lp.Credential.Parts {
 			idx := strconv.Itoa(i)
 			if parts[part.Name] {
@@ -290,9 +307,57 @@ func checkProvider(lp *loadedProvider, iss *issues) bool {
 			if !seen[part.Pattern] {
 				add([]string{"credential", "parts", idx, "pattern"}, "unknown pattern "+strconv.Quote(part.Pattern))
 			}
+			if usedBy[part.Pattern] {
+				add([]string{"credential", "parts", idx, "pattern"}, "pattern "+strconv.Quote(part.Pattern)+" is named by two parts")
+			}
+			usedBy[part.Pattern] = true
 		}
 	}
 	return len(*iss) == before
+}
+
+// checkVerify runs the semantic checks of one verify block at loc: header names, and
+// for a templated URL its host suffix and placeholder. partNames are the provider's
+// credential part names.
+func checkVerify(v Verify, loc []string, partNames map[string]bool, add func([]string, string)) {
+	at := func(field ...string) []string { return append(slices.Clone(loc), field...) }
+	for _, h := range slices.Sorted(maps.Keys(v.Headers)) {
+		if !headerName.MatchString(h) {
+			add(at("headers", h), "invalid header name")
+		}
+	}
+	ph := v.Placeholders()
+	if len(ph) == 0 {
+		if len(v.HostSuffixes) > 0 {
+			add(at("host_suffixes"), "host_suffixes requires a templated url")
+		}
+		return
+	}
+	if len(ph) > 1 {
+		add(at("url"), "at most one placeholder is allowed")
+	}
+	for _, name := range ph {
+		if !partNames[name] {
+			add(at("url"), "placeholder "+strconv.Quote(name)+" names no credential part")
+		}
+	}
+	suffix := v.templateSuffix()
+	if suffix == "" {
+		add(at("url"), "a placeholder must be the whole first host label, followed by two or more literal labels")
+		return
+	}
+	if len(v.HostSuffixes) == 0 {
+		add(at("url"), "a templated url requires host_suffixes")
+		return
+	}
+	if !slices.Contains(v.HostSuffixes, suffix) {
+		add(at("host_suffixes"), "the url host suffix "+strconv.Quote(suffix)+" is not listed")
+	}
+	for i, s := range v.HostSuffixes {
+		if s != suffix {
+			add(at("host_suffixes", strconv.Itoa(i)), "suffix "+strconv.Quote(s)+" is not the url host suffix")
+		}
+	}
 }
 
 // headerName is the allowed shape of a verify request header name.

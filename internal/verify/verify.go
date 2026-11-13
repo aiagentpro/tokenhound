@@ -38,6 +38,9 @@ const (
 	ReasonSuppressed = "suppressed"
 	// ReasonVerificationOff: verification is not available or turned off.
 	ReasonVerificationOff = "verification_off"
+	// ReasonUnpaired: the primary part of a multi-part credential was found without
+	// its partners, so it cannot be verified.
+	ReasonUnpaired = "unpaired"
 )
 
 func init() {
@@ -46,14 +49,19 @@ func init() {
 
 type off struct{}
 
-// Verify marks every finding not-verified without any network call.
+// Verify marks every finding not-verified without any network call. The reason is,
+// in order of precedence: suppressed, unpaired (c.Unpaired), verification_off.
 func (off) Verify(_ context.Context, c candidate.Candidate) model.Finding {
 	f := c.Finding
 	f.Status = model.StatusNotVerified
 	f.Verified = false
-	f.StatusReason = ReasonVerificationOff
-	if f.Suppressed {
+	switch {
+	case f.Suppressed:
 		f.StatusReason = ReasonSuppressed
+	case c.Unpaired:
+		f.StatusReason = ReasonUnpaired
+	default:
+		f.StatusReason = ReasonVerificationOff
 	}
 	return f
 }

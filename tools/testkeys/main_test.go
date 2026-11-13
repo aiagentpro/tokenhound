@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/aiagentpro/tokenhound/internal/registry"
+	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
 
 func files(m map[string]string) func(string) ([]byte, error) {
@@ -43,7 +44,7 @@ func TestListAllDetectors(t *testing.T) {
 		}
 	}
 	for _, l := range lines {
-		if !strings.Contains(l, "TOKENHOUNDTEST") {
+		if !keygen.HasMarker(l) {
 			t.Errorf("line without marker: %s", strings.Fields(l)[0])
 		}
 	}

@@ -1,4 +1,4 @@
-# Detection: encodings, entropy, keywords and confidence
+# Detection: encodings, entropy, keywords, confidence and pairing
 
 This page describes how TokenHound turns file content into findings: which encodings
 the decode stage unwraps, how detect decides whether a match counts, and how the
@@ -111,3 +111,50 @@ does not depend on file order:
 2. then a detector with keyword context;
 3. then the higher computed confidence;
 4. then the lexically smaller detector id.
+
+## Multi-part credentials and pairing
+
+Some credentials only work as a set: an AWS access key id with its secret access key,
+or an Azure OpenAI key with the resource named in its endpoint. The registry declares
+them under `credential.parts` (the first part is the primary) with a pairing scope:
+
+| Scope | Pairs within |
+|---|---|
+| `same-file` | one source file (or one stdin stream) and everything decoded from it |
+| `same-surface-entry` | one agent surface entry (surface id and field) of that file; on a plain file, which is a single entry, the whole file |
+
+Matching, entropy, keywords, confidence and the winner rule work per chunk exactly as
+above. A match whose winner is a part of such a credential is held back, and when the
+file is done its parts are paired:
+
+1. A part that fills a placeholder of the verify URL (the `resource` label of
+   `https://<resource>.openai.azure.com/...`) is dropped unless it is one lowercase
+   DNS label (`[a-z0-9-]{1,63}`).
+2. For each non-primary part, every pair of a primary value and a part value is
+   scored by the smallest line distance between any of their occurrences. Pairs are
+   taken nearest first; ties go to the earlier primary, then the earlier part. Each
+   value is used once.
+3. A primary with every part assigned is one finding. Its id covers the provider
+   and every part in declared order, its locations are those of the primary, its
+   `redacted` form is the primary's, and its `also_matched_by` lists the other
+   detectors that matched any of its parts (but not the provider's own part
+   detectors).
+4. A primary missing a part is its own finding with `confidence: low`; it cannot be
+   verified, so its status is `not-verified` with `status_reason: unpaired`.
+5. A non-primary part left over (a secret access key with no key id) is not
+   reported.
+
+Pairing depends only on the file's content, never on the order chunks are decoded
+in. Parts in two different files never pair: an access key id in `a.env` and its
+secret in `b.env` give one unpaired finding. A key id paired in one file and alone in
+another gives two findings with different ids.
+
+## Templated verify hosts
+
+A verify URL may name a host per resource: its first host label is one placeholder
+naming a credential part, followed by a literal suffix of two or more labels, and
+`verify.host_suffixes` lists that suffix. Only the paired, validated part value can
+fill the placeholder, and verification may only reach hosts of the form
+`<label>.<suffix>` (the `netx` allowlist `*.openai.azure.com`). A pattern may also
+carry its own `verify` block, which replaces the provider's for that pattern (AWS
+Bedrock API keys use `bearer` while the access key pair uses `aws-sigv4`).

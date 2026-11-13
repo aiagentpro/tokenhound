@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# OpenRouter API keys. Provider id and pattern names are permanent once released.
+id: openrouter
+name: OpenRouter
+docs_url: https://openrouter.ai/docs/api-reference/authentication
+revoke_url: https://openrouter.ai/settings/keys
+rotate_doc: https://openrouter.ai/docs/api-reference/authentication
+usage_url: https://openrouter.ai/activity
+
+patterns:
+  # API keys: sk-or-v1- followed by 64 lowercase hex characters.
+  - name: api-key
+    regex: '\bsk-or-v1-[a-f0-9]{64}\b'
+    confidence: high
+    prefix: sk-or-v1-
+    keywords: [openrouter]
+    test_marker: {position: end, encoding: hex}
+    negative_examples:
+      - "OPENROUTER_API_KEY=sk-or-v1-your-openrouter-key"
+
+# Read-only: reads the key's own limits and usage. Never a generation call.
+verify:
+  method: GET
+  url: https://openrouter.ai/api/v1/key
+  auth: {scheme: bearer}
+  live_when: {status: [200]}
+  dead_when: {status: [401]}
+  rate: {per_second: 2, burst: 2}

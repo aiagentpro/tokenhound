@@ -71,6 +71,8 @@ type Pattern struct {
 	TestMarker       *TestMarker `json:"test_marker,omitempty"`
 	NegativeExamples []string    `json:"negative_examples,omitempty"`
 	Deprecated       bool        `json:"deprecated,omitempty"`
+	// Verify, when set, replaces the provider verify block for this pattern.
+	Verify *Verify `json:"verify,omitempty"`
 }
 
 // Entropy is the minimum Shannon entropy, in bits per character, of a match.
@@ -88,8 +90,13 @@ type TestMarker struct {
 
 // Verify is the read-only request that tells a live key from a dead one.
 type Verify struct {
-	Method       string            `json:"method"`
-	URL          string            `json:"url"`
+	Method string `json:"method"`
+	// URL is a literal https URL or a template whose first host label is one
+	// placeholder naming a credential part, for example
+	// "https://<resource>.openai.azure.com/openai/models".
+	URL string `json:"url"`
+	// HostSuffixes are the host suffixes a templated URL may resolve to.
+	HostSuffixes []string          `json:"host_suffixes,omitempty"`
 	Auth         Auth              `json:"auth"`
 	Headers      map[string]string `json:"headers,omitempty"`
 	LiveWhen     Matcher           `json:"live_when"`
@@ -259,11 +266,16 @@ func (p Pattern) clone() Pattern {
 		m := *p.TestMarker
 		c.TestMarker = &m
 	}
+	if p.Verify != nil {
+		v := p.Verify.clone()
+		c.Verify = &v
+	}
 	return c
 }
 
 func (v Verify) clone() Verify {
 	c := v
+	c.HostSuffixes = slices.Clone(v.HostSuffixes)
 	c.Headers = maps.Clone(v.Headers)
 	c.LiveWhen.Status = slices.Clone(v.LiveWhen.Status)
 	c.DeadWhen.Status = slices.Clone(v.DeadWhen.Status)

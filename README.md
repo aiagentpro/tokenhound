@@ -60,6 +60,14 @@ high-entropy values assigned to `api_key`, `token` or `secret` names. The encodi
 the generic detector and the confidence rule table are documented in
 [`docs/detection.md`](docs/detection.md).
 
+Providers detected today: OpenAI, Anthropic, Google Gemini, Google Vertex AI, Azure
+OpenAI, AWS (access key pairs and Amazon Bedrock API keys), Mistral AI, Cohere, Groq,
+xAI, DeepSeek, OpenRouter and Perplexity (`tokenhound providers` lists them with their
+detectors). Two-part credentials, an AWS access key id with its secret access key or
+an Azure OpenAI key with its resource endpoint, are reported as one finding when both
+parts are in the same file; a key id found without its secret is reported alone with
+`confidence: low` and `status_reason: unpaired`.
+
 ## Configuration
 
 Every command resolves its configuration once, from these layers (highest first):

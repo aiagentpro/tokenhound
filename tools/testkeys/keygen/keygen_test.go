@@ -98,7 +98,7 @@ func TestKeyMatchesAndCarriesMarker(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Key(%s, %d): %v", d.ID, seed, err)
 			}
-			if !d.MatchString(k) || !strings.Contains(k, keygen.Marker) {
+			if !d.MatchString(k) || !keygen.HasMarker(k) {
 				t.Fatalf("Key(%s, %d) does not match or lacks the marker (len %d)", d.ID, seed, len(k))
 			}
 		}
@@ -287,6 +287,79 @@ func TestEncodingFuncs(t *testing.T) {
 		}
 		if strings.Contains(got, "=") && strings.Contains(tmpl, "b64url") {
 			t.Errorf("b64url output is padded")
+		}
+	}
+}
+
+func TestKeyPart(t *testing.T) {
+	r := embedded(t)
+	for _, c := range []struct{ provider, part, pattern string }{
+		{"aws", "access_key_id", "aws.access-key-id"},
+		{"aws", "secret_access_key", "aws.secret-access-key"},
+		{"azure-openai", "api_key", "azure-openai.api-key"},
+		{"azure-openai", "resource", "azure-openai.endpoint"},
+	} {
+		got, err := keygen.KeyPart(r, c.provider, c.part, 7)
+		if err != nil {
+			t.Fatalf("KeyPart(%s, %s): %v", c.provider, c.part, err)
+		}
+		want, _ := keygen.Key(r, c.pattern, 7)
+		if got != want || !keygen.HasMarker(got) {
+			t.Errorf("KeyPart(%s, %s) differs from Key(%s)", c.provider, c.part, c.pattern)
+		}
+	}
+	out, err := keygen.Expand(r, `{{keypart "aws" "secret_access_key"}} {{keypart "aws" "secret_access_key" 1}} {{key "aws.secret-access-key" 1}}`, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := strings.Fields(out)
+	if len(f) != 3 || f[0] == f[1] || f[1] != f[2] {
+		t.Error("keypart variants do not follow the key variant rules")
+	}
+	var ue *keygen.UnknownDetectorError
+	for _, c := range [][2]string{{"aws", "nope"}, {"openai", "api_key"}, {"nope", "x"}} {
+		if _, err := keygen.KeyPart(r, c[0], c[1], 1); !errors.As(err, &ue) || ue.ID != c[0]+"."+c[1] {
+			t.Errorf("KeyPart(%s, %s) error = %v", c[0], c[1], err)
+		}
+	}
+	if _, err := keygen.KeyPart(nil, "aws", "x", 1); !errors.Is(err, keygen.ErrUnknownDetector) {
+		t.Errorf("nil registry error = %v", err)
+	}
+	for tmpl, want := range map[string]error{
+		`{{keypart "aws" "nope"}}`:              keygen.ErrUnknownDetector,
+		`{{keypart "aws" "access_key_id" 1 2}}`: keygen.ErrTemplate,
+		`{{keypart "aws" "access_key_id" -1}}`:  keygen.ErrTemplate,
+	} {
+		if _, err := keygen.Expand(r, tmpl, 1); !errors.Is(err, want) {
+			t.Errorf("Expand(%q) error = %v, want %v", tmpl, err, want)
+		}
+	}
+}
+
+// TestEmptyWidthAlternative checks that boundary groups add no character to a key.
+func TestEmptyWidthAlternative(t *testing.T) {
+	r := custom(t, `  - name: bounded
+    regex: '(?:^|[^A-Za-z0-9])([A-Z0-9]{20})(?:$|[^A-Za-z0-9=])'
+    confidence: low
+    secret_group: 1
+  - name: empty-alt
+    regex: 'E_(?:|x)(?:\B|y)[A-Z]{16}'
+    confidence: low
+`)
+	for seed := uint64(0); seed < 30; seed++ {
+		k, err := keygen.Key(r, "custom.bounded", seed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(k) != 20 {
+			t.Fatalf("seed %d: boundary groups added characters (len %d)", seed, len(k))
+		}
+		e, err := keygen.Key(r, "custom.empty-alt", seed)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.HasPrefix(e, "E_") || len(e) != 18 {
+			t.Fatalf("seed %d: empty alternative not preferred (len %d)", seed, len(e))
 		}
 	}
 }

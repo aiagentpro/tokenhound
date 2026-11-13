@@ -11,6 +11,81 @@
       "revoke_url": "https://console.anthropic.com/settings/keys"
     },
     {
+      "id": "aws",
+      "name": "AWS (Amazon Bedrock)",
+      "detectors": [
+        "access-key-id",
+        "bedrock-api-key",
+        "secret-access-key"
+      ],
+      "verify_host": "bedrock.us-east-1.amazonaws.com",
+      "revoke_url": "https://console.aws.amazon.com/iam/home#/security_credentials"
+    },
+    {
+      "id": "azure-openai",
+      "name": "Azure OpenAI",
+      "detectors": [
+        "api-key",
+        "endpoint"
+      ],
+      "verify_host": "<resource>.openai.azure.com",
+      "revoke_url": "https://portal.azure.com/"
+    },
+    {
+      "id": "cohere",
+      "name": "Cohere",
+      "detectors": [
+        "api-key"
+      ],
+      "verify_host": "api.cohere.com",
+      "revoke_url": "https://dashboard.cohere.com/api-keys"
+    },
+    {
+      "id": "deepseek",
+      "name": "DeepSeek",
+      "detectors": [
+        "api-key"
+      ],
+      "verify_host": "api.deepseek.com",
+      "revoke_url": "https://platform.deepseek.com/api_keys"
+    },
+    {
+      "id": "google-gemini",
+      "name": "Google Gemini",
+      "detectors": [
+        "api-key"
+      ],
+      "verify_host": "generativelanguage.googleapis.com",
+      "revoke_url": "https://aistudio.google.com/app/apikey"
+    },
+    {
+      "id": "google-vertex",
+      "name": "Google Vertex AI",
+      "detectors": [
+        "api-key"
+      ],
+      "verify_host": "aiplatform.googleapis.com",
+      "revoke_url": "https://console.cloud.google.com/apis/credentials"
+    },
+    {
+      "id": "groq",
+      "name": "Groq",
+      "detectors": [
+        "api-key"
+      ],
+      "verify_host": "api.groq.com",
+      "revoke_url": "https://console.groq.com/keys"
+    },
+    {
+      "id": "mistral",
+      "name": "Mistral AI",
+      "detectors": [
+        "api-key"
+      ],
+      "verify_host": "api.mistral.ai",
+      "revoke_url": "https://console.mistral.ai/api-keys"
+    },
+    {
       "id": "openai",
       "name": "OpenAI",
       "detectors": [
@@ -21,6 +96,33 @@
       ],
       "verify_host": "api.openai.com",
       "revoke_url": "https://platform.openai.com/api-keys"
+    },
+    {
+      "id": "openrouter",
+      "name": "OpenRouter",
+      "detectors": [
+        "api-key"
+      ],
+      "verify_host": "openrouter.ai",
+      "revoke_url": "https://openrouter.ai/settings/keys"
+    },
+    {
+      "id": "perplexity",
+      "name": "Perplexity",
+      "detectors": [
+        "api-key"
+      ],
+      "verify_host": "api.perplexity.ai",
+      "revoke_url": "https://www.perplexity.ai/settings/api"
+    },
+    {
+      "id": "xai",
+      "name": "xAI",
+      "detectors": [
+        "api-key"
+      ],
+      "verify_host": "api.x.ai",
+      "revoke_url": "https://console.x.ai/"
     }
   ]
 }

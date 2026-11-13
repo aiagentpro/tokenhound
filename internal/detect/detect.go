@@ -26,11 +26,26 @@ import (
 // locations to the dedupe record, with a location-added event each. After the engine
 // barrier, Merged(first-sight id) returns the detect-owned fields of a finding with
 // every location, computed from the best winner over every sighting.
-// Detect is safe for concurrent use; event is called with an internal lock held and
-// must not block.
+//
+// Begin starts a Batch: one source chunk plus every chunk decoded from it. Parts of a
+// multi-part credential are paired only within one Batch, at End; Detect equals
+// Begin, Batch.Detect and Batch.End on one chunk.
+// Detect, Begin and Merged are safe for concurrent use; one Batch is used by one
+// goroutine. event is called with an internal lock held and must not block.
 type Detector interface {
 	Detect(ctx context.Context, c candidate.Chunk, emit func(candidate.Candidate) bool, event func(model.Event))
+	Begin() Batch
 	Merged(id string) (model.Finding, bool)
+}
+
+// Batch detects in the chunks of one source chunk. Detect handles one chunk (the
+// source chunk or a chunk decoded from it) and records single-part credentials at
+// once; parts of multi-part credentials are buffered until End pairs them and records
+// the result. End must be called once, after the last Detect, with the same emit; it
+// stops early when ctx is done.
+type Batch interface {
+	Detect(ctx context.Context, c candidate.Chunk, emit func(candidate.Candidate) bool, event func(model.Event))
+	End(ctx context.Context, emit func(candidate.Candidate) bool, event func(model.Event))
 }
 
 // Options configures a detector.
@@ -96,24 +111,30 @@ func (a rank) better(b rank) bool {
 }
 
 // record is the dedupe state of one credential: the best winner over every sighting,
-// every location, the key and the suppression context. It never holds content.
+// every location, the key parts and the suppression context. It never holds content.
 type record struct {
 	firstID   string // the id forwarded on first sight
 	winner    rank
 	redacted  string
 	matched   map[string]bool // every detector that matched, winner included
 	locations map[model.Location]bool
-	key       secret.Secret
+	parts     []secret.Secret // the credential parts in declared order; parts[0] is the key
+	names     []string        // part names; nil for a single-part key
+	unpaired  bool
 	ctx       candidate.SuppressCtx
 }
 
 // Pattern is the registry pattern detector.
 type Pattern struct {
 	detectors []registry.Detector
+	// parts maps the detector id of every credential part of a provider with two or
+	// more parts to that part.
+	parts map[string]partRef
 
 	mu sync.Mutex
-	// records is keyed by the sha256 of the raw secret, so one credential has one
-	// record whichever provider wins in each chunk; byFirst maps first-sight ids to it.
+	// records is keyed by the sha256 of the credential parts joined by NUL (the raw
+	// secret for a single-part key), so one credential has one record whichever
+	// provider wins in each chunk; byFirst maps first-sight ids to it.
 	records map[[sha256.Size]byte]*record
 	byFirst map[string]*record
 }
@@ -123,7 +144,12 @@ func NewPatterns(opts Options) (Detector, error) {
 	if opts.Registry == nil {
 		return nil, ErrNoRegistry
 	}
-	return &Pattern{detectors: opts.Registry.Detectors(), records: map[[sha256.Size]byte]*record{}, byFirst: map[string]*record{}}, nil
+	return &Pattern{
+		detectors: opts.Registry.Detectors(),
+		parts:     credentialParts(opts.Registry),
+		records:   map[[sha256.Size]byte]*record{},
+		byFirst:   map[string]*record{},
+	}, nil
 }
 
 // group is every match of one raw secret within one chunk.
@@ -134,13 +160,35 @@ type group struct {
 	starts  map[int]bool // byte offsets of the secret in the chunk
 }
 
-// Detect runs every pattern and the generic detector over c and records what they
-// find. For a decoded chunk, locations point at the line and column in the source
-// chunk where the encoded form of the secret starts.
+// Detect runs every pattern and the generic detector over c alone: it is Begin,
+// Batch.Detect and Batch.End on one chunk.
 func (p *Pattern) Detect(ctx context.Context, c candidate.Chunk, emit func(candidate.Candidate) bool, event func(model.Event)) {
-	if ctx.Err() != nil || len(c.Data) == 0 {
+	b := p.Begin()
+	b.Detect(ctx, c, emit, event)
+	b.End(ctx, emit, event)
+}
+
+// Begin starts a Batch for one source chunk and the chunks decoded from it.
+func (p *Pattern) Begin() Batch { return &batch{p: p} }
+
+// batch is the detect state of one source chunk: the buffered occurrences of
+// multi-part credential parts, paired at End.
+type batch struct {
+	p   *Pattern
+	occ map[occKey]*partOcc
+	// stopped is set when emit reported that the scan is stopping.
+	stopped bool
+}
+
+// Detect runs every pattern and the generic detector over c. Single-part credentials
+// are recorded at once; parts of multi-part credentials wait for End. For a decoded
+// chunk, locations point at the line and column in the source chunk where the encoded
+// form of the secret starts.
+func (b *batch) Detect(ctx context.Context, c candidate.Chunk, emit func(candidate.Candidate) bool, event func(model.Event)) {
+	if b.stopped || ctx.Err() != nil || len(c.Data) == 0 {
 		return
 	}
+	p := b.p
 	v, ok := newView(c)
 	if !ok {
 		return
@@ -222,12 +270,19 @@ generic:
 		}
 		slices.Sort(starts)
 		locs := make([]model.Location, len(starts))
+		lineNos := make([]int, len(starts))
 		for i, s := range starts {
 			loc := c.Location
 			loc.Line, loc.Column = lines.position(v.root, s)
 			locs[i] = loc
+			lineNos[i] = loc.Line
 		}
-		if !p.record(g, locs, emit, event) {
+		if ref, ok := p.parts[g.winner.id]; ok {
+			b.buffer(ref, g, starts, lineNos, locs, c.Location)
+			continue
+		}
+		if !p.record(credential{parts: []string{g.raw}, winner: g.winner, matched: g.matched}, locs, emit, event) {
+			b.stopped = true
 			return
 		}
 	}
@@ -295,31 +350,49 @@ func (v view) keyword(start, end int, keywords []string) bool {
 	return hasKeyword(v.root, rs, re, keywords)
 }
 
-// record merges one group into the dedupe map. It emits a candidate on first sight and
-// returns false when emit reports that the scan is stopping.
-func (p *Pattern) record(g *group, locs []model.Location, emit func(candidate.Candidate) bool, event func(model.Event)) bool {
-	h := sha256.Sum256([]byte(g.raw))
+// credential is one credential ready to be recorded: its raw parts in declared order
+// (one for a single-part key), the part names (nil for a single-part key), the winner,
+// every detector that matched, and whether it is an unpaired primary part.
+type credential struct {
+	parts    []string
+	names    []string
+	winner   rank
+	matched  map[string]bool
+	unpaired bool
+}
+
+// record merges one credential into the dedupe map. It emits a candidate on first
+// sight and returns false when emit reports that the scan is stopping.
+func (p *Pattern) record(cr credential, locs []model.Location, emit func(candidate.Candidate) bool, event func(model.Event)) bool {
+	h := sha256.Sum256([]byte(strings.Join(cr.parts, "\x00")))
 
 	p.mu.Lock()
 	rec, seen := p.records[h]
 	var added []model.Location
 	if !seen {
-		key := secret.New(g.raw)
+		keys := make([]secret.Secret, len(cr.parts))
+		marker := false
+		for i, raw := range cr.parts {
+			keys[i] = secret.New(raw)
+			marker = marker || HasTestMarker(raw)
+		}
 		rec = &record{
-			firstID:   Fingerprint(g.winner.provider, g.raw),
-			winner:    g.winner,
-			redacted:  key.Redacted(),
+			firstID:   Fingerprint(cr.winner.provider, cr.parts...),
+			winner:    cr.winner,
+			redacted:  keys[0].Redacted(),
 			matched:   map[string]bool{},
 			locations: map[model.Location]bool{},
-			key:       key,
-			ctx:       candidate.SuppressCtx{TestMarker: HasTestMarker(g.raw)},
+			parts:     keys,
+			names:     slices.Clone(cr.names),
+			unpaired:  cr.unpaired,
+			ctx:       candidate.SuppressCtx{TestMarker: marker},
 		}
 		p.records[h] = rec
 		p.byFirst[rec.firstID] = rec
-	} else if g.winner.better(rec.winner) {
-		rec.winner = g.winner
+	} else if cr.winner.better(rec.winner) {
+		rec.winner = cr.winner
 	}
-	for d := range g.matched {
+	for d := range cr.matched {
 		rec.matched[d] = true
 	}
 	for _, l := range locs {
@@ -330,7 +403,13 @@ func (p *Pattern) record(g *group, locs []model.Location, emit func(candidate.Ca
 	}
 	var cand candidate.Candidate
 	if !seen {
-		cand = candidate.Candidate{Finding: rec.finding(locs[:1]), Key: rec.key, Ctx: rec.ctx}
+		cand = candidate.Candidate{Finding: rec.finding(locs[:1]), Key: rec.parts[0], Unpaired: rec.unpaired, Ctx: rec.ctx}
+		if rec.names != nil {
+			cand.Parts = make([]candidate.Part, len(rec.parts))
+			for i, k := range rec.parts {
+				cand.Parts[i] = candidate.Part{Name: rec.names[i], Key: k}
+			}
+		}
 	}
 	// Events are sent under the lock, so finding-detected always precedes the
 	// location-added events of the same credential. event must not block. Events carry
@@ -353,8 +432,8 @@ func (p *Pattern) record(g *group, locs []model.Location, emit func(candidate.Ca
 }
 
 // finding returns the detect-owned fields of the record's best winner with the given
-// locations. The id is the fingerprint under the winner's provider. Call with p.mu
-// held.
+// locations. The id is the fingerprint of the parts under the winner's provider. Call
+// with p.mu held.
 func (r *record) finding(locs []model.Location) model.Finding {
 	var also []string
 	for d := range r.matched {
@@ -363,8 +442,12 @@ func (r *record) finding(locs []model.Location) model.Finding {
 		}
 	}
 	slices.Sort(also)
+	raws := make([]string, len(r.parts))
+	for i, k := range r.parts {
+		raws[i] = k.Reveal()
+	}
 	return model.Finding{
-		ID:            Fingerprint(r.winner.provider, r.key.Reveal()),
+		ID:            Fingerprint(r.winner.provider, raws...),
 		Provider:      r.winner.provider,
 		Detector:      r.winner.id,
 		AlsoMatchedBy: also,

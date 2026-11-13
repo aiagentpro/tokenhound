@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# DeepSeek API keys. Provider id and pattern names are permanent once released.
+id: deepseek
+name: DeepSeek
+docs_url: https://api-docs.deepseek.com/
+revoke_url: https://platform.deepseek.com/api_keys
+rotate_doc: https://api-docs.deepseek.com/
+usage_url: https://platform.deepseek.com/usage
+
+patterns:
+  # API keys: sk- followed by 32 lowercase hex characters.
+  - name: api-key
+    regex: '\bsk-[a-f0-9]{32}\b'
+    confidence: medium
+    prefix: sk-
+    keywords: [deepseek]
+    test_marker: {position: end, encoding: hex}
+    negative_examples:
+      - "DEEPSEEK_API_KEY=sk-your-deepseek-key-here"
+
+# Read-only: lists the models the key can use. Never a generation call.
+verify:
+  method: GET
+  url: https://api.deepseek.com/models
+  auth: {scheme: bearer}
+  live_when: {status: [200]}
+  dead_when: {status: [401]}
+  rate: {per_second: 2, burst: 2}

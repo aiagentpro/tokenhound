@@ -1,0 +1,2 @@
+error
+registry/providers/part-pattern-twice.yaml:10: credential.parts[1].pattern: pattern "key-id" is named by two parts

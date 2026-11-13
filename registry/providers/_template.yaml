@@ -31,10 +31,17 @@ rotate_doc: https://example.com/docs/rotate-keys
 usage_url: https://example.com/settings/usage
 
 # Optional: multi-part credentials (for example a key id plus a secret). Each part
-# names a pattern below. With more than one part, `pairing` is required.
+# names a pattern below, and a pattern may back at most one part. Part names are
+# snake_case or kebab-case (access_key_id, key-id). The first part is the primary:
+# detect pairs every other part with the nearest primary (by line) in scope and
+# reports one finding over all parts in this order. A primary without its partners
+# is reported alone with confidence low and status not-verified/unpaired; a lone
+# non-primary part is never reported. With more than one part, `pairing` is required:
+# same-file pairs within one file (and what was decoded from it); same-surface-entry
+# pairs only within one agent surface entry (on a plain file, the whole file).
 # credential:
 #   parts:
-#     - {name: key-id, pattern: key-id}
+#     - {name: key_id, pattern: key-id}
 #     - {name: secret, pattern: secret-key}
 #   pairing: same-file          # or same-surface-entry
 
@@ -65,6 +72,14 @@ patterns:
       - "EXAMPLE_API_KEY=example_your-key-here"
     # Optional: true once the pattern is retired. Its id stays reserved.
     # deprecated: false
+    # Optional: a verify block for this pattern only, replacing the provider block
+    # below (same fields), for a standalone key shape that authenticates differently.
+    # verify:
+    #   method: GET
+    #   url: https://api.example.com/v1/models
+    #   auth: {scheme: bearer}
+    #   live_when: {status: [200]}
+    #   dead_when: {status: [401]}
 
 # Optional but strongly encouraged: a read-only request that tells live from dead.
 # Only GET or HEAD; POST only with read_only: true and a read_only_note explaining
@@ -72,6 +87,12 @@ patterns:
 verify:
   method: GET
   url: https://api.example.com/v1/models
+  # A per-resource host may be templated: the whole first host label is one
+  # placeholder naming a credential part, followed by a literal suffix of two or more
+  # labels, and host_suffixes lists that suffix (exactly one). The part's value must
+  # be one lowercase DNS label ([a-z0-9-]{1,63}), or the part is discarded.
+  # url: https://<resource>.example.com/v1/models
+  # host_suffixes: [example.com]
   # One of bearer, header, query, basic, aws-sigv4, azure-key, gcp-key. `name` is
   # required for header and query.
   auth: {scheme: bearer}

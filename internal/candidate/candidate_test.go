@@ -117,3 +117,48 @@ func TestRootIndex(t *testing.T) {
 		t.Errorf("Newlines = %v, or not computed once", got)
 	}
 }
+
+func TestCandidatePartsShowOnlyRedactedKeys(t *testing.T) {
+	r, _, err := registry.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, err := keygen.KeyPart(r, "aws", "access_key_id", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sec, err := keygen.KeyPart(r, "aws", "secret_access_key", 5)
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, b := secret.New(id), secret.New(sec)
+	c := candidate.Candidate{
+		Finding:  model.Finding{ID: "th_0123456789abcdef", Provider: "aws", Redacted: a.Redacted()},
+		Key:      a,
+		Parts:    []candidate.Part{{Name: "access_key_id", Key: a}, {Name: "secret_access_key", Key: b}},
+		Unpaired: true,
+	}
+	var logged bytes.Buffer
+	slog.New(slog.NewJSONHandler(&logged, nil)).Info("m", "c", c)
+	slog.New(slog.NewTextHandler(&logged, nil)).Info("m", "c", c)
+	outs := []string{fmt.Sprintf("%v", &c), logged.String()}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x", "%d"} {
+		outs = append(outs, fmt.Sprintf(verb, c), fmt.Sprintf(verb, c.Parts))
+	}
+	js, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outs = append(outs, string(js))
+	for _, out := range outs {
+		for _, k := range []string{id, sec, keygen.Marker} {
+			if strings.Contains(out, k) {
+				t.Errorf("output leaks a part: %s", out)
+			}
+		}
+	}
+	want := `"parts":[{"name":"access_key_id","key":"` + a.Redacted() + `"},{"name":"secret_access_key","key":"` + b.Redacted() + `"}],"unpaired":true`
+	if !strings.Contains(string(js), want) {
+		t.Errorf("JSON parts shape: %s", js)
+	}
+}

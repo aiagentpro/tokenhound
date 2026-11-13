@@ -51,11 +51,36 @@ func leakCorpus(t *testing.T) (dir, stream string, keys []string) {
 		// decoded content reaching any output is caught.
 		keys = append(keys, templateKeys(t, seed)...)
 	}
-	return dir, all.String(), keys
+	return dir, all.String(), secretsOf(t, keys)
 }
 
-// keyCall matches a {{key "<id>"}} or {{key "<id>" N}} call inside a template.
-var keyCall = regexp.MustCompile(`key "[^"]+"( [0-9]+)?`)
+// secretsOf narrows each generated key to the secret a detector reports: for a
+// pattern with a secret_group (an Azure endpoint URL), the group, so the literal
+// host suffix around it does not count as key material.
+func secretsOf(t *testing.T, keys []string) []string {
+	t.Helper()
+	dets := embeddedRegistry(t).Detectors()
+	out := make([]string, 0, len(keys))
+	for _, k := range keys {
+		secret := k
+		for _, d := range dets {
+			sg := d.Pattern.SecretGroup
+			if sg == 0 {
+				continue
+			}
+			if m := d.FindAllSubmatchIndex([]byte(k), 1); len(m) == 1 && 2*sg+1 < len(m[0]) && m[0][2*sg] >= 0 {
+				secret = k[m[0][2*sg]:m[0][2*sg+1]]
+				break
+			}
+		}
+		out = append(out, secret)
+	}
+	return out
+}
+
+// keyCall matches a {{key "<id>" [N]}} or {{keypart "<provider>" "<part>" [N]}} call
+// inside a template.
+var keyCall = regexp.MustCompile(`(?:key|keypart) "[^"]+"( "[^"]+")?( [0-9]+)?`)
 
 // templateKeys returns the raw key of every key call in the scan templates.
 func templateKeys(t *testing.T, seed uint64) []string {

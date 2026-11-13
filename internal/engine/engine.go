@@ -332,24 +332,32 @@ func (r *Run) run(parent context.Context) {
 		close(srcDone)
 	}()
 
-	// Decode and detect workers. Decoded chunks are not counted in files_scanned.
+	// Decode and detect workers. Decoded chunks are not counted in files_scanned. One
+	// detect Batch covers a source chunk and every chunk decoded from it, so parts of
+	// a multi-part credential pair across them; End is always called and honours ctx.
 	process := func(it chunkItem) {
+		emitCand := func(cand candidate.Candidate) bool {
+			select {
+			case cands <- candItem{src: it.src, cand: cand}:
+				return true
+			case <-ctx.Done():
+				states[it.src].incomplete.Store(true)
+				return false
+			}
+		}
+		b := r.st.detector.Begin()
 		r.st.decoder.Decode(ctx, it.chunk, func(c candidate.Chunk) bool {
-			r.st.detector.Detect(ctx, c, func(cand candidate.Candidate) bool {
-				select {
-				case cands <- candItem{src: it.src, cand: cand}:
-					return true
-				case <-ctx.Done():
-					states[it.src].incomplete.Store(true)
-					return false
-				}
-			}, r.event)
+			b.Detect(ctx, c, emitCand, r.event)
 			if ctx.Err() != nil {
 				states[it.src].incomplete.Store(true)
 				return false
 			}
 			return true
 		}, warn)
+		b.End(ctx, emitCand, r.event)
+		if ctx.Err() != nil {
+			states[it.src].incomplete.Store(true)
+		}
 	}
 	var detWG sync.WaitGroup
 	for range r.workers {

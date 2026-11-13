@@ -3,6 +3,6 @@
 # Bump snapshot_version (YYYY.MM.DD) whenever registry data changes. schema_version is
 # the registry schema this snapshot targets; min_binary_version is the oldest
 # TokenHound release that can read it (enforced from registry refresh onwards).
-snapshot_version: "2026.11.13"
+snapshot_version: "2026.11.13.1"
 schema_version: 1
 min_binary_version: "0.1.0"

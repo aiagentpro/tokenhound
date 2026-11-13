@@ -1,3 +1,14 @@
-ID         NAME       DETECTORS                                           VERIFY HOST        REVOKE URL
-anthropic  Anthropic  admin-key,api-key                                   api.anthropic.com  https://console.anthropic.com/settings/keys
-openai     OpenAI     admin-key,project-key,service-account-key,user-key  api.openai.com     https://platform.openai.com/api-keys
+ID             NAME                  DETECTORS                                           VERIFY HOST                        REVOKE URL
+anthropic      Anthropic             admin-key,api-key                                   api.anthropic.com                  https://console.anthropic.com/settings/keys
+aws            AWS (Amazon Bedrock)  access-key-id,bedrock-api-key,secret-access-key     bedrock.us-east-1.amazonaws.com    https://console.aws.amazon.com/iam/home#/security_credentials
+azure-openai   Azure OpenAI          api-key,endpoint                                    <resource>.openai.azure.com        https://portal.azure.com/
+cohere         Cohere                api-key                                             api.cohere.com                     https://dashboard.cohere.com/api-keys
+deepseek       DeepSeek              api-key                                             api.deepseek.com                   https://platform.deepseek.com/api_keys
+google-gemini  Google Gemini         api-key                                             generativelanguage.googleapis.com  https://aistudio.google.com/app/apikey
+google-vertex  Google Vertex AI      api-key                                             aiplatform.googleapis.com          https://console.cloud.google.com/apis/credentials
+groq           Groq                  api-key                                             api.groq.com                       https://console.groq.com/keys
+mistral        Mistral AI            api-key                                             api.mistral.ai                     https://console.mistral.ai/api-keys
+openai         OpenAI                admin-key,project-key,service-account-key,user-key  api.openai.com                     https://platform.openai.com/api-keys
+openrouter     OpenRouter            api-key                                             openrouter.ai                      https://openrouter.ai/settings/keys
+perplexity     Perplexity            api-key                                             api.perplexity.ai                  https://www.perplexity.ai/settings/api
+xai            xAI                   api-key                                             api.x.ai                           https://console.x.ai/

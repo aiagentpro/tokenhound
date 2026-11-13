@@ -14,13 +14,17 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/aiagentpro/tokenhound/internal/netx"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	regdata "github.com/aiagentpro/tokenhound/registry"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
 
 // requiredGolden are the providers whose golden sections must exist.
-var requiredGolden = []string{"anthropic", "openai"}
+var requiredGolden = []string{
+	"anthropic", "aws", "azure-openai", "cohere", "deepseek", "google-gemini", "google-vertex",
+	"groq", "mistral", "openai", "openrouter", "perplexity", "xai",
+}
 
 func loadEmbedded(t *testing.T) *registry.Registry {
 	t.Helper()
@@ -193,4 +197,124 @@ func parseSections(s string) map[string][]string {
 		out[cur] = append(out[cur], line)
 	}
 	return out
+}
+
+// frontier maps each Story 1.10 provider to the verify scheme of its provider block.
+var frontier = map[string]string{
+	"google-gemini": "gcp-key",
+	"google-vertex": "gcp-key",
+	"azure-openai":  "azure-key",
+	"aws":           "aws-sigv4",
+	"mistral":       "bearer",
+	"cohere":        "bearer",
+	"groq":          "bearer",
+	"xai":           "bearer",
+	"deepseek":      "bearer",
+	"openrouter":    "bearer",
+	"perplexity":    "bearer",
+}
+
+// TestFrontierProviders maps the Story 1.10 acceptance criteria onto the embedded
+// registry: every frontier provider exists with links and a read-only verify block in
+// the declared scheme, AWS and Azure declare their parts, and prefix-less patterns
+// require keywords at medium confidence.
+func TestFrontierProviders(t *testing.T) {
+	r := loadEmbedded(t)
+	for id, scheme := range frontier {
+		p, ok := r.Provider(id)
+		if !ok {
+			t.Errorf("provider %s missing", id)
+			continue
+		}
+		for name, u := range map[string]string{"docs_url": p.DocsURL, "revoke_url": p.RevokeURL, "rotate_doc": p.RotateDoc, "usage_url": p.UsageURL} {
+			if !strings.HasPrefix(u, "https://") {
+				t.Errorf("%s: %s is not an https URL", id, name)
+			}
+		}
+		if p.Verify == nil || p.Verify.Auth.Scheme != scheme {
+			t.Errorf("%s: provider verify scheme = %+v, want %s", id, p.Verify, scheme)
+			continue
+		}
+		if p.Verify.Method != "GET" {
+			t.Errorf("%s: verify method %s, want GET", id, p.Verify.Method)
+		}
+		for _, pt := range p.Patterns {
+			// A non-primary credential part never yields a finding on its own (it is
+			// only paired), so the rule applies to every other pattern.
+			if i, ok := p.Part(pt.Name); ok && i > 0 {
+				continue
+			}
+			if pt.Prefix == "" && (!pt.RequiresKeywords || pt.Confidence != "medium") {
+				t.Errorf("%s.%s: a prefix-less pattern needs requires_keywords and medium confidence", id, pt.Name)
+			}
+		}
+	}
+
+	aws, _ := r.Provider("aws")
+	if aws.Verify.URL != "https://bedrock.us-east-1.amazonaws.com/foundation-models" {
+		t.Errorf("aws verify url = %s, want Bedrock ListFoundationModels", aws.Verify.URL)
+	}
+	if v := aws.VerifyFor("bedrock-api-key"); v == nil || v.Auth.Scheme != "bearer" || v.Method != "GET" {
+		t.Errorf("aws.bedrock-api-key verify = %+v, want GET bearer", v)
+	}
+	wantParts := map[string][]registry.CredentialPart{
+		"aws":          {{Name: "access_key_id", Pattern: "access-key-id"}, {Name: "secret_access_key", Pattern: "secret-access-key"}},
+		"azure-openai": {{Name: "api_key", Pattern: "api-key"}, {Name: "resource", Pattern: "endpoint"}},
+	}
+	for id, want := range wantParts {
+		p, _ := r.Provider(id)
+		if p.Credential == nil || !slices.Equal(p.Credential.Parts, want) || p.Credential.Pairing != "same-file" {
+			t.Errorf("%s credential = %+v, want parts %+v paired same-file", id, p.Credential, want)
+		}
+	}
+	az, _ := r.Provider("azure-openai")
+	if ph := az.Verify.Placeholders(); !slices.Equal(ph, []string{"resource"}) || !slices.Equal(az.Verify.HostSuffixes, []string{"openai.azure.com"}) {
+		t.Errorf("azure-openai verify placeholders %v, suffixes %v", ph, az.Verify.HostSuffixes)
+	}
+	if !az.PlaceholderPart("resource") {
+		t.Error("azure-openai resource does not fill the verify placeholder")
+	}
+}
+
+// TestHostPatternsAllowlist checks that every verify block of the embedded registry
+// yields hosts netx accepts as an allowlist, and that a templated host admits exactly
+// one label in front of its suffix.
+func TestHostPatternsAllowlist(t *testing.T) {
+	r := loadEmbedded(t)
+	for _, p := range r.Providers() {
+		blocks := map[string]*registry.Verify{p.ID: p.Verify}
+		for _, pt := range p.Patterns {
+			if pt.Verify != nil {
+				blocks[p.ID+"."+pt.Name] = pt.Verify
+			}
+		}
+		for where, v := range blocks {
+			if v == nil {
+				continue
+			}
+			hosts := v.HostPatterns()
+			if len(hosts) == 0 {
+				t.Errorf("%s: no verify host", where)
+				continue
+			}
+			a, err := netx.NewAllowlist(hosts...)
+			if err != nil {
+				t.Errorf("%s: netx rejects host patterns %v", where, hosts)
+				continue
+			}
+			if len(v.Placeholders()) == 0 {
+				continue
+			}
+			u, ok := v.Expand(map[string]string{v.Placeholders()[0]: "my-resource"})
+			if !ok {
+				t.Errorf("%s: cannot expand a valid label", where)
+				continue
+			}
+			host := strings.TrimPrefix(u, "https://")
+			host = host[:strings.IndexAny(host+"/", "/?")]
+			if !a.Allowed(host) || a.Allowed("a.b."+v.HostSuffixes[0]) || a.Allowed(v.HostSuffixes[0]+".evil.example") {
+				t.Errorf("%s: allowlist %v does not admit exactly one label", where, hosts)
+			}
+		}
+	}
 }

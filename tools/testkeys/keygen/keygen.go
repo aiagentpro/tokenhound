@@ -5,6 +5,9 @@
 // are recognisable and suppressed by default. Keys are generated at test time only and
 // are never written into the repository.
 //
+// Alternatives are chosen at random, except that an empty-width alternative (^, $,
+// \b, empty) always wins, so boundary groups add no character to a key.
+//
 // Output depends only on the registry, the detector id and the seed: the PRNG is
 // math/rand/v2 PCG, so the same seed yields byte-identical keys on every OS.
 package keygen
@@ -67,6 +70,10 @@ func Key(reg *registry.Registry, id string, seed uint64) (string, error) {
 // two distinct keys of the same detector. The same id and variant always expand to
 // the same key within one seed.
 //
+// {{keypart "<provider>" "<part>"}} expands to the key of a credential part, by the
+// part name the registry declares ({{keypart "aws" "secret_access_key"}}); it takes
+// the same optional variant N and is the same key as {{key}} of the part's pattern.
+//
 // Encoding functions wrap a key for decode fixtures: {{b64 (key "openai")}} is
 // standard padded base64, b64url URL-safe base64 without padding, pct
 // percent-encodes every byte as %XX, and jsonesc writes every - and _ as a \u00XX
@@ -78,14 +85,18 @@ func Expand(reg *registry.Registry, tmpl string, seed uint64) (string, error) {
 		"pct":     Pct,
 		"jsonesc": JSONEsc,
 		"key": func(id string, n ...int) (string, error) {
-			v := 0
-			if len(n) > 0 {
-				v = n[0]
-			}
-			if len(n) > 1 || v < 0 {
+			v, ok := variantArg(n)
+			if !ok {
 				return "", ErrTemplate
 			}
-			return variant(reg, id, seed, uint64(v))
+			return variant(reg, id, seed, v)
+		},
+		"keypart": func(provider, part string, n ...int) (string, error) {
+			v, ok := variantArg(n)
+			if !ok {
+				return "", ErrTemplate
+			}
+			return partVariant(reg, provider, part, seed, v)
 		},
 	}).Parse(tmpl)
 	if err != nil {
@@ -105,6 +116,17 @@ func Expand(reg *registry.Registry, tmpl string, seed uint64) (string, error) {
 		return "", ErrTemplate
 	}
 	return out.String(), nil
+}
+
+// variantArg reads the optional variant number of key and keypart.
+func variantArg(n []int) (uint64, bool) {
+	if len(n) > 1 || len(n) == 1 && n[0] < 0 {
+		return 0, false
+	}
+	if len(n) == 1 {
+		return uint64(n[0]), true
+	}
+	return 0, true
 }
 
 // B64 is standard base64 with padding.
@@ -133,6 +155,39 @@ func variant(reg *registry.Registry, id string, seed, v uint64) (string, error) 
 	if !ok {
 		return "", &UnknownDetectorError{ID: id}
 	}
+	return detectorVariant(d, seed, v)
+}
+
+// partVariant generates a key for the credential part named part of provider (an id
+// or alias): the key of the pattern the part names.
+func partVariant(reg *registry.Registry, provider, part string, seed, v uint64) (string, error) {
+	id := provider + "." + part
+	if reg == nil {
+		return "", &UnknownDetectorError{ID: id}
+	}
+	p, ok := reg.Provider(provider)
+	if !ok || p.Credential == nil {
+		return "", &UnknownDetectorError{ID: id}
+	}
+	for _, cp := range p.Credential.Parts {
+		if cp.Name == part {
+			d, ok := reg.Detector(p.ID + "." + cp.Pattern)
+			if !ok {
+				return "", &UnknownDetectorError{ID: id}
+			}
+			return detectorVariant(d, seed, v)
+		}
+	}
+	return "", &UnknownDetectorError{ID: id}
+}
+
+// KeyPart returns a synthetic key for the credential part named part of provider
+// (KeyPart(reg, "aws", "secret_access_key", seed)): the key of the part's pattern.
+func KeyPart(reg *registry.Registry, provider, part string, seed uint64) (string, error) {
+	return partVariant(reg, provider, part, seed, 0)
+}
+
+func detectorVariant(d registry.Detector, seed, v uint64) (string, error) {
 	h := fnv.New64a()
 	_, _ = h.Write([]byte(d.ID))
 	rng := rand.New(rand.NewPCG(seed, h.Sum64()^(v*0x9e3779b97f4a7c15)))
@@ -262,6 +317,13 @@ func walk(re *syntax.Regexp, rng *rand.Rand, segs *[]segment) error {
 		}
 		return nil
 	case syntax.OpAlternate:
+		// An empty-width alternative (^, $, \b, empty) is preferred, so a boundary
+		// group such as (?:^|[^A-Za-z0-9]) adds no character to the key.
+		for _, sub := range re.Sub {
+			if emptyWidth(sub) {
+				return nil
+			}
+		}
 		return walk(re.Sub[rng.IntN(len(re.Sub))], rng, segs)
 	case syntax.OpStar:
 		return repeat(re.Sub[0], 0, -1, rng, segs)
@@ -273,6 +335,26 @@ func walk(re *syntax.Regexp, rng *rand.Rand, segs *[]segment) error {
 		return repeat(re.Sub[0], re.Min, re.Max, rng, segs)
 	}
 	return ErrUnsupportedRegex
+}
+
+// emptyWidth reports whether re matches only the empty string (assertions and empty
+// matches, possibly grouped or concatenated).
+func emptyWidth(re *syntax.Regexp) bool {
+	switch re.Op {
+	case syntax.OpEmptyMatch, syntax.OpBeginLine, syntax.OpEndLine, syntax.OpBeginText,
+		syntax.OpEndText, syntax.OpWordBoundary, syntax.OpNoWordBoundary:
+		return true
+	case syntax.OpCapture:
+		return emptyWidth(re.Sub[0])
+	case syntax.OpConcat:
+		for _, s := range re.Sub {
+			if !emptyWidth(s) {
+				return false
+			}
+		}
+		return true
+	}
+	return false
 }
 
 // repeat emits a class run for a repeated character class (a marker host candidate)

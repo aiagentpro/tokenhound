@@ -19,17 +19,23 @@ func TestOff(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, suppressed := range []bool{false, true} {
+	// Reason precedence: suppressed > unpaired > verification_off.
+	for _, c := range []struct {
+		suppressed, unpaired bool
+		want                 string
+	}{
+		{false, false, ReasonVerificationOff},
+		{true, false, ReasonSuppressed},
+		{false, true, ReasonUnpaired},
+		{true, true, ReasonSuppressed},
+	} {
+		suppressed := c.suppressed
 		before := ownership.Full()
 		before.Suppressed = suppressed
 		before.VerifyEvidence = nil
-		got := v.Verify(context.Background(), candidate.Candidate{Finding: before, Key: secret.New("sk-not-a-real-key-0000")})
-		want := ReasonVerificationOff
-		if suppressed {
-			want = ReasonSuppressed
-		}
-		if got.Status != model.StatusNotVerified || got.Verified || got.StatusReason != want || got.VerifyEvidence != nil {
-			t.Errorf("suppressed=%v: status %s verified %v reason %q", suppressed, got.Status, got.Verified, got.StatusReason)
+		got := v.Verify(context.Background(), candidate.Candidate{Finding: before, Key: secret.New("sk-not-a-real-key-0000"), Unpaired: c.unpaired})
+		if got.Status != model.StatusNotVerified || got.Verified || got.StatusReason != c.want || got.VerifyEvidence != nil {
+			t.Errorf("suppressed=%v unpaired=%v: status %s verified %v reason %q", suppressed, c.unpaired, got.Status, got.Verified, got.StatusReason)
 		}
 		if changed := ownership.Changed(before, got, ownership.Verify); len(changed) != 0 {
 			t.Errorf("verify changed fields it does not own: %v", changed)

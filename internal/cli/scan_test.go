@@ -9,6 +9,7 @@ import (
 	"go/parser"
 	"go/token"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -149,11 +150,32 @@ func TestScanJSON(t *testing.T) {
 		t.Fatalf("code=%d stderr=%q", r.code, r.stderr)
 	}
 	rep := decodeReport(t, r.stdout)
-	if rep.Meta.SchemaVersion != 1 || rep.Meta.RegistrySnapshot == "" || rep.Meta.FilesScanned != 4 || rep.Meta.ToolVersion != "1.2.3" {
+	if rep.Meta.SchemaVersion != 1 || rep.Meta.RegistrySnapshot == "" || rep.Meta.FilesScanned != 5 || rep.Meta.ToolVersion != "1.2.3" {
 		t.Errorf("meta = %+v", rep.Meta)
 	}
-	if len(rep.Findings) != 9 {
-		t.Errorf("got %d findings, want 9", len(rep.Findings))
+	if len(rep.Findings) != 21 {
+		t.Errorf("got %d findings, want 21 (9 OpenAI and Anthropic, 12 frontier with the AWS and Azure pairs as one each)", len(rep.Findings))
+	}
+	// frontier.env: the AWS and Azure pairs are one finding each, every other key one
+	// finding of its provider.
+	byDetector := map[string]int{}
+	for _, f := range rep.Findings {
+		if len(f.Locations) > 0 && f.Locations[0].Path == "frontier.env" {
+			byDetector[f.Detector]++
+		}
+	}
+	wantFrontier := map[string]int{
+		"aws.access-key-id": 1, "aws.bedrock-api-key": 1, "azure-openai.api-key": 1,
+		"google-gemini.api-key": 1, "google-vertex.api-key": 1, "mistral.api-key": 1, "cohere.api-key": 1,
+		"groq.api-key": 1, "xai.api-key": 1, "deepseek.api-key": 1, "openrouter.api-key": 1, "perplexity.api-key": 1,
+	}
+	if !maps.Equal(byDetector, wantFrontier) {
+		t.Errorf("frontier.env findings by detector = %v, want %v", byDetector, wantFrontier)
+	}
+	for _, f := range rep.Findings {
+		if f.Detector == "aws.access-key-id" && (f.Confidence == "low" || f.StatusReason != "verification_off") {
+			t.Errorf("aws pair reported as unpaired: %+v", f)
+		}
 	}
 	// Every encoding in encoded.txt yields a finding at the start of its encoded span.
 	var encoded []string
@@ -173,8 +195,8 @@ func TestScanJSON(t *testing.T) {
 			t.Errorf("finding suppressed with --include-test-keys: %+v", f)
 		}
 	}
-	if !strings.HasPrefix(r.stderr, "TokenHound 1.2.3  registry "+rep.Meta.RegistrySnapshot+"  scanned fixture-repo (4 files) in ") ||
-		!strings.Contains(r.stderr, "\nFound 9 AI keys: 0 live, 9 not verified, 0 dead, 0 suppressed.\n") {
+	if !strings.HasPrefix(r.stderr, "TokenHound 1.2.3  registry "+rep.Meta.RegistrySnapshot+"  scanned fixture-repo (5 files) in ") ||
+		!strings.Contains(r.stderr, "\nFound 21 AI keys: 0 live, 21 not verified, 0 dead, 0 suppressed.\n") {
 		t.Errorf("stderr is not the terminal summary: %q", r.stderr)
 	}
 	// Without --include-test-keys every finding is suppressed.
@@ -377,7 +399,7 @@ func TestScanOutput(t *testing.T) {
 	})
 	t.Run("verbose", func(t *testing.T) {
 		r := runWith(t, d, append(base, "--format", "json", "-v")...)
-		if r.stdout != jsonOut || !strings.Contains(r.stderr, `msg="scan started"`) || !strings.Contains(r.stderr, "files_scanned=4") {
+		if r.stdout != jsonOut || !strings.Contains(r.stderr, `msg="scan started"`) || !strings.Contains(r.stderr, "files_scanned=5") {
 			t.Errorf("stderr = %q", r.stderr)
 		}
 	})

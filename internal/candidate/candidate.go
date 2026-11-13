@@ -16,10 +16,23 @@ import (
 // the key material sealed in a secret.Secret, and the raw-key predicates that only
 // detect can compute but only suppress decides on. It is internal and never part of
 // the public API; verify drops Key when it turns a Candidate into a Finding.
+//
+// For a multi-part credential, Key is the primary part and Parts holds every part in
+// the registry's declared order (nil for a single-part key). Unpaired marks a primary
+// part found without its partners: verify reports it not-verified/unpaired.
 type Candidate struct {
-	Finding model.Finding `json:"finding"`
-	Key     secret.Secret `json:"key"`
-	Ctx     SuppressCtx   `json:"ctx"`
+	Finding  model.Finding `json:"finding"`
+	Key      secret.Secret `json:"key"`
+	Parts    []Part        `json:"parts,omitempty"`
+	Unpaired bool          `json:"unpaired,omitempty"`
+	Ctx      SuppressCtx   `json:"ctx"`
+}
+
+// Part is one named part of a multi-part credential. Key prints, logs and marshals
+// only its redacted form.
+type Part struct {
+	Name string        `json:"name"`
+	Key  secret.Secret `json:"key"`
 }
 
 // SuppressCtx holds the suppression predicates detect precomputes from the raw key

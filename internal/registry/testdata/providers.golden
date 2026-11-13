@@ -77,6 +77,509 @@
     }
   }
 }
+# provider aws
+{
+  "id": "aws",
+  "name": "AWS (Amazon Bedrock)",
+  "docs_url": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html",
+  "revoke_url": "https://console.aws.amazon.com/iam/home#/security_credentials",
+  "rotate_doc": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id-credentials-access-keys-update.html",
+  "usage_url": "https://console.aws.amazon.com/billing/home",
+  "credential": {
+    "parts": [
+      {
+        "name": "access_key_id",
+        "pattern": "access-key-id"
+      },
+      {
+        "name": "secret_access_key",
+        "pattern": "secret-access-key"
+      }
+    ],
+    "pairing": "same-file"
+  },
+  "patterns": [
+    {
+      "name": "access-key-id",
+      "regex": "\\bAKIA[A-Z2-7]{16}\\b",
+      "confidence": "high",
+      "prefix": "AKIA",
+      "keywords": [
+        "aws"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "AWS_ACCESS_KEY_ID=AKIA-your-access-key-id"
+      ]
+    },
+    {
+      "name": "secret-access-key",
+      "regex": "(?:^|[^A-Za-z0-9/+])([A-Za-z0-9/+]{40})(?:$|[^A-Za-z0-9/+=])",
+      "confidence": "medium",
+      "keywords": [
+        "aws",
+        "secret_access_key"
+      ],
+      "requires_keywords": true,
+      "entropy": {
+        "min": 4.1
+      },
+      "secret_group": 1,
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "AWS_SECRET_ACCESS_KEY=your-secret-access-key-here"
+      ]
+    },
+    {
+      "name": "bedrock-api-key",
+      "regex": "\\bABSKQmVkcm9ja0FQSUtleS[A-Za-z0-9+/]{40,300}={0,2}",
+      "confidence": "high",
+      "prefix": "ABSKQmVkcm9ja0FQSUtleS",
+      "keywords": [
+        "bedrock",
+        "aws"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "AWS_BEARER_TOKEN_BEDROCK=ABSK-your-bedrock-api-key"
+      ],
+      "verify": {
+        "method": "GET",
+        "url": "https://bedrock.us-east-1.amazonaws.com/foundation-models",
+        "auth": {
+          "scheme": "bearer"
+        },
+        "live_when": {
+          "status": [
+            200
+          ]
+        },
+        "dead_when": {
+          "status": [
+            401,
+            403
+          ]
+        },
+        "rate": {
+          "per_second": 2,
+          "burst": 2
+        }
+      }
+    }
+  ],
+  "verify": {
+    "method": "GET",
+    "url": "https://bedrock.us-east-1.amazonaws.com/foundation-models",
+    "auth": {
+      "scheme": "aws-sigv4"
+    },
+    "live_when": {
+      "status": [
+        200
+      ]
+    },
+    "dead_when": {
+      "status": [
+        403
+      ]
+    },
+    "rate": {
+      "per_second": 2,
+      "burst": 2
+    }
+  }
+}
+# provider azure-openai
+{
+  "id": "azure-openai",
+  "name": "Azure OpenAI",
+  "docs_url": "https://learn.microsoft.com/en-us/azure/ai-services/openai/reference",
+  "revoke_url": "https://portal.azure.com/",
+  "rotate_doc": "https://learn.microsoft.com/en-us/azure/ai-services/rotate-keys",
+  "usage_url": "https://portal.azure.com/",
+  "credential": {
+    "parts": [
+      {
+        "name": "api_key",
+        "pattern": "api-key"
+      },
+      {
+        "name": "resource",
+        "pattern": "endpoint"
+      }
+    ],
+    "pairing": "same-file"
+  },
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\b[a-f0-9]{32}\\b",
+      "confidence": "medium",
+      "keywords": [
+        "azure"
+      ],
+      "requires_keywords": true,
+      "test_marker": {
+        "position": "end",
+        "encoding": "hex"
+      },
+      "negative_examples": [
+        "AZURE_OPENAI_API_KEY=your-azure-openai-key-here"
+      ]
+    },
+    {
+      "name": "endpoint",
+      "regex": "https://([a-z0-9-]{1,63})\\.openai\\.azure\\.com",
+      "confidence": "high",
+      "keywords": [
+        "azure"
+      ],
+      "secret_group": 1,
+      "test_marker": {
+        "position": "end",
+        "encoding": "hex"
+      },
+      "negative_examples": [
+        "AZURE_OPENAI_ENDPOINT=https://YOUR_RESOURCE_NAME.openai.azure.com/"
+      ]
+    }
+  ],
+  "verify": {
+    "method": "GET",
+    "url": "https://\u003cresource\u003e.openai.azure.com/openai/models?api-version=2024-10-21",
+    "host_suffixes": [
+      "openai.azure.com"
+    ],
+    "auth": {
+      "scheme": "azure-key"
+    },
+    "live_when": {
+      "status": [
+        200
+      ]
+    },
+    "dead_when": {
+      "status": [
+        401,
+        403
+      ]
+    },
+    "rate": {
+      "per_second": 2,
+      "burst": 2
+    }
+  }
+}
+# provider cohere
+{
+  "id": "cohere",
+  "name": "Cohere",
+  "docs_url": "https://docs.cohere.com/reference/about",
+  "revoke_url": "https://dashboard.cohere.com/api-keys",
+  "rotate_doc": "https://docs.cohere.com/reference/about",
+  "usage_url": "https://dashboard.cohere.com/billing",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\b[A-Za-z0-9]{40}\\b",
+      "confidence": "medium",
+      "keywords": [
+        "cohere",
+        "co_api_key"
+      ],
+      "requires_keywords": true,
+      "entropy": {
+        "min": 3
+      },
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "CO_API_KEY=your-cohere-key-here"
+      ]
+    }
+  ],
+  "verify": {
+    "method": "GET",
+    "url": "https://api.cohere.com/v1/models",
+    "auth": {
+      "scheme": "bearer"
+    },
+    "live_when": {
+      "status": [
+        200
+      ]
+    },
+    "dead_when": {
+      "status": [
+        401
+      ]
+    },
+    "rate": {
+      "per_second": 2,
+      "burst": 2
+    }
+  }
+}
+# provider deepseek
+{
+  "id": "deepseek",
+  "name": "DeepSeek",
+  "docs_url": "https://api-docs.deepseek.com/",
+  "revoke_url": "https://platform.deepseek.com/api_keys",
+  "rotate_doc": "https://api-docs.deepseek.com/",
+  "usage_url": "https://platform.deepseek.com/usage",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bsk-[a-f0-9]{32}\\b",
+      "confidence": "medium",
+      "prefix": "sk-",
+      "keywords": [
+        "deepseek"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "hex"
+      },
+      "negative_examples": [
+        "DEEPSEEK_API_KEY=sk-your-deepseek-key-here"
+      ]
+    }
+  ],
+  "verify": {
+    "method": "GET",
+    "url": "https://api.deepseek.com/models",
+    "auth": {
+      "scheme": "bearer"
+    },
+    "live_when": {
+      "status": [
+        200
+      ]
+    },
+    "dead_when": {
+      "status": [
+        401
+      ]
+    },
+    "rate": {
+      "per_second": 2,
+      "burst": 2
+    }
+  }
+}
+# provider google-gemini
+{
+  "id": "google-gemini",
+  "name": "Google Gemini",
+  "docs_url": "https://ai.google.dev/gemini-api/docs/api-key",
+  "revoke_url": "https://aistudio.google.com/app/apikey",
+  "rotate_doc": "https://cloud.google.com/docs/authentication/api-keys-best-practices",
+  "usage_url": "https://aistudio.google.com/usage",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bAIza[0-9A-Za-z_-]{35}",
+      "confidence": "medium",
+      "prefix": "AIza",
+      "keywords": [
+        "gemini",
+        "generativelanguage"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "GEMINI_API_KEY=your-gemini-key-here",
+        "AIza-your-key-here"
+      ]
+    }
+  ],
+  "verify": {
+    "method": "GET",
+    "url": "https://generativelanguage.googleapis.com/v1beta/models",
+    "auth": {
+      "scheme": "gcp-key"
+    },
+    "live_when": {
+      "status": [
+        200
+      ]
+    },
+    "dead_when": {
+      "status": [
+        400,
+        403
+      ]
+    },
+    "rate": {
+      "per_second": 2,
+      "burst": 2
+    }
+  }
+}
+# provider google-vertex
+{
+  "id": "google-vertex",
+  "name": "Google Vertex AI",
+  "docs_url": "https://cloud.google.com/vertex-ai/generative-ai/docs/start/express-mode/overview",
+  "revoke_url": "https://console.cloud.google.com/apis/credentials",
+  "rotate_doc": "https://cloud.google.com/docs/authentication/api-keys-best-practices",
+  "usage_url": "https://console.cloud.google.com/apis/dashboard",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bAIza[0-9A-Za-z_-]{35}",
+      "confidence": "medium",
+      "keywords": [
+        "vertex",
+        "aiplatform"
+      ],
+      "requires_keywords": true,
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "VERTEX_API_KEY=your-vertex-key-here"
+      ]
+    }
+  ],
+  "verify": {
+    "method": "GET",
+    "url": "https://aiplatform.googleapis.com/v1beta1/publishers/google/models",
+    "auth": {
+      "scheme": "gcp-key"
+    },
+    "live_when": {
+      "status": [
+        200
+      ]
+    },
+    "dead_when": {
+      "status": [
+        400,
+        401,
+        403
+      ]
+    },
+    "rate": {
+      "per_second": 2,
+      "burst": 2
+    }
+  }
+}
+# provider groq
+{
+  "id": "groq",
+  "name": "Groq",
+  "docs_url": "https://console.groq.com/docs/quickstart",
+  "revoke_url": "https://console.groq.com/keys",
+  "rotate_doc": "https://console.groq.com/docs/quickstart",
+  "usage_url": "https://console.groq.com/settings/usage",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bgsk_[A-Za-z0-9]{52}\\b",
+      "confidence": "high",
+      "prefix": "gsk_",
+      "keywords": [
+        "groq"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "GROQ_API_KEY=gsk_your-groq-key-here"
+      ]
+    }
+  ],
+  "verify": {
+    "method": "GET",
+    "url": "https://api.groq.com/openai/v1/models",
+    "auth": {
+      "scheme": "bearer"
+    },
+    "live_when": {
+      "status": [
+        200
+      ]
+    },
+    "dead_when": {
+      "status": [
+        401
+      ]
+    },
+    "rate": {
+      "per_second": 2,
+      "burst": 2
+    }
+  }
+}
+# provider mistral
+{
+  "id": "mistral",
+  "name": "Mistral AI",
+  "docs_url": "https://docs.mistral.ai/getting-started/quickstart/",
+  "revoke_url": "https://console.mistral.ai/api-keys",
+  "rotate_doc": "https://docs.mistral.ai/getting-started/quickstart/",
+  "usage_url": "https://console.mistral.ai/usage",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\b[A-Za-z0-9]{32}\\b",
+      "confidence": "medium",
+      "keywords": [
+        "mistral"
+      ],
+      "requires_keywords": true,
+      "entropy": {
+        "min": 3
+      },
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "MISTRAL_API_KEY=your-mistral-key-here"
+      ]
+    }
+  ],
+  "verify": {
+    "method": "GET",
+    "url": "https://api.mistral.ai/v1/models",
+    "auth": {
+      "scheme": "bearer"
+    },
+    "live_when": {
+      "status": [
+        200
+      ]
+    },
+    "dead_when": {
+      "status": [
+        401
+      ]
+    },
+    "rate": {
+      "per_second": 2,
+      "burst": 2
+    }
+  }
+}
 # provider openai
 {
   "id": "openai",
@@ -188,6 +691,154 @@
       "org": {
         "header": "openai-organization"
       }
+    },
+    "rate": {
+      "per_second": 2,
+      "burst": 2
+    }
+  }
+}
+# provider openrouter
+{
+  "id": "openrouter",
+  "name": "OpenRouter",
+  "docs_url": "https://openrouter.ai/docs/api-reference/authentication",
+  "revoke_url": "https://openrouter.ai/settings/keys",
+  "rotate_doc": "https://openrouter.ai/docs/api-reference/authentication",
+  "usage_url": "https://openrouter.ai/activity",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bsk-or-v1-[a-f0-9]{64}\\b",
+      "confidence": "high",
+      "prefix": "sk-or-v1-",
+      "keywords": [
+        "openrouter"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "hex"
+      },
+      "negative_examples": [
+        "OPENROUTER_API_KEY=sk-or-v1-your-openrouter-key"
+      ]
+    }
+  ],
+  "verify": {
+    "method": "GET",
+    "url": "https://openrouter.ai/api/v1/key",
+    "auth": {
+      "scheme": "bearer"
+    },
+    "live_when": {
+      "status": [
+        200
+      ]
+    },
+    "dead_when": {
+      "status": [
+        401
+      ]
+    },
+    "rate": {
+      "per_second": 2,
+      "burst": 2
+    }
+  }
+}
+# provider perplexity
+{
+  "id": "perplexity",
+  "name": "Perplexity",
+  "docs_url": "https://docs.perplexity.ai/guides/getting-started",
+  "revoke_url": "https://www.perplexity.ai/settings/api",
+  "rotate_doc": "https://docs.perplexity.ai/guides/getting-started",
+  "usage_url": "https://www.perplexity.ai/settings/api",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bpplx-[A-Za-z0-9]{48}\\b",
+      "confidence": "high",
+      "prefix": "pplx-",
+      "keywords": [
+        "perplexity",
+        "pplx"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "PERPLEXITY_API_KEY=pplx-your-perplexity-key"
+      ]
+    }
+  ],
+  "verify": {
+    "method": "GET",
+    "url": "https://api.perplexity.ai/models",
+    "auth": {
+      "scheme": "bearer"
+    },
+    "live_when": {
+      "status": [
+        200
+      ]
+    },
+    "dead_when": {
+      "status": [
+        401
+      ]
+    },
+    "rate": {
+      "per_second": 2,
+      "burst": 2
+    }
+  }
+}
+# provider xai
+{
+  "id": "xai",
+  "name": "xAI",
+  "docs_url": "https://docs.x.ai/docs/overview",
+  "revoke_url": "https://console.x.ai/",
+  "rotate_doc": "https://docs.x.ai/docs/overview",
+  "usage_url": "https://console.x.ai/",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bxai-[A-Za-z0-9]{80}\\b",
+      "confidence": "high",
+      "prefix": "xai-",
+      "keywords": [
+        "xai",
+        "grok"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "XAI_API_KEY=xai-your-xai-key-here"
+      ]
+    }
+  ],
+  "verify": {
+    "method": "GET",
+    "url": "https://api.x.ai/v1/models",
+    "auth": {
+      "scheme": "bearer"
+    },
+    "live_when": {
+      "status": [
+        200
+      ]
+    },
+    "dead_when": {
+      "status": [
+        400,
+        401,
+        403
+      ]
     },
     "rate": {
       "per_second": 2,

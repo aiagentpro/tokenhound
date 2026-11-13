@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Cohere API keys. Provider id and pattern names are permanent once released.
+id: cohere
+name: Cohere
+docs_url: https://docs.cohere.com/reference/about
+revoke_url: https://dashboard.cohere.com/api-keys
+rotate_doc: https://docs.cohere.com/reference/about
+usage_url: https://dashboard.cohere.com/billing
+
+patterns:
+  # API keys: 40 alphanumerics with no prefix, only with Cohere keyword context.
+  - name: api-key
+    regex: '\b[A-Za-z0-9]{40}\b'
+    confidence: medium
+    keywords: [cohere, co_api_key]
+    requires_keywords: true
+    entropy: {min: 3.0}
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "CO_API_KEY=your-cohere-key-here"
+
+# Read-only: lists the models the key can use. Never a generation call.
+verify:
+  method: GET
+  url: https://api.cohere.com/v1/models
+  auth: {scheme: bearer}
+  live_when: {status: [200]}
+  dead_when: {status: [401]}
+  rate: {per_second: 2, burst: 2}

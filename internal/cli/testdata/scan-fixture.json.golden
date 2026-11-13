@@ -2,10 +2,10 @@
   "meta": {
     "schema_version": 1,
     "tool_version": "1.2.3",
-    "registry_snapshot": "2026.11.13",
+    "registry_snapshot": "2026.11.13.1",
     "generated_at": "1970-01-01T00:00:00Z",
     "duration_ms": 0,
-    "files_scanned": 4
+    "files_scanned": 5
   },
   "targets": [
     {
@@ -20,13 +20,68 @@
       "revoke_url": "https://console.anthropic.com/settings/keys",
       "rotate_doc": "https://support.anthropic.com/en/articles/9767949-api-key-best-practices-keeping-your-keys-safe-and-secure"
     },
+    "aws": {
+      "name": "AWS (Amazon Bedrock)",
+      "revoke_url": "https://console.aws.amazon.com/iam/home#/security_credentials",
+      "rotate_doc": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id-credentials-access-keys-update.html"
+    },
+    "azure-openai": {
+      "name": "Azure OpenAI",
+      "revoke_url": "https://portal.azure.com/",
+      "rotate_doc": "https://learn.microsoft.com/en-us/azure/ai-services/rotate-keys"
+    },
+    "cohere": {
+      "name": "Cohere",
+      "revoke_url": "https://dashboard.cohere.com/api-keys",
+      "rotate_doc": "https://docs.cohere.com/reference/about"
+    },
+    "deepseek": {
+      "name": "DeepSeek",
+      "revoke_url": "https://platform.deepseek.com/api_keys",
+      "rotate_doc": "https://api-docs.deepseek.com/"
+    },
     "generic": {
       "name": "Generic"
+    },
+    "google-gemini": {
+      "name": "Google Gemini",
+      "revoke_url": "https://aistudio.google.com/app/apikey",
+      "rotate_doc": "https://cloud.google.com/docs/authentication/api-keys-best-practices"
+    },
+    "google-vertex": {
+      "name": "Google Vertex AI",
+      "revoke_url": "https://console.cloud.google.com/apis/credentials",
+      "rotate_doc": "https://cloud.google.com/docs/authentication/api-keys-best-practices"
+    },
+    "groq": {
+      "name": "Groq",
+      "revoke_url": "https://console.groq.com/keys",
+      "rotate_doc": "https://console.groq.com/docs/quickstart"
+    },
+    "mistral": {
+      "name": "Mistral AI",
+      "revoke_url": "https://console.mistral.ai/api-keys",
+      "rotate_doc": "https://docs.mistral.ai/getting-started/quickstart/"
     },
     "openai": {
       "name": "OpenAI",
       "revoke_url": "https://platform.openai.com/api-keys",
       "rotate_doc": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety"
+    },
+    "openrouter": {
+      "name": "OpenRouter",
+      "revoke_url": "https://openrouter.ai/settings/keys",
+      "rotate_doc": "https://openrouter.ai/docs/api-reference/authentication"
+    },
+    "perplexity": {
+      "name": "Perplexity",
+      "revoke_url": "https://www.perplexity.ai/settings/api",
+      "rotate_doc": "https://docs.perplexity.ai/guides/getting-started"
+    },
+    "xai": {
+      "name": "xAI",
+      "revoke_url": "https://console.x.ai/",
+      "rotate_doc": "https://docs.x.ai/docs/overview"
     }
   },
   "detectors": {
@@ -34,9 +89,45 @@
       "provider": "anthropic",
       "name": "api-key"
     },
+    "aws.access-key-id": {
+      "provider": "aws",
+      "name": "access-key-id"
+    },
+    "aws.bedrock-api-key": {
+      "provider": "aws",
+      "name": "bedrock-api-key"
+    },
+    "azure-openai.api-key": {
+      "provider": "azure-openai",
+      "name": "api-key"
+    },
+    "cohere.api-key": {
+      "provider": "cohere",
+      "name": "api-key"
+    },
+    "deepseek.api-key": {
+      "provider": "deepseek",
+      "name": "api-key"
+    },
     "generic.high-entropy": {
       "provider": "generic",
       "name": "high-entropy"
+    },
+    "google-gemini.api-key": {
+      "provider": "google-gemini",
+      "name": "api-key"
+    },
+    "google-vertex.api-key": {
+      "provider": "google-vertex",
+      "name": "api-key"
+    },
+    "groq.api-key": {
+      "provider": "groq",
+      "name": "api-key"
+    },
+    "mistral.api-key": {
+      "provider": "mistral",
+      "name": "api-key"
     },
     "openai.admin-key": {
       "provider": "openai",
@@ -45,6 +136,18 @@
     "openai.project-key": {
       "provider": "openai",
       "name": "project-key"
+    },
+    "openrouter.api-key": {
+      "provider": "openrouter",
+      "name": "api-key"
+    },
+    "perplexity.api-key": {
+      "provider": "perplexity",
+      "name": "api-key"
+    },
+    "xai.api-key": {
+      "provider": "xai",
+      "name": "api-key"
     }
   },
   "findings": [
@@ -68,6 +171,33 @@
           "path": "app.env",
           "line": 4,
           "column": 19
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_0620556d7c22edb8",
+      "provider": "openrouter",
+      "detector": "openrouter.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "sk-or-...5354 (73)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 25,
+          "column": 20
         }
       ],
       "suppressed": false,
@@ -124,6 +254,87 @@
       "verified": false
     },
     {
+      "id": "th_5aabb342dc7d4227",
+      "provider": "google-gemini",
+      "detector": "google-gemini.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "AIzacp...TEST (39)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 11,
+          "column": 16
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_67395a61d4ecd212",
+      "provider": "aws",
+      "detector": "aws.access-key-id",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "AKIAVG...TEST (20)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 3,
+          "column": 19
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_6da1147858ab6224",
+      "provider": "mistral",
+      "detector": "mistral.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "ikmPgG...TEST (32)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 15,
+          "column": 17
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
       "id": "th_6ec942e3c7daeb7f",
       "provider": "openai",
       "detector": "openai.project-key",
@@ -143,6 +354,61 @@
           "path": "encoded.txt",
           "line": 6,
           "column": 24
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_81de8862226e112e",
+      "provider": "google-vertex",
+      "detector": "google-vertex.api-key",
+      "also_matched_by": [
+        "generic.high-entropy",
+        "google-gemini.api-key"
+      ],
+      "confidence": "high",
+      "redacted": "AIzarl...TEST (39)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 13,
+          "column": 16
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_8738332808d782de",
+      "provider": "xai",
+      "detector": "xai.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "xai-AV...TEST (84)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 21,
+          "column": 13
         }
       ],
       "suppressed": false,
@@ -237,6 +503,33 @@
       "verified": false
     },
     {
+      "id": "th_9fb8cf8685fa5bd8",
+      "provider": "cohere",
+      "detector": "cohere.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "xM4Mut...TEST (40)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 17,
+          "column": 16
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
       "id": "th_a3e640afe5506a56",
       "provider": "openai",
       "detector": "openai.admin-key",
@@ -261,6 +554,33 @@
       "verified": false
     },
     {
+      "id": "th_ac19edd72cf412dc",
+      "provider": "aws",
+      "detector": "aws.bedrock-api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "ABSKQm...TEST (62)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 6,
+          "column": 26
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
       "id": "th_b0342f50bdb96104",
       "provider": "openai",
       "detector": "openai.project-key",
@@ -277,6 +597,108 @@
           "path": "encoded.txt",
           "line": 5,
           "column": 14
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_d9e2b44fd543babb",
+      "provider": "groq",
+      "detector": "groq.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "gsk_cl...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 19,
+          "column": 14
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_dec02bc2a671065c",
+      "provider": "azure-openai",
+      "detector": "azure-openai.api-key",
+      "confidence": "high",
+      "redacted": "bf0854...5354 (32)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 8,
+          "column": 22
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_e25a8257cfa8fa58",
+      "provider": "perplexity",
+      "detector": "perplexity.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "pplx-X...TEST (53)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 27,
+          "column": 20
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_f055049bf7c4a096",
+      "provider": "deepseek",
+      "detector": "deepseek.api-key",
+      "confidence": "high",
+      "redacted": "sk-b86...5354 (35)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 23,
+          "column": 18
         }
       ],
       "suppressed": false,

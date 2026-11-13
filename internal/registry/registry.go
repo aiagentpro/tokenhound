@@ -171,6 +171,8 @@ type Registry struct {
 	detectors []Detector        // sorted by id
 	detByID   map[string]int    // detector id -> index in detectors
 	aliasOf   map[string]string // alias -> provider id
+	spend     []Spend           // sorted by provider id
+	spendByID map[string]int
 }
 
 // Snapshot returns the snapshot stamp.

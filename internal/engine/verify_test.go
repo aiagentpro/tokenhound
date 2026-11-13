@@ -64,6 +64,18 @@ func TestLiveVerifyThroughEngine(t *testing.T) {
 	if got := calls.Load(); got != 2 {
 		t.Errorf("%d verify calls, want 2 (cerebras has no spec)", got)
 	}
+	// Enrich prices each class: live from the default tier (assumed), dead at 0,
+	// unverified as potential only.
+	if f := byProvider["openai"]; f.DollarsAtRiskPerDay == nil || *f.DollarsAtRiskPerDay != 28800 ||
+		f.PotentialDollarsAtRiskPerDay != nil || f.DollarsMethod == nil || !f.DollarsMethod.Assumed || f.Org != "org-x" {
+		t.Errorf("openai dollars = %v method = %+v", f.DollarsAtRiskPerDay, f.DollarsMethod)
+	}
+	if f := byProvider["anthropic"]; f.DollarsAtRiskPerDay == nil || *f.DollarsAtRiskPerDay != 0 || f.PotentialDollarsAtRiskPerDay != nil {
+		t.Errorf("anthropic dollars = %v potential = %v", f.DollarsAtRiskPerDay, f.PotentialDollarsAtRiskPerDay)
+	}
+	if f := byProvider["cerebras"]; f.DollarsAtRiskPerDay != nil || f.PotentialDollarsAtRiskPerDay == nil {
+		t.Errorf("cerebras dollars = %v potential = %v", f.DollarsAtRiskPerDay, f.PotentialDollarsAtRiskPerDay)
+	}
 	// status-updated is emitted once per verified finding, never for a skip, and
 	// carries the redacted key only.
 	updated := map[string]model.Event{}

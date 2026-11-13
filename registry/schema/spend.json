@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aiagentpro/tokenhound/registry/schema/spend.json",
+  "title": "TokenHound spend registry entry",
+  "description": "What a leaked key can spend per day on one provider: rate limit tiers, the most expensive model reachable and its price. Prices and limits are written from public knowledge and are unconfirmed against live pricing pages; as_of dates them.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["provider", "as_of", "source_url", "default_tier", "tiers"],
+  "properties": {
+    "provider": { "$ref": "#/$defs/kebab" },
+    "as_of": {
+      "description": "The date the figures were written, YYYY-MM-DD.",
+      "type": "string",
+      "pattern": "^[0-9]{4}-(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$"
+    },
+    "source_url": { "$ref": "#/$defs/https_url" },
+    "spend_kind": {
+      "description": "metered (default) for model or API spend; data-access for providers with no metered model spend, which price at zero dollars and must document why in data_access_note.",
+      "enum": ["metered", "data-access"]
+    },
+    "data_access_note": { "$ref": "#/$defs/text" },
+    "default_tier": { "$ref": "#/$defs/kebab" },
+    "tiers": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/tier" }
+    }
+  },
+  "$defs": {
+    "kebab": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 64
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "https_url": {
+      "type": "string",
+      "pattern": "^https://[^\\s<>]+$",
+      "maxLength": 2048
+    },
+    "money": {
+      "description": "US dollars with at most two decimals. The loader reads the written text exactly (no float arithmetic) and keeps integer cents.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1000000000,
+      "multipleOf": 0.01
+    },
+    "tier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "name", "limit_per_min", "limit_unit", "model", "unit_price_usd"],
+      "properties": {
+        "id": { "$ref": "#/$defs/kebab" },
+        "name": { "$ref": "#/$defs/text" },
+        "limit_per_min": { "type": "integer", "minimum": 0, "maximum": 1000000000000 },
+        "limit_unit": { "enum": ["tokens", "requests"] },
+        "model": { "$ref": "#/$defs/text" },
+        "unit_price_usd": { "$ref": "#/$defs/money" },
+        "price_unit_size": {
+          "description": "How many limit units unit_price_usd buys. Defaults to 1. Token prices are written per 1000000 tokens because a per-token price does not fit two decimals.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 1000000000
+        },
+        "spend_cap_usd_per_day": { "$ref": "#/$defs/money" }
+      }
+    }
+  }
+}

@@ -185,15 +185,35 @@ type FirstSeen struct {
 	Date   Timestamp `json:"date"`
 }
 
-// DollarsMethod lists the inputs behind a dollars-at-risk figure.
+// DollarsMethod lists the inputs behind a dollars-at-risk figure, so a reader can
+// check or challenge it.
 type DollarsMethod struct {
+	// Formula is the arithmetic applied, as text.
+	Formula string `json:"formula"`
+	// Tier is the spend registry tier id the figure uses.
 	Tier string `json:"tier"`
+	// TierSource is "verified" when verification saw the tier, else "default".
+	TierSource string `json:"tier_source"`
 	// Assumed is true when the tier is the registry default, not one verification saw.
-	Assumed          bool   `json:"assumed"`
-	LimitPerMin      int64  `json:"limit_per_min"`
-	Unit             string `json:"unit"`
-	UnitPriceUSD     USD    `json:"unit_price_usd"`
-	KnownSpendCapUSD *USD   `json:"known_spend_cap_usd,omitempty"`
+	Assumed bool `json:"assumed"`
+	// LimitPerMin is the rate limit in LimitUnit per minute.
+	LimitPerMin int64 `json:"limit_per_min"`
+	// LimitSource is "verified" when LimitPerMin came from verify_evidence.limits,
+	// else "tier".
+	LimitSource string `json:"limit_source"`
+	// LimitUnit is "tokens" or "requests".
+	LimitUnit string `json:"limit_unit"`
+	// UnitPriceUSD is the price of PriceUnitSize limit units.
+	UnitPriceUSD USD `json:"unit_price_usd"`
+	// PriceUnitSize is how many limit units UnitPriceUSD buys (1000000 for token
+	// prices written per million tokens).
+	PriceUnitSize int64 `json:"price_unit_size"`
+	// Model is the most expensive model the tier reaches.
+	Model string `json:"model"`
+	// CapUSDPerDay is the tier spend cap, when the registry knows one.
+	CapUSDPerDay *USD `json:"cap_usd_per_day,omitempty"`
+	// SpendAsOf is the date of the spend registry figures, YYYY-MM-DD.
+	SpendAsOf string `json:"spend_as_of"`
 }
 
 // FixPlan is the ordered list of steps to contain a finding.

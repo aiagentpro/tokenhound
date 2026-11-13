@@ -210,7 +210,19 @@ func TestTwoKeysOrderAndIncludeTestKeys(t *testing.T) {
 	for _, include := range []bool{false, true} {
 		rep, _ := run(t, Config{Sources: []SourceSpec{stdinSpec("-", text)}, IncludeTestKeys: include})
 		validate(t, rep)
-		if len(rep.Findings) != 2 || rep.Findings[0].ID >= rep.Findings[1].ID {
+		if len(rep.Findings) != 2 {
+			t.Fatalf("include=%v: findings = %v", include, rep.Findings)
+		}
+		// Suppressed findings are not priced, so they order by id; priced ones order by
+		// potential dollars descending (openai's default tier exposes more than
+		// anthropic's) before id.
+		if include {
+			a, b := rep.Findings[0], rep.Findings[1]
+			if a.PotentialDollarsAtRiskPerDay == nil || b.PotentialDollarsAtRiskPerDay == nil ||
+				*a.PotentialDollarsAtRiskPerDay < *b.PotentialDollarsAtRiskPerDay {
+				t.Fatalf("include=%v: findings not ordered by potential dollars: %v", include, rep.Findings)
+			}
+		} else if rep.Findings[0].ID >= rep.Findings[1].ID {
 			t.Fatalf("include=%v: findings not ordered by id: %v", include, rep.Findings)
 		}
 		for _, f := range rep.Findings {

@@ -40,6 +40,7 @@ tokenhound scan --format json,terminal -o reports   # reports/tokenhound.json, s
 tokenhound version                     # version, build and registry snapshot
 tokenhound providers                   # providers and detectors this binary knows
 tokenhound providers --format json     # the same as JSON
+tokenhound providers --spend           # spend tiers, limits and prices behind dollars at risk
 ```
 
 Every command accepts `--format`, `--log-format text|json` and `-v` for debug logs.

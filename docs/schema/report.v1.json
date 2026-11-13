@@ -105,14 +105,20 @@
     "dollars_method": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["tier", "assumed", "limit_per_min", "unit", "unit_price_usd"],
+      "required": ["formula", "tier", "tier_source", "assumed", "limit_per_min", "limit_source", "limit_unit", "unit_price_usd", "price_unit_size", "model", "spend_as_of"],
       "properties": {
+        "formula": {"type": "string"},
         "tier": {"type": "string"},
+        "tier_source": {"enum": ["verified", "default"]},
         "assumed": {"type": "boolean"},
         "limit_per_min": {"type": "integer", "minimum": 0},
-        "unit": {"type": "string"},
+        "limit_source": {"enum": ["verified", "tier"]},
+        "limit_unit": {"enum": ["tokens", "requests"]},
         "unit_price_usd": {"$ref": "#/$defs/usd"},
-        "known_spend_cap_usd": {"$ref": "#/$defs/usd"}
+        "price_unit_size": {"type": "integer", "minimum": 1},
+        "model": {"type": "string"},
+        "cap_usd_per_day": {"$ref": "#/$defs/usd"},
+        "spend_as_of": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
       }
     },
     "fix_step": {

@@ -59,6 +59,28 @@ patterns:
 `,
 }
 
+// fixtureSpend is the spend file of provider "alpha"; "zeta" has none.
+const fixtureSpend = `provider: alpha
+as_of: "2026-11-13"
+source_url: https://alpha.example.com/pricing
+default_tier: pro
+tiers:
+  - id: pro
+    name: Pro
+    limit_per_min: 200000
+    limit_unit: tokens
+    model: "alpha-large"
+    unit_price_usd: 10.00
+    price_unit_size: 1000000
+  - id: free
+    name: Free
+    limit_per_min: 20
+    limit_unit: requests
+    model: "alpha-small"
+    unit_price_usd: 0.05
+    spend_cap_usd_per_day: 1.50
+`
+
 // fixtureRegistry loads a registry pinned to snapshot 2026.11.13 from fixture files.
 func fixtureRegistry(t *testing.T) *registry.Registry {
 	t.Helper()
@@ -66,9 +88,15 @@ func fixtureRegistry(t *testing.T) *registry.Registry {
 	if err != nil {
 		t.Fatalf("read embedded schema: %v", err)
 	}
+	spendSchema, err := fs.ReadFile(regdata.FS, "schema/spend.json")
+	if err != nil {
+		t.Fatalf("read embedded spend schema: %v", err)
+	}
 	fsys := fstest.MapFS{
 		"snapshot.yaml":        {Data: []byte("snapshot_version: \"2026.11.13\"\nschema_version: 1\nmin_binary_version: \"0.1.0\"\n")},
 		"schema/provider.json": {Data: schema},
+		"schema/spend.json":    {Data: spendSchema},
+		"spend/alpha.yaml":     {Data: []byte(fixtureSpend)},
 	}
 	for name, body := range fixtureProviders {
 		fsys["providers/"+name] = &fstest.MapFile{Data: []byte(body)}
@@ -176,6 +204,10 @@ func TestGoldens(t *testing.T) {
 		{"providers.json.golden", live, []string{"providers", "--format", "json"}},
 		{"providers-fixture.txt.golden", pinned, []string{"providers"}},
 		{"providers-fixture.json.golden", pinned, []string{"providers", "--format=json"}},
+		{"providers-spend.txt.golden", live, []string{"providers", "--spend"}},
+		{"providers-spend.json.golden", live, []string{"providers", "--spend", "--format", "json"}},
+		{"providers-spend-fixture.txt.golden", pinned, []string{"providers", "--spend"}},
+		{"providers-spend-fixture.json.golden", pinned, []string{"providers", "--spend", "--format=json"}},
 	}
 	for _, tt := range tests {
 		t.Run(tt.golden, func(t *testing.T) {
@@ -249,6 +281,33 @@ func TestFixtureProviders(t *testing.T) {
 	}
 	if got.Providers[1].Name != "Z\xc3\xa9ta \U0001F600" {
 		t.Errorf("escaped name decodes to %q", got.Providers[1].Name)
+	}
+}
+
+func TestProvidersSpendOrderAndShape(t *testing.T) {
+	d := testDeps(fixedLoader(fixtureRegistry(t)))
+	var got spendOutput
+	if err := json.Unmarshal([]byte(runWith(t, d, "providers", "--spend", "--format", "json").stdout), &got); err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Spend) != 2 || got.Spend[0].Tier != "free" || got.Spend[1].Tier != "pro" || !got.Spend[1].Default {
+		t.Fatalf("spend rows = %+v, want alpha free then pro (default)", got.Spend)
+	}
+	if got.Spend[0].SpendCapUSDPerDay == nil || got.Spend[1].SpendCapUSDPerDay != nil {
+		t.Errorf("caps = %v, %v", got.Spend[0].SpendCapUSDPerDay, got.Spend[1].SpendCapUSDPerDay)
+	}
+	// The embedded registry has a spend row for every provider.
+	r := runWith(t, defaultDeps(), "providers", "--spend", "--format", "json")
+	var all spendOutput
+	if err := json.Unmarshal([]byte(r.stdout), &all); err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]bool{}
+	for _, row := range all.Spend {
+		seen[row.Provider] = true
+	}
+	if len(seen) != 26 {
+		t.Errorf("spend covers %d providers, want 26", len(seen))
 	}
 }
 

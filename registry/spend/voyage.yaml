@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../schema/spend.json
+#
+# Voyage AI spend model. UNCONFIRMED: prices and rate limits were written from public
+# knowledge on 2026-11-13 and have not been checked against the live pricing page
+# (https://docs.voyageai.com/docs/pricing). See docs/spend.md. Prices are per price_unit_size limit units
+# (per 1000000 tokens for token tiers).
+provider: voyage
+as_of: "2026-11-13"
+source_url: https://docs.voyageai.com/docs/pricing
+default_tier: tier-1
+tiers:
+  - id: tier-1
+    name: Tier 1
+    limit_per_min: 3000000
+    limit_unit: tokens
+    model: "voyage-3-large"
+    unit_price_usd: 0.18
+    price_unit_size: 1000000

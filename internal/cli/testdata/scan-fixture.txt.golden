@@ -1,38 +1,38 @@
-TokenHound 1.2.3  registry 2026.11.13.2  scanned fixture-repo (5 files) in 0.0s
+TokenHound 1.2.3  registry 2026.11.13.3  scanned fixture-repo (5 files) in 0.0s
 Found 36 AI keys: 0 live, 36 not verified, 0 dead, 0 suppressed.
-UNVER     Anthropic             sk-ant...BTAA (108)  app.env:4
-UNVER     OpenRouter            sk-or-...5354 (73)   frontier.env:25
-UNVER     OpenAI                sk-pro...TEST (56)   encoded.txt:4
-UNVER     LangSmith             lsv2_s...9813 (51)   frontier.env:51
-UNVER     Together AI           tgp_v1...TEST (50)   frontier.env:29
-UNVER     OpenAI                sk-pro...TEST (56)   encoded.txt:2
-UNVER     Jina AI               jina_i...TEST (65)   frontier.env:47
-UNVER     Fireworks AI          fw_n0l...TEST (23)   frontier.env:33
-UNVER     Langfuse              sk-lf-...5354 (42)   frontier.env:54
-UNVER     Pinecone              pcsk_c...TEST (72)   frontier.env:49
-UNVER     Together AI           4cdb73...5354 (64)   frontier.env:31
-UNVER     Hugging Face          hf_u30...TEST (37)   frontier.env:35
-UNVER     Google Gemini         AIzacp...TEST (39)   frontier.env:11
-UNVER     AWS (Amazon Bedrock)  AKIAVG...TEST (20)   frontier.env:3
-UNVER     Stability AI          sk-u2A...TEST (51)   frontier.env:43
-UNVER     Mistral AI            ikmPgG...TEST (32)   frontier.env:15
-UNVER     OpenAI                sk-pro...TEST (56)   encoded.txt:6
-UNVER     Helicone              sk-hel...TEST (43)   frontier.env:56
-UNVER     Google Vertex AI      AIzarl...TEST (39)   frontier.env:13
-UNVER     xAI                   xai-AV...TEST (84)   frontier.env:21
 UNVER     Replicate             r8_Iy1...TEST (40)   frontier.env:39
+UNVER     OpenAI                sk-pro...TEST (56)   encoded.txt:4
+UNVER     OpenAI                sk-pro...TEST (56)   encoded.txt:2
+UNVER     Google Gemini         AIzacp...TEST (39)   frontier.env:11
+UNVER     OpenAI                sk-pro...TEST (56)   encoded.txt:6
 UNVER     OpenAI                sk-pro...TEST (56)   encoded.txt:7
-UNVER     Anthropic             sk-ant...AvAA (108)  encoded.txt:3
 UNVER     OpenAI                sk-pro...TEST (56)   app.env:3 +1 more
 UNVER     Cohere                xM4Mut...TEST (40)   frontier.env:17
 UNVER     OpenAI                sk-adm...TEST (57)   config/settings.json:3
-UNVER     AWS (Amazon Bedrock)  ABSKQm...TEST (62)   frontier.env:6
 UNVER     OpenAI                sk-pro...TEST (56)   encoded.txt:5
-UNVER     Voyage AI             pa-K2b...TEST (46)   frontier.env:45
-UNVER     Hugging Face          api_or...TEST (42)   frontier.env:37
-UNVER     Groq                  gsk_cl...TEST (56)   frontier.env:19
-UNVER     Azure OpenAI          bf0854...5354 (32)   frontier.env:8
 UNVER     Perplexity            pplx-X...TEST (53)   frontier.env:27
-UNVER     DeepSeek              sk-b86...5354 (35)   frontier.env:23
-UNVER     Cerebras              csk-q7...5354 (52)   frontier.env:58
+UNVER     OpenRouter            sk-or-...5354 (73)   frontier.env:25
+UNVER     AWS (Amazon Bedrock)  AKIAVG...TEST (20)   frontier.env:3
+UNVER     AWS (Amazon Bedrock)  ABSKQm...TEST (62)   frontier.env:6
+UNVER     Stability AI          sk-u2A...TEST (51)   frontier.env:43
+UNVER     Mistral AI            ikmPgG...TEST (32)   frontier.env:15
+UNVER     Google Vertex AI      AIzarl...TEST (39)   frontier.env:13
 UNVER     ElevenLabs            sk_5b2...5354 (51)   frontier.env:41
+UNVER     Anthropic             sk-ant...BTAA (108)  app.env:4
+UNVER     Anthropic             sk-ant...AvAA (108)  encoded.txt:3
+UNVER     xAI                   xai-AV...TEST (84)   frontier.env:21
+UNVER     Hugging Face          hf_u30...TEST (37)   frontier.env:35
+UNVER     Hugging Face          api_or...TEST (42)   frontier.env:37
+UNVER     Together AI           tgp_v1...TEST (50)   frontier.env:29
+UNVER     Together AI           4cdb73...5354 (64)   frontier.env:31
+UNVER     Fireworks AI          fw_n0l...TEST (23)   frontier.env:33
+UNVER     Azure OpenAI          bf0854...5354 (32)   frontier.env:8
+UNVER     DeepSeek              sk-b86...5354 (35)   frontier.env:23
+UNVER     Voyage AI             pa-K2b...TEST (46)   frontier.env:45
+UNVER     Groq                  gsk_cl...TEST (56)   frontier.env:19
+UNVER     Jina AI               jina_i...TEST (65)   frontier.env:47
+UNVER     Cerebras              csk-q7...5354 (52)   frontier.env:58
+UNVER     LangSmith             lsv2_s...9813 (51)   frontier.env:51
+UNVER     Langfuse              sk-lf-...5354 (42)   frontier.env:54
+UNVER     Pinecone              pcsk_c...TEST (72)   frontier.env:49
+UNVER     Helicone              sk-hel...TEST (43)   frontier.env:56

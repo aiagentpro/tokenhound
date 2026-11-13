@@ -8,7 +8,7 @@ package registry
 
 import "embed"
 
-// FS holds snapshot.yaml, schema/ and providers/.
+// FS holds snapshot.yaml, schema/, providers/ and spend/.
 //
-//go:embed snapshot.yaml schema providers
+//go:embed snapshot.yaml schema providers spend
 var FS embed.FS

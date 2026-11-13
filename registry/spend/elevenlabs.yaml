@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../schema/spend.json
+#
+# ElevenLabs spend model. UNCONFIRMED: prices and rate limits were written from public
+# knowledge on 2026-11-13 and have not been checked against the live pricing page
+# (https://elevenlabs.io/pricing/api). See docs/spend.md. Prices are per price_unit_size limit units
+# (per 1000000 tokens for token tiers).
+provider: elevenlabs
+as_of: "2026-11-13"
+source_url: https://elevenlabs.io/pricing/api
+default_tier: creator
+tiers:
+  - id: free
+    name: Free
+    limit_per_min: 15
+    limit_unit: requests
+    model: "eleven-multilingual-v2 (about 1000 characters per request)"
+    unit_price_usd: 0.30
+    spend_cap_usd_per_day: 1.00
+  - id: creator
+    name: Creator
+    limit_per_min: 30
+    limit_unit: requests
+    model: "eleven-multilingual-v2 (about 1000 characters per request)"
+    unit_price_usd: 0.30

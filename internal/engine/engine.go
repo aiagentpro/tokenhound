@@ -68,7 +68,7 @@ var defaults = Adapters{
 	Detect:   detect.Patterns,
 	Suppress: suppress.Default,
 	Verify:   verify.Off,
-	Enrich:   enrich.Noop,
+	Enrich:   enrich.Spend,
 	Grade:    grade.Minimal,
 	FixPlan:  fixplan.Noop,
 }
@@ -269,7 +269,7 @@ func (r *Run) buildStages() error {
 		return err
 	}
 	if r.st.enricher, err = lookup("enrich", pick(a.Enrich, defaults.Enrich), enrich.Lookup,
-		func(f enrich.Factory) (enrich.Enricher, error) { return f(enrich.Options{}) }); err != nil {
+		func(f enrich.Factory) (enrich.Enricher, error) { return f(enrich.Options{Registry: r.reg}) }); err != nil {
 		return err
 	}
 	if r.st.grader, err = lookup("grade", pick(a.Grade, defaults.Grade), grade.Lookup,

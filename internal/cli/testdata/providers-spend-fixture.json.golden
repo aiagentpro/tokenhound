@@ -1,0 +1,33 @@
+{
+  "spend": [
+    {
+      "provider": "alpha",
+      "spend_kind": "metered",
+      "tier": "free",
+      "default_tier": false,
+      "name": "Free",
+      "limit_per_min": 20,
+      "limit_unit": "requests",
+      "model": "alpha-small",
+      "unit_price_usd": 0.05,
+      "price_unit_size": 1,
+      "spend_cap_usd_per_day": 1.50,
+      "as_of": "2026-11-13",
+      "source_url": "https://alpha.example.com/pricing"
+    },
+    {
+      "provider": "alpha",
+      "spend_kind": "metered",
+      "tier": "pro",
+      "default_tier": true,
+      "name": "Pro",
+      "limit_per_min": 200000,
+      "limit_unit": "tokens",
+      "model": "alpha-large",
+      "unit_price_usd": 10.00,
+      "price_unit_size": 1000000,
+      "as_of": "2026-11-13",
+      "source_url": "https://alpha.example.com/pricing"
+    }
+  ]
+}

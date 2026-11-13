@@ -483,3 +483,63 @@ func TestVerifyURLDenylist(t *testing.T) {
 		}
 	}
 }
+
+// TestSpendCoversEveryProvider fails unless every provider id has exactly one spend
+// file with the same id, and every spend file belongs to a provider.
+func TestSpendCoversEveryProvider(t *testing.T) {
+	r := loadEmbedded(t)
+	files, err := fs.Glob(regdata.FS, "spend/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stems := map[string]int{}
+	for _, f := range files {
+		stems[strings.TrimSuffix(path.Base(f), path.Ext(f))]++
+	}
+	for _, p := range r.Providers() {
+		if stems[p.ID] != 1 {
+			t.Errorf("provider %s has %d spend files, want exactly 1", p.ID, stems[p.ID])
+		}
+		s, ok := r.Spend(p.ID)
+		if !ok || s.Provider != p.ID {
+			t.Errorf("provider %s has no loaded spend entry", p.ID)
+		}
+		delete(stems, p.ID)
+	}
+	for stem := range stems {
+		t.Errorf("spend file %s.yaml has no provider", stem)
+	}
+}
+
+// TestSpendFilesDocumentUnconfirmed holds each spend file to the doc note: prices and
+// limits are listed as unconfirmed, with the as_of date, in the file itself.
+func TestSpendFilesDocumentUnconfirmed(t *testing.T) {
+	r := loadEmbedded(t)
+	for _, s := range r.SpendEntries() {
+		data, err := fs.ReadFile(regdata.FS, "spend/"+s.Provider+".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		head, _, _ := strings.Cut(string(data), "\nprovider:")
+		if !strings.Contains(head, "UNCONFIRMED") || !strings.Contains(head, s.AsOf) {
+			t.Errorf("%s: header comment must say UNCONFIRMED and name the as_of date %s", s.Provider, s.AsOf)
+		}
+	}
+}
+
+// TestSpendDataAccessProviders pins the providers without metered model spend.
+func TestSpendDataAccessProviders(t *testing.T) {
+	r := loadEmbedded(t)
+	var got []string
+	for _, s := range r.SpendEntries() {
+		if s.Kind() == registry.SpendDataAccess {
+			got = append(got, s.Provider)
+			if s.DataAccessNote == "" {
+				t.Errorf("%s: data-access without a note", s.Provider)
+			}
+		}
+	}
+	if want := "helicone,langfuse,langsmith,pinecone"; strings.Join(got, ",") != want {
+		t.Errorf("data-access providers = %v, want %s", got, want)
+	}
+}

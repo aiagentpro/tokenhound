@@ -84,10 +84,15 @@ func Load(fsys fs.FS) (*Registry, []Warning, error) {
 		}
 	}
 	checkUniqueIDs(provs, &iss)
+	ids := map[string]bool{}
+	for _, p := range provs {
+		ids[p.ID] = true
+	}
+	spend := loadSpend(fsys, ids, &iss)
 	if err := iss.err(); err != nil || !snapOK {
 		return nil, nil, err
 	}
-	return build(snap, provs), warns, nil
+	return build(snap, provs, spend), warns, nil
 }
 
 // loadedProvider is a provider plus what later checks need to report issues.
@@ -452,13 +457,20 @@ func checkUniqueIDs(provs []loadedProvider, iss *issues) {
 	}
 }
 
-func build(snap Snapshot, provs []loadedProvider) *Registry {
+func build(snap Snapshot, provs []loadedProvider, spend []loadedSpend) *Registry {
 	slices.SortFunc(provs, func(a, b loadedProvider) int { return strings.Compare(a.ID, b.ID) })
 	r := &Registry{
 		snapshot: snap,
 		byID:     map[string]int{},
 		detByID:  map[string]int{},
 		aliasOf:  map[string]string{},
+
+		spendByID: map[string]int{},
+	}
+	slices.SortFunc(spend, func(a, b loadedSpend) int { return strings.Compare(a.Provider, b.Provider) })
+	for i, s := range spend {
+		r.spend = append(r.spend, s.Spend)
+		r.spendByID[s.Provider] = i
 	}
 	for i, lp := range provs {
 		r.providers = append(r.providers, lp.Provider)

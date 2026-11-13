@@ -123,12 +123,18 @@
       "dollars_at_risk_per_day": 720.00,
       "potential_dollars_at_risk_per_day": 12.50,
       "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
         "tier": "tier-2",
+        "tier_source": "default",
         "assumed": true,
         "limit_per_min": 5000,
-        "unit": "1k requests",
+        "limit_source": "tier",
+        "limit_unit": "requests",
         "unit_price_usd": 0.10,
-        "known_spend_cap_usd": 1000.00
+        "price_unit_size": 1,
+        "model": "model-example",
+        "cap_usd_per_day": 1000.00,
+        "spend_as_of": "2026-11-13"
       },
       "fix_plan": {
         "steps": [

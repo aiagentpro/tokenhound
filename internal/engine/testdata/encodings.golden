@@ -7,12 +7,12 @@ finding openai.project-key provider=openai confidence=high also=generic.high-ent
   at env-values.env:2:24
 finding openai.admin-key provider=openai confidence=high also=
   at env-values.env:4:14
-finding anthropic.api-key provider=anthropic confidence=high also=
-  at base64-url.txt:2:8
 finding openai.project-key provider=openai confidence=high also=
   at json-escape.json:1:8
 finding openai.project-key provider=openai confidence=high also=
   at nested.txt:2:4
+finding anthropic.api-key provider=anthropic confidence=high also=
+  at base64-url.txt:2:8
 finding anthropic.api-key provider=anthropic confidence=high also=
   at env-values.env:3:16
 warning decode_depth_limit too-deep.txt max_depth
@@ -25,13 +25,13 @@ finding openai.project-key provider=openai confidence=high also=generic.high-ent
   at env-values.env:2:24
 finding openai.admin-key provider=openai confidence=high also=
   at env-values.env:4:14
-finding anthropic.api-key provider=anthropic confidence=high also=
-  at base64-url.txt:2:8
 finding openai.project-key provider=openai confidence=high also=
   at json-escape.json:1:8
 finding openai.project-key provider=openai confidence=high also=
   at nested.txt:2:4
 finding openai.project-key provider=openai confidence=high also=
   at too-deep.txt:2:4
+finding anthropic.api-key provider=anthropic confidence=high also=
+  at base64-url.txt:2:8
 finding anthropic.api-key provider=anthropic confidence=high also=
   at env-values.env:3:16

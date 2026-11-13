@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../schema/spend.json
+#
+# Anthropic spend model. UNCONFIRMED: prices and rate limits were written from public
+# knowledge on 2026-11-13 and have not been checked against the live pricing page
+# (https://www.anthropic.com/pricing). See docs/spend.md. Prices are per price_unit_size limit units
+# (per 1000000 tokens for token tiers).
+provider: anthropic
+as_of: "2026-11-13"
+source_url: https://www.anthropic.com/pricing
+default_tier: tier-2
+tiers:
+  - id: tier-1
+    name: Tier 1
+    limit_per_min: 50000
+    limit_unit: tokens
+    model: "claude-opus"
+    unit_price_usd: 75.00
+    price_unit_size: 1000000
+    spend_cap_usd_per_day: 3.33
+  - id: tier-2
+    name: Tier 2
+    limit_per_min: 100000
+    limit_unit: tokens
+    model: "claude-opus"
+    unit_price_usd: 75.00
+    price_unit_size: 1000000
+  - id: tier-4
+    name: Tier 4
+    limit_per_min: 400000
+    limit_unit: tokens
+    model: "claude-opus"
+    unit_price_usd: 75.00
+    price_unit_size: 1000000

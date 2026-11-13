@@ -3,6 +3,7 @@ package enrich
 import (
 	"context"
 
+	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/stagereg"
 	"github.com/aiagentpro/tokenhound/model"
 )
@@ -13,8 +14,11 @@ type Enricher interface {
 	Enrich(ctx context.Context, f *model.Finding)
 }
 
-// Options configures an enricher. It is empty until enrichment exists (Story 1.14).
-type Options struct{}
+// Options configures an enricher.
+type Options struct {
+	// Registry supplies the spend registry for the spend adapter.
+	Registry *registry.Registry
+}
 
 // Factory builds an Enricher.
 type Factory func(Options) (Enricher, error)

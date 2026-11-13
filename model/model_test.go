@@ -84,8 +84,11 @@ func fullReport() Report {
 			DollarsAtRiskPerDay:          ptr(USD(720)),
 			PotentialDollarsAtRiskPerDay: ptr(USD(12.5)),
 			DollarsMethod: &DollarsMethod{
-				Tier: "tier-2", Assumed: true, LimitPerMin: 5000, Unit: "1k requests",
-				UnitPriceUSD: 0.1, KnownSpendCapUSD: ptr(USD(1000)),
+				Formula: "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+				Tier:    "tier-2", TierSource: "default", Assumed: true,
+				LimitPerMin: 5000, LimitSource: "tier", LimitUnit: "requests",
+				UnitPriceUSD: 0.1, PriceUnitSize: 1, Model: "model-example",
+				CapUSDPerDay: ptr(USD(1000)), SpendAsOf: "2026-11-13",
 			},
 			FixPlan: &FixPlan{Steps: []FixStep{
 				{Kind: "revoke", Text: "Revoke the key.", URL: "https://platform.openai.com/api-keys"},

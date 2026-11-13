@@ -167,8 +167,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   per-pattern block for Anthropic admin keys, and `docs/verification.md` listing every
   endpoint as unconfirmed against live services. `--no-verify`, `verify: false` and
   `TOKENHOUND_VERIFY=false` still make zero dials.
+- Spend registry and price exposure (snapshot `2026.11.13.3`): `registry/schema/spend.json`
+  and one `registry/spend/<provider>.yaml` per provider (tiers, limits, most expensive
+  model, unit price, optional daily cap, `spend_kind: data-access` for observability and
+  vector stores), with a CI test that every provider has exactly one spend file. Prices
+  are written per large unit (`price_unit_size`, for example per 1M tokens) and read as
+  integer cents. The `spend` enrich adapter sets `tier`, `scopes`, `org`,
+  `dollars_at_risk_per_day` (live), 0 (dead) or `potential_dollars_at_risk_per_day`
+  (unverified) and a full `dollars_method`, with verified limits taking precedence over
+  tier defaults and the default tier flagged `assumed`. `tokenhound providers --spend`
+  lists the tiers (`--format json` supported). All spend figures are unconfirmed against
+  live pricing pages; see `docs/spend.md`.
 
 ### Changed
+
+- `dollars_method` in the Report now lists `formula`, `tier`, `tier_source`, `assumed`,
+  `limit_per_min`, `limit_source`, `limit_unit`, `unit_price_usd`, `price_unit_size`,
+  `model`, `cap_usd_per_day` and `spend_as_of`.
 
 - The detect winner rule now ranks provider detectors before the generic detector,
   then keyword context, computed confidence and id. Keyword context also counts on

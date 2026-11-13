@@ -51,8 +51,15 @@ func TestScanExample(t *testing.T) {
 	report := results.Wait()
 
 	var ids []string
+	var last *tokenhound.USD
 	for f := range results.Findings {
 		ids = append(ids, f.ID)
+		// Findings arrive in report order: potential dollars descending.
+		if p := f.PotentialDollarsAtRiskPerDay; p == nil || (last != nil && *p > *last) {
+			t.Errorf("finding %s potential dollars %v after %v", f.ID, p, last)
+		} else {
+			last = p
+		}
 		if len(f.Locations) != 2 || f.Locations[1].Kind != tokenhound.LocationStdin || f.Locations[1].Path != "-" {
 			t.Errorf("locations = %+v", f.Locations)
 		}
@@ -60,7 +67,7 @@ func TestScanExample(t *testing.T) {
 			t.Errorf("finding = %+v", f)
 		}
 	}
-	if len(ids) != 2 || !slices.IsSorted(ids) {
+	if len(ids) != 2 || slices.Contains(ids, "") {
 		t.Errorf("finding ids = %v", ids)
 	}
 	for i, f := range report.Findings {

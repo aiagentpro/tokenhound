@@ -25,21 +25,27 @@ type providersOutput struct {
 }
 
 func (a *app) providersCmd() *cobra.Command {
-	return &cobra.Command{
+	var spend bool
+	cmd := &cobra.Command{
 		Use:         "providers",
 		Short:       "List the providers and detectors in the embedded registry",
 		Args:        noArgs,
 		Annotations: map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON},
 		RunE: func(*cobra.Command, []string) error {
-			return a.runProviders()
+			return a.runProviders(spend)
 		},
 	}
+	cmd.Flags().BoolVar(&spend, "spend", false, "list each provider's spend tiers, limits, model, unit price and as_of date")
+	return cmd
 }
 
-func (a *app) runProviders() error {
+func (a *app) runProviders(spend bool) error {
 	reg, err := a.loadRegistry()
 	if err != nil {
 		return err
+	}
+	if spend {
+		return a.writeSpend(reg)
 	}
 	rows := providerRows(reg)
 	if a.format == formatJSON {

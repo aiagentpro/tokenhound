@@ -25,6 +25,10 @@ type scanFlags struct {
 	failOnWarnings   string
 	failOnMinDollars string
 	timeout          string
+	history          bool
+	since            string
+	staged           bool
+	includeIgnored   bool
 	all              bool
 }
 
@@ -33,6 +37,11 @@ func (a *app) scanCmd() *cobra.Command {
 		Use:   "scan [path|-]",
 		Short: "Scan a directory, a file or standard input (-) for leaked AI keys",
 		Long: "Scan a directory, a file or standard input (-) for leaked AI keys.\n\n" +
+			"Inside a git repository a plain scan reads what git would commit: tracked files\n" +
+			"plus untracked files that are not ignored (--include-ignored walks everything).\n" +
+			"--history adds every commit's added lines, with the first commit, author and age\n" +
+			"of each key; --since <ref> limits it to commits after ref; --staged adds the\n" +
+			"staged changes. The path is the repository (default .).\n\n" +
 			"Config comes from flags, then TOKENHOUND_* environment variables, then the user\n" +
 			"file <user config dir>/tokenhound/config.yaml, then tokenhound.yaml at the scan\n" +
 			"root (or --config; paths in it resolve against the scan root), then defaults.\n" +
@@ -56,6 +65,10 @@ func (a *app) scanCmd() *cobra.Command {
 	f.StringVar(&a.scan.failOnStatus, flagFailOnStatus, "", "fail on these statuses, comma separated (live, dead, unknown, rate-limited, not-verified)")
 	f.StringVar(&a.scan.failOnWarnings, flagFailOnWarnings, "", "fail on these warning codes, comma separated (for example timeout)")
 	f.StringVar(&a.scan.failOnMinDollars, flagFailOnMinDollars, "", "fail only on findings with at least this many dollars at risk per day")
+	f.BoolVar(&a.scan.history, "history", false, "also scan the added lines of every commit of the repository")
+	f.StringVar(&a.scan.since, "since", "", "limit history to commits after this commit, branch or tag (implies --history)")
+	f.BoolVar(&a.scan.staged, "staged", false, "also scan the staged changes of the repository")
+	f.BoolVar(&a.scan.includeIgnored, "include-ignored", false, "scan files .gitignore excludes too (walk the whole tree)")
 	f.BoolVar(&a.scan.all, "all", false, "show every finding row (the terminal summary shows 20)")
 	f.StringVar(&a.scan.timeout, flagTimeout, "", "stop the scan after this long (for example 90s) and return partial results")
 	return cmd
@@ -70,6 +83,13 @@ func maxOnePath(_ *cobra.Command, args []string) error {
 }
 
 func (a *app) runScan(cmd *cobra.Command, path string) error {
+	history := a.scan.history || a.scan.since != ""
+	if path == stdinPath && (history || a.scan.staged) {
+		return usageErrorf("--history, --since and --staged read a git repository, not standard input")
+	}
+	if cmd.Flags().Changed("since") && a.scan.since == "" {
+		return usageErrorf("--since needs a commit, branch or tag")
+	}
 	src := tokenhound.Path(path)
 	if path == stdinPath {
 		src = tokenhound.Reader(stdinPath, a.deps.stdin)
@@ -77,6 +97,13 @@ func (a *app) runScan(cmd *cobra.Command, path string) error {
 	version, _, _ := a.deps.buildInfo()
 	opts := a.opts
 	opts.Sources = []tokenhound.Source{src}
+	if history {
+		opts.Sources = append(opts.Sources, tokenhound.History(path, tokenhound.HistoryOptions{Since: a.scan.since}))
+	}
+	if a.scan.staged {
+		opts.Sources = append(opts.Sources, tokenhound.Staged(path))
+	}
+	opts.IncludeIgnored = a.scan.includeIgnored
 	opts.IncludeTestKeys = a.scan.includeTestKeys
 	opts.Deterministic = a.flags.deterministic
 	opts.ToolVersion = version
@@ -92,6 +119,12 @@ func (a *app) runScan(cmd *cobra.Command, path string) error {
 		rep, err = a.deps.scan(cmd.Context(), opts)
 	}
 	switch {
+	case errors.Is(err, tokenhound.ErrGitNotFound):
+		return &fatalError{msg: "git not found: install git or drop --history/--since/--staged"}
+	case errors.Is(err, tokenhound.ErrNotGitRepo):
+		return &fatalError{msg: "not a git repository: " + filepath.ToSlash(path)}
+	case errors.Is(err, tokenhound.ErrInvalidRef):
+		return usageErrorf("invalid --since ref %q: use a commit id, branch or tag that exists", a.scan.since)
 	case errors.Is(err, tokenhound.ErrInvalidSource):
 		return usageErrorf("path %q cannot be scanned", path)
 	case errors.Is(err, tokenhound.ErrRegistry):

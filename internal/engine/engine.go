@@ -18,6 +18,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/detect"
 	"github.com/aiagentpro/tokenhound/internal/enrich"
 	"github.com/aiagentpro/tokenhound/internal/fixplan"
+	"github.com/aiagentpro/tokenhound/internal/gitx"
 	"github.com/aiagentpro/tokenhound/internal/grade"
 	"github.com/aiagentpro/tokenhound/internal/netx"
 	"github.com/aiagentpro/tokenhound/internal/registry"
@@ -29,6 +30,7 @@ import (
 
 	// Source adapters register themselves at init().
 	_ "github.com/aiagentpro/tokenhound/internal/source/fs"
+	_ "github.com/aiagentpro/tokenhound/internal/source/git"
 	_ "github.com/aiagentpro/tokenhound/internal/source/stdin"
 	_ "github.com/aiagentpro/tokenhound/internal/source/surface"
 )
@@ -42,6 +44,10 @@ const (
 	// SourceSurface reads agent surface files (settings, allowlists, MCP config,
 	// transcripts) of one scope.
 	SourceSurface = "surface"
+	// SourceGitHistory reads the added lines of a repository's history.
+	SourceGitHistory = "git-history"
+	// SourceGitStaged reads the added lines of a repository's index.
+	SourceGitStaged = "git-staged"
 )
 
 // Surface source scopes (SourceSpec.Scope).
@@ -59,8 +65,11 @@ const DefaultToolVersion = "dev"
 type SourceSpec struct {
 	// Adapter is the source adapter name, for example SourceFS or SourceStdin.
 	Adapter string
-	// Path is the directory or file of an fs source.
+	// Path is the directory or file of an fs source, or the repository of a git source.
 	Path string
+	// Since limits a git-history source to commits reachable from HEAD but not from
+	// this ref (empty: the whole history).
+	Since string
 	// Name is the display name of a stream source ("-" when empty).
 	Name string
 	// Reader is the stream of a stream source.
@@ -100,6 +109,14 @@ type Config struct {
 	Timeout time.Duration
 	// Deterministic pins Meta.GeneratedAt to the Unix epoch and DurationMS to 0.
 	Deterministic bool
+	// Now pins Meta.GeneratedAt (and so the age of first_seen) when not zero; the zero
+	// value means the wall clock, or the epoch under Deterministic.
+	Now time.Time
+	// IncludeIgnored makes fs sources walk every file, ignored ones too, instead of
+	// listing what git would commit.
+	IncludeIgnored bool
+	// Git is the proxy and CA configuration handed to git.
+	Git gitx.Config
 	// ToolVersion is Meta.ToolVersion (DefaultToolVersion when empty).
 	ToolVersion string
 	// Registry is the provider registry; nil means the embedded snapshot, whose load
@@ -134,10 +151,6 @@ type Config struct {
 	// GradeFThresholdUSDPerDay is the summed live dollars at risk per day at which a
 	// target gets grade F (0: the grader default, 500).
 	GradeFThresholdUSDPerDay float64
-	// HistoryScanned and CommitsScanned are Meta.HistoryScanned and
-	// Meta.CommitsScanned; the git history source (Story 1.16) fills them.
-	HistoryScanned bool
-	CommitsScanned int
 }
 
 // Errors returned by Start.
@@ -227,6 +240,7 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 		s, err := f(source.Spec{
 			Path: spec.Path, Name: spec.Name, Reader: spec.Reader, FS: spec.FS, MaxBytes: cfg.MaxFileBytes,
 			Scope: spec.Scope, Home: spec.Home, Root: spec.Root, Registry: r.reg,
+			IncludeIgnored: cfg.IncludeIgnored, Since: spec.Since, GitConfig: cfg.Git,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("%w: source %d: %w", ErrSource, i, err)
@@ -517,6 +531,14 @@ func (r *Run) run(parent context.Context) {
 // build runs the post-barrier steps: overlay of detect-owned fields, fix plans,
 // targets, sorting, grades, providers, detectors, meta and warnings.
 func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Target]bool, srcWarnings []model.Warning) *model.Report {
+	generatedAt := time.Now().UTC()
+	switch {
+	case !r.cfg.Now.IsZero():
+		generatedAt = r.cfg.Now.UTC()
+	case r.cfg.Deterministic:
+		generatedAt = time.Unix(0, 0).UTC()
+	}
+	generatedAt = generatedAt.Truncate(time.Second) // the whole seconds meta.generated_at shows
 	findings := make([]model.Finding, 0, len(collected))
 	for id, f := range collected {
 		if m, ok := r.st.detector.Merged(id); ok {
@@ -524,6 +546,8 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 			f.AlsoMatchedBy, f.Confidence, f.Redacted, f.Locations = m.AlsoMatchedBy, m.Confidence, m.Redacted, m.Locations
 		}
 		slices.SortFunc(f.Locations, compareLocation)
+		// first_seen needs every Location, so it is set here, after the merge.
+		enrich.ApplyFirstSeen(&f, generatedAt)
 		r.st.planner.Plan(&f)
 		findings = append(findings, f)
 		for _, l := range f.Locations {
@@ -591,19 +615,19 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 	if r.st.verifierOff {
 		verification = model.VerificationOff
 	}
+	historyRan, commits := r.history()
 	rep.Meta = model.Meta{
 		SchemaVersion:    model.SchemaVersion,
 		ToolVersion:      toolVersion,
 		RegistrySnapshot: r.reg.Snapshot().Version,
-		GeneratedAt:      model.Timestamp(time.Now().UTC()),
+		GeneratedAt:      model.Timestamp(generatedAt),
 		DurationMS:       time.Since(r.started).Milliseconds(),
 		FilesScanned:     int(r.files.Load()),
 		Verification:     verification,
-		HistoryScanned:   r.cfg.HistoryScanned,
-		CommitsScanned:   r.cfg.CommitsScanned,
+		HistoryScanned:   historyRan,
+		CommitsScanned:   commits,
 	}
 	if r.cfg.Deterministic {
-		rep.Meta.GeneratedAt = model.Timestamp(time.Unix(0, 0).UTC())
 		rep.Meta.DurationMS = 0
 	}
 	return rep
@@ -617,10 +641,24 @@ func sortWarnings(rep *model.Report) {
 	rep.Warnings = slices.Compact(rep.Warnings)
 }
 
+// history reports whether a git history source ran and the commits all history
+// sources walked. It is safe to call while the scan runs.
+func (r *Run) history() (ran bool, commits int) {
+	for _, s := range r.sources {
+		if h, ok := s.(source.HistoryReporter); ok {
+			ok, n := h.History()
+			ran = ran || ok
+			commits += n
+		}
+	}
+	return ran, commits
+}
+
 // Progress returns how many files and streams have reached detection so far and how
 // many commits were scanned. It is safe to call while the scan runs.
 func (r *Run) Progress() (files, commits int) {
-	return int(r.files.Load()), r.cfg.CommitsScanned
+	_, commits = r.history()
+	return int(r.files.Load()), commits
 }
 
 // Wait blocks until the scan is done and returns the Report. Every call returns the

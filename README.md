@@ -34,6 +34,9 @@ go install github.com/aiagentpro/tokenhound/cmd/tokenhound@latest
 tokenhound scan                        # scan the current directory
 tokenhound scan path/to/repo           # scan a directory or one file
 echo "$TEXT" | tokenhound scan -       # scan standard input
+tokenhound scan --history              # also every commit's added lines, with first commit and age
+tokenhound scan --since v1.2.0         # history after a tag, branch or commit
+tokenhound scan --staged               # also the staged changes (see docs/git.md)
 tokenhound scan --format json          # the JSON Report on stdout, summary on stderr
 tokenhound scan --format json -o r.json             # the JSON Report to a file
 tokenhound scan --format json,terminal -o reports   # reports/tokenhound.json, summary on stdout
@@ -65,6 +68,11 @@ key) and no warning matched `fail_on.warnings`, `1` at least one did, `2` a usag
 error, an invalid config, a path that cannot be scanned or a fatal error. Findings from generated test keys are suppressed unless
 `--include-test-keys` is given. The JSON Report follows
 [`docs/schema/report.v1.json`](docs/schema/report.v1.json).
+
+Inside a git repository `scan` reads what git would commit (tracked files plus
+untracked files that are not ignored); `--include-ignored` walks everything. `--history`,
+`--since <ref>` and `--staged` add commit and staged locations, and findings with commit
+locations get `first_seen` and `age_days`. See [`docs/git.md`](docs/git.md).
 
 `scan` also finds keys hidden in base64 (standard and URL-safe), percent-encoding,
 JSON escapes and env-file values, nested up to `limits.decode_max_depth` levels, and

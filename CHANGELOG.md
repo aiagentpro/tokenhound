@@ -227,4 +227,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   command uses it yet; see `docs/surfaces.md`. `make leak-test` now also covers a surface
   scan.
 
+### Added
+
+- Git scanning: `tokenhound scan --history`, `--since <ref>` and `--staged` through
+  `internal/gitx`, the only package that runs `git` (hardened flags and environment,
+  validated refs, streamed `git log -p` with post-image line numbers). Findings get
+  commit or staged locations, and `first_seen` (earliest commit, author, date) and
+  `age_days` relative to `meta.generated_at`. Library: `tokenhound.History`,
+  `tokenhound.Staged`, `Options.IncludeIgnored`, `Options.Now`. See `docs/git.md`.
+- Inside a git work tree a plain scan now reads what git would commit (tracked plus
+  untracked files that are not ignored) and skips ignored trees; `--include-ignored`
+  restores the full walk. New warning code `git_not_found` when a repository is walked
+  without git. A new lint rule keeps `exec.Command` out of everything but `internal/gitx`
+  and `scripts`.
+
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

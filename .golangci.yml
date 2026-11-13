@@ -48,6 +48,11 @@ linters:
         - pattern: ^httputil\.(ReverseProxy|NewSingleHostReverseProxy)$
           pkg: ^net/http/httputil$
           msg: "[AD-7 dial] network connections are opened only in internal/netx"
+        # Only internal/gitx runs processes (git), and scripts/ for tooling. Everything
+        # else stays out so no stage can shell out.
+        - pattern: ^exec\.(Command|CommandContext)$
+          pkg: ^os/exec$
+          msg: "[AD-14 exec] processes are started only in internal/gitx and scripts"
         # AD-3 text hygiene: foreign error text never reaches warnings or logs.
         # Matches err.Error() on the error interface and on concrete *Error types.
         - pattern: ^(error|[A-Za-z0-9_]+\.[A-Za-z0-9_]*Error)\.Error$
@@ -362,6 +367,9 @@ linters:
       - path: ^internal/netx/
         linters: [forbidigo]
         text: "AD-7 "
+      - path: ^(internal/gitx|scripts)/
+        linters: [forbidigo]
+        text: "AD-14 exec"
       - path: ^internal/warnx/
         linters: [forbidigo]
         text: "AD-3 errtext"

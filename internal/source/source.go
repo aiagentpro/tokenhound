@@ -7,6 +7,7 @@ import (
 	"math"
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
+	"github.com/aiagentpro/tokenhound/internal/gitx"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/stagereg"
 	"github.com/aiagentpro/tokenhound/model"
@@ -23,6 +24,14 @@ type Source interface {
 	Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn func(model.Warning)) error
 	Name() string
 	Target() model.Target
+}
+
+// HistoryReporter is implemented by a source that walks git history. The engine reads
+// it after the sources finish to fill Meta.HistoryScanned and Meta.CommitsScanned.
+type HistoryReporter interface {
+	// History reports whether the history walk actually ran (git started) and how many
+	// commits it has walked so far. It is safe to call while Scan runs.
+	History() (ran bool, commits int)
 }
 
 // Spec says what a source adapter reads.
@@ -52,6 +61,14 @@ type Spec struct {
 	// Registry supplies the surface entries (surface adapter); nil means the embedded
 	// snapshot.
 	Registry *registry.Registry
+	// IncludeIgnored makes the fs adapter walk every file instead of listing what git
+	// would commit when the root is inside a git work tree.
+	IncludeIgnored bool
+	// Since limits the git-history adapter to commits reachable from HEAD but not
+	// from this ref; empty means the whole history. It is validated by the adapter.
+	Since string
+	// GitConfig is the proxy and CA configuration handed to git.
+	GitConfig gitx.Config
 }
 
 // Surface scopes.

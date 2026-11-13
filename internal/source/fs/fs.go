@@ -2,6 +2,10 @@
 // one file, and emits each regular file as one chunk. It reads plain files only (no
 // archive expansion), skips .git at any depth and never follows symlinks inside the
 // tree; an explicitly named root path is followed.
+//
+// Inside a git work tree, with git available, it reads what git would commit (tracked
+// files plus untracked files that are not ignored) instead of walking, unless
+// Spec.IncludeIgnored is set.
 package fs
 
 import (
@@ -15,6 +19,7 @@ import (
 	"strings"
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
+	"github.com/aiagentpro/tokenhound/internal/gitx"
 	"github.com/aiagentpro/tokenhound/internal/source"
 	"github.com/aiagentpro/tokenhound/internal/warnx"
 	"github.com/aiagentpro/tokenhound/model"
@@ -35,6 +40,11 @@ type Source struct {
 	name   string
 	target model.Target
 	limit  int64
+
+	// dir is the OS directory of the root; empty when spec.FS replaces the file system.
+	dir            string
+	includeIgnored bool
+	git            *gitx.Git
 }
 
 // New returns the fs source for spec.Path. With spec.FS set, that file system is the
@@ -44,7 +54,8 @@ func New(spec source.Spec) (source.Source, error) {
 	if spec.Path == "" {
 		return nil, ErrNoPath
 	}
-	s := &Source{name: filepath.ToSlash(spec.Path), limit: spec.Limit()}
+	s := &Source{name: filepath.ToSlash(spec.Path), limit: spec.Limit(),
+		includeIgnored: spec.IncludeIgnored, git: gitx.New(spec.GitConfig)}
 	var (
 		root string
 		read func(string) ([]byte, error)
@@ -73,6 +84,7 @@ func New(spec source.Spec) (source.Source, error) {
 			s.only = filepath.Base(abs)
 		}
 		s.fsys = os.DirFS(root)
+		s.dir = root
 		read = func(p string) ([]byte, error) {
 			if !filepath.IsAbs(p) {
 				p = filepath.Join(root, filepath.FromSlash(p))
@@ -88,6 +100,26 @@ func New(spec source.Spec) (source.Source, error) {
 	return s, nil
 }
 
+// RepoTarget returns the target of the repository directory at path, exactly as the fs
+// source names it: the normalised origin remote, or the directory name when there is
+// none. Git sources use it so their locations merge with the working tree's.
+func RepoTarget(path string) (model.Target, error) {
+	abs, err := filepath.Abs(path)
+	if err != nil {
+		return model.Target{}, err
+	}
+	id := originID(func(p string) ([]byte, error) {
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(abs, filepath.FromSlash(p))
+		}
+		return os.ReadFile(p)
+	})
+	if id == "" {
+		id = filepath.Base(abs)
+	}
+	return model.Target{Kind: model.TargetRepo, ID: id, Visibility: model.VisibilityUnknown}, nil
+}
+
 // Name returns the path as given, with forward slashes.
 func (s *Source) Name() string { return s.name }
 
@@ -99,6 +131,22 @@ func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn
 	if s.only != "" {
 		if !s.file(s.only, emit, warn) {
 			return source.Stopped(ctx)
+		}
+		return nil
+	}
+	if files, ok := s.gitFiles(ctx, warn); ok {
+		for _, p := range files {
+			if ctx.Err() != nil {
+				return ctx.Err()
+			}
+			// Tracked files that were deleted, symlinks and gitlinks are skipped
+			// silently: only regular files that exist are read.
+			if !s.regularNoSymlinks(p) {
+				continue
+			}
+			if !s.file(p, emit, warn) {
+				return source.Stopped(ctx)
+			}
 		}
 		return nil
 	}
@@ -129,6 +177,46 @@ func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn
 		return nil
 	})
 	return err
+}
+
+// regularNoSymlinks reports whether slash path p is a regular file and no component
+// of it, parent directories included, is a symlink.
+func (s *Source) regularNoSymlinks(p string) bool {
+	parts := strings.Split(p, "/")
+	for i := range parts {
+		info, err := iofs.Lstat(s.fsys, strings.Join(parts[:i+1], "/"))
+		if err != nil || info.Mode()&iofs.ModeSymlink != 0 {
+			return false
+		}
+		if i == len(parts)-1 && !info.Mode().IsRegular() {
+			return false
+		}
+	}
+	return true
+}
+
+// gitFiles returns the files git would commit under the root when the root is inside a
+// git work tree and git is available. ok is false when the caller must walk. Without
+// git, a root that has a .git entry gives a git_not_found warning.
+func (s *Source) gitFiles(ctx context.Context, warn func(model.Warning)) (files []string, ok bool) {
+	if s.dir == "" || s.includeIgnored {
+		return nil, false
+	}
+	if !gitx.Available() {
+		if _, err := os.Lstat(filepath.Join(s.dir, ".git")); err == nil {
+			warn(warnx.From(warnx.WithDetail(model.CodeGitNotFound, s.name, warnx.DetailNotFound, nil)))
+		}
+		return nil, false
+	}
+	in, err := s.git.InRepo(ctx, s.dir)
+	if err != nil || !in {
+		return nil, false
+	}
+	files, err = s.git.ListFiles(ctx, s.dir)
+	if err != nil {
+		return nil, false
+	}
+	return files, true
 }
 
 // file reads one file and emits it. A file larger than the limit is skipped with a

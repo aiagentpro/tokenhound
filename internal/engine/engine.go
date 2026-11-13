@@ -18,6 +18,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/detect"
 	"github.com/aiagentpro/tokenhound/internal/enrich"
 	"github.com/aiagentpro/tokenhound/internal/fixplan"
+	"github.com/aiagentpro/tokenhound/internal/gitx"
 	"github.com/aiagentpro/tokenhound/internal/grade"
 	"github.com/aiagentpro/tokenhound/internal/netx"
 	"github.com/aiagentpro/tokenhound/internal/registry"
@@ -29,6 +30,7 @@ import (
 
 	// Source adapters register themselves at init().
 	_ "github.com/aiagentpro/tokenhound/internal/source/fs"
+	_ "github.com/aiagentpro/tokenhound/internal/source/git"
 	_ "github.com/aiagentpro/tokenhound/internal/source/stdin"
 )
 
@@ -38,6 +40,10 @@ const (
 	SourceFS = "fs"
 	// SourceStdin reads one stream.
 	SourceStdin = "stdin"
+	// SourceGitHistory reads the added lines of a repository's history.
+	SourceGitHistory = "git-history"
+	// SourceGitStaged reads the added lines of a repository's index.
+	SourceGitStaged = "git-staged"
 )
 
 // DefaultToolVersion is Meta.ToolVersion when Config.ToolVersion is empty.
@@ -47,8 +53,11 @@ const DefaultToolVersion = "dev"
 type SourceSpec struct {
 	// Adapter is the source adapter name, for example SourceFS or SourceStdin.
 	Adapter string
-	// Path is the directory or file of an fs source.
+	// Path is the directory or file of an fs source, or the repository of a git source.
 	Path string
+	// Since limits a git-history source to commits reachable from HEAD but not from
+	// this ref (empty: the whole history).
+	Since string
 	// Name is the display name of a stream source ("-" when empty).
 	Name string
 	// Reader is the stream of a stream source.
@@ -82,6 +91,14 @@ type Config struct {
 	Timeout time.Duration
 	// Deterministic pins Meta.GeneratedAt to the Unix epoch and DurationMS to 0.
 	Deterministic bool
+	// Now pins Meta.GeneratedAt (and so the age of first_seen) when not zero; the zero
+	// value means the wall clock, or the epoch under Deterministic.
+	Now time.Time
+	// IncludeIgnored makes fs sources walk every file, ignored ones too, instead of
+	// listing what git would commit.
+	IncludeIgnored bool
+	// Git is the proxy and CA configuration handed to git.
+	Git gitx.Config
 	// ToolVersion is Meta.ToolVersion (DefaultToolVersion when empty).
 	ToolVersion string
 	// Registry is the provider registry; nil means the embedded snapshot, whose load
@@ -197,7 +214,10 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 		if !ok {
 			return nil, fmt.Errorf("%w: source %d: %w", ErrSource, i, ErrUnknownAdapter)
 		}
-		s, err := f(source.Spec{Path: spec.Path, Name: spec.Name, Reader: spec.Reader, FS: spec.FS, MaxBytes: cfg.MaxFileBytes})
+		s, err := f(source.Spec{
+			Path: spec.Path, Name: spec.Name, Reader: spec.Reader, FS: spec.FS, MaxBytes: cfg.MaxFileBytes,
+			IncludeIgnored: cfg.IncludeIgnored, Since: spec.Since, GitConfig: cfg.Git,
+		})
 		if err != nil {
 			return nil, fmt.Errorf("%w: source %d: %w", ErrSource, i, err)
 		}
@@ -484,6 +504,14 @@ func (r *Run) run(parent context.Context) {
 // build runs the post-barrier steps: overlay of detect-owned fields, fix plans,
 // targets, sorting, grades, providers, detectors, meta and warnings.
 func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Target]bool, srcWarnings []model.Warning) *model.Report {
+	generatedAt := time.Now().UTC()
+	switch {
+	case !r.cfg.Now.IsZero():
+		generatedAt = r.cfg.Now.UTC()
+	case r.cfg.Deterministic:
+		generatedAt = time.Unix(0, 0).UTC()
+	}
+	generatedAt = generatedAt.Truncate(time.Second) // the whole seconds meta.generated_at shows
 	findings := make([]model.Finding, 0, len(collected))
 	for id, f := range collected {
 		if m, ok := r.st.detector.Merged(id); ok {
@@ -491,6 +519,8 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 			f.AlsoMatchedBy, f.Confidence, f.Redacted, f.Locations = m.AlsoMatchedBy, m.Confidence, m.Redacted, m.Locations
 		}
 		slices.SortFunc(f.Locations, compareLocation)
+		// first_seen needs every Location, so it is set here, after the merge.
+		enrich.ApplyFirstSeen(&f, generatedAt)
 		r.st.planner.Plan(&f)
 		findings = append(findings, f)
 		for _, l := range f.Locations {
@@ -558,12 +588,11 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 		SchemaVersion:    model.SchemaVersion,
 		ToolVersion:      toolVersion,
 		RegistrySnapshot: r.reg.Snapshot().Version,
-		GeneratedAt:      model.Timestamp(time.Now().UTC()),
+		GeneratedAt:      model.Timestamp(generatedAt),
 		DurationMS:       time.Since(r.started).Milliseconds(),
 		FilesScanned:     int(r.files.Load()),
 	}
 	if r.cfg.Deterministic {
-		rep.Meta.GeneratedAt = model.Timestamp(time.Unix(0, 0).UTC())
 		rep.Meta.DurationMS = 0
 	}
 	return rep

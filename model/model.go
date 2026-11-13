@@ -404,6 +404,10 @@ const (
 	// CodeFileTooLarge is a file or stream larger than limits.max_file_bytes; it was
 	// skipped.
 	CodeFileTooLarge = "file_too_large"
+	// CodeGitNotFound is a scan root inside a git repository that was walked without
+	// git, because no git binary was found. Files that .gitignore excludes were not
+	// skipped.
+	CodeGitNotFound = "git_not_found"
 	// CodeDecodeDepthLimit is decoding of a chunk that stopped early: max_depth means
 	// a span nested deeper than limits.decode_max_depth was not decoded, size_budget
 	// means the decoded bytes of one chunk reached their budget. The rest of the scan
@@ -427,7 +431,7 @@ const (
 // WarningCodes returns every documented warning code, sorted.
 func WarningCodes() []string {
 	codes := []string{
-		CodeConfigPathOutsideRoot, CodeDecodeDepthLimit, CodeFileTooLarge, CodeFileUnreadable, CodeInternalError,
+		CodeConfigPathOutsideRoot, CodeDecodeDepthLimit, CodeFileTooLarge, CodeFileUnreadable, CodeGitNotFound, CodeInternalError,
 		CodeReadFailed, CodeRegistryEntrySkipped, CodeTimeout, CodeUntrustedConfigKey,
 	}
 	slices.Sort(codes)

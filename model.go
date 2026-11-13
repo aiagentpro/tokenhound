@@ -143,6 +143,9 @@ const (
 	CodeConfigPathOutsideRoot = model.CodeConfigPathOutsideRoot
 	// CodeFileTooLarge is a file or stream over limits.max_file_bytes, skipped.
 	CodeFileTooLarge = model.CodeFileTooLarge
+	// CodeGitNotFound is a scan root inside a git repository that was walked without
+	// git, so .gitignore was not applied.
+	CodeGitNotFound = model.CodeGitNotFound
 )
 
 // Event kinds.

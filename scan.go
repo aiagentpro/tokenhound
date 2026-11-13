@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aiagentpro/tokenhound/internal/engine"
+	"github.com/aiagentpro/tokenhound/internal/gitx"
 	"github.com/aiagentpro/tokenhound/internal/netx"
 )
 
@@ -23,6 +24,14 @@ var (
 	// ErrRegistry: the embedded provider registry failed to load. It is a defect of the
 	// build, not of the input.
 	ErrRegistry = errors.New("tokenhound: registry failed to load")
+	// ErrGitNotFound: a History or Staged source needs git and no git binary is on PATH.
+	ErrGitNotFound = errors.New("tokenhound: git not found")
+	// ErrNotGitRepo: the repository of a History or Staged source is not inside a git
+	// work tree.
+	ErrNotGitRepo = errors.New("tokenhound: not a git repository")
+	// ErrInvalidRef: HistoryOptions.Since is not an acceptable ref or does not resolve
+	// to a commit.
+	ErrInvalidRef = errors.New("tokenhound: invalid ref")
 )
 
 // Options configures a scan.
@@ -35,6 +44,14 @@ type Options struct {
 	// Timeout stops the scan and returns partial results with a timeout warning per
 	// incomplete source; 0 means no timeout.
 	Timeout time.Duration
+	// IncludeIgnored makes a Path source walk every file, including ones .gitignore
+	// excludes. By default, inside a git work tree with git installed, a Path source
+	// reads only what git would commit: tracked files plus untracked files that are not
+	// ignored. Outside a work tree, and for a single file, it always reads everything.
+	IncludeIgnored bool
+	// Now pins Meta.GeneratedAt, and so the age_days of first_seen, when not zero.
+	// The zero value means the wall clock (the Unix epoch under Deterministic).
+	Now time.Time
 	// Deterministic pins Meta.GeneratedAt to the Unix epoch and Meta.DurationMS to 0,
 	// so the same input gives byte-identical Reports.
 	Deterministic bool
@@ -67,6 +84,7 @@ type Source struct {
 	adapter string
 	path    string
 	name    string
+	since   string
 	r       io.Reader
 }
 
@@ -74,6 +92,29 @@ type Source struct {
 // .git, never follows symlinks inside the tree and reads plain files only (no archive
 // expansion); p itself is followed if it is a symlink.
 func Path(p string) Source { return Source{adapter: engine.SourceFS, path: p} }
+
+// Staged scans the added lines of the staged changes (the index against HEAD) of the git
+// repository at repo, with locations of kind staged. repo is a directory inside a git
+// work tree; its target is the one Path(repo) reports, so the locations merge. Scan
+// returns ErrGitNotFound without git and ErrNotGitRepo outside a work tree.
+func Staged(repo string) Source { return Source{adapter: engine.SourceGitStaged, path: repo} }
+
+// HistoryOptions configures History.
+type HistoryOptions struct {
+	// Since limits the scan to commits reachable from HEAD but not from this ref (a
+	// hex commit id, branch or tag). Empty scans every commit of every ref. An
+	// invalid or unresolvable ref makes Scan return ErrInvalidRef.
+	Since string
+}
+
+// History scans the added lines of every commit of the git repository at repo (git log
+// -p --all, or the range after opts.Since), with locations of kind commit that carry
+// the commit, author name and UTC date. The target is the one Path(repo) reports. Scan
+// returns ErrGitNotFound without git and ErrNotGitRepo outside a work tree. Findings
+// get first_seen and age_days from their earliest commit.
+func History(repo string, opts HistoryOptions) Source {
+	return Source{adapter: engine.SourceGitHistory, path: repo, since: opts.Since}
+}
 
 // Stdin scans standard input. Its locations have path "-".
 func Stdin() Source { return Reader("-", os.Stdin) }
@@ -89,7 +130,8 @@ func Reader(name string, r io.Reader) Source {
 
 // String returns the source's display name.
 func (s Source) String() string {
-	if s.adapter == engine.SourceFS {
+	switch s.adapter {
+	case engine.SourceFS, engine.SourceGitHistory, engine.SourceGitStaged:
 		return s.path
 	}
 	return s.name
@@ -98,11 +140,12 @@ func (s Source) String() string {
 func (s Source) spec() (engine.SourceSpec, bool) {
 	switch {
 	case s.adapter == engine.SourceFS && s.path != "":
+	case (s.adapter == engine.SourceGitHistory || s.adapter == engine.SourceGitStaged) && s.path != "":
 	case s.adapter == engine.SourceStdin && s.r != nil:
 	default:
 		return engine.SourceSpec{}, false
 	}
-	return engine.SourceSpec{Adapter: s.adapter, Path: s.path, Name: s.name, Reader: s.r}, true
+	return engine.SourceSpec{Adapter: s.adapter, Path: s.path, Name: s.name, Since: s.since, Reader: s.r}, true
 }
 
 // Results is a running scan.
@@ -119,8 +162,10 @@ func Scan(ctx context.Context, opts Options) (*Results, error) {
 	}
 	cfg := engine.Config{
 		IncludeTestKeys: opts.IncludeTestKeys,
+		IncludeIgnored:  opts.IncludeIgnored,
 		Timeout:         opts.Timeout,
 		Deterministic:   opts.Deterministic,
+		Now:             opts.Now,
 		ToolVersion:     opts.ToolVersion,
 		MaxFileBytes:    opts.Limits.MaxFileBytes,
 		DecodeMaxDepth:  opts.Limits.DecodeMaxDepth,
@@ -144,16 +189,64 @@ func Scan(ctx context.Context, opts Options) (*Results, error) {
 		}
 		cfg.Sources = append(cfg.Sources, spec)
 	}
+	cleanup := func() {}
+	if len(opts.Network.CABundle) > 0 && hasGitSource(cfg.Sources) {
+		// git reads its CA bundle from a file; it lives only as long as the scan.
+		path, rm, err := writeCAFile(opts.Network.CABundle)
+		if err != nil {
+			return nil, fmt.Errorf("%w: CA bundle", ErrInvalidSource)
+		}
+		cfg.Git.CAFile, cleanup = path, rm
+	}
+	cfg.Git.HTTPSProxy, cfg.Git.NoProxy = opts.Network.HTTPSProxy, opts.Network.NoProxy
 	run, err := engine.Start(ctx, cfg)
 	if err != nil {
+		cleanup()
 		return nil, startError(err)
 	}
+	go func() {
+		run.Wait()
+		cleanup()
+	}()
 	return &Results{run: run}, nil
+}
+
+// hasGitSource reports whether any source runs git for its history or index.
+func hasGitSource(specs []engine.SourceSpec) bool {
+	return slices.ContainsFunc(specs, func(s engine.SourceSpec) bool {
+		return s.Adapter == engine.SourceGitHistory || s.Adapter == engine.SourceGitStaged
+	})
+}
+
+// writeCAFile writes pem to a private temporary file and returns its path and a
+// function that removes it.
+func writeCAFile(pem []byte) (path string, remove func(), err error) {
+	f, err := os.CreateTemp("", "tokenhound-ca-*.pem")
+	if err != nil {
+		return "", nil, err
+	}
+	remove = func() { _ = os.Remove(f.Name()) }
+	if _, err := f.Write(pem); err != nil {
+		_ = f.Close()
+		remove()
+		return "", nil, err
+	}
+	if err := f.Close(); err != nil {
+		remove()
+		return "", nil, err
+	}
+	return f.Name(), remove, nil
 }
 
 // startError maps an engine start error to the public sentinels.
 func startError(err error) error {
 	switch {
+	case errors.Is(err, gitx.ErrNotFound):
+		return fmt.Errorf("%w: %w", ErrGitNotFound, err)
+	case errors.Is(err, gitx.ErrNotRepo):
+		return fmt.Errorf("%w: %w", ErrNotGitRepo, err)
+	case errors.Is(err, gitx.ErrBadRef):
+		return fmt.Errorf("%w: %w", ErrInvalidRef, err)
 	case errors.Is(err, engine.ErrSource):
 		return fmt.Errorf("%w: %w", ErrInvalidSource, err)
 	case errors.Is(err, engine.ErrRegistry):

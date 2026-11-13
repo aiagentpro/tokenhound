@@ -59,6 +59,17 @@ Outside `internal/netx`, forbidigo bans `http.DefaultClient`, `http.DefaultTrans
 `tls.DialWithDialer` and `tls.Dialer`, and `httputil.ReverseProxy` and
 `httputil.NewSingleHostReverseProxy`.
 
+### AD-14: Only `internal/gitx` runs processes
+
+`internal/gitx` is the only package that starts the `git` binary. It uses
+`exec.CommandContext` with argument slices, never a shell; passes `-c core.fsmonitor=false`,
+`-c core.hooksPath=<null device>`, `-c core.quotePath=false` and, for `log` and `diff`,
+`--no-ext-diff --no-textconv --no-color`; builds the child environment from a short
+allowlist plus `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0` and `GIT_PAGER=cat`; and
+validates every user-supplied ref. Outside `internal/gitx` and `scripts/`, forbidigo
+bans `exec.Command` and `exec.CommandContext` (`AD-14 exec`). A test repository with
+hostile `core.fsmonitor`, `diff.external`, textconv and hooks config proves none runs.
+
 ### AD-12 and AD-24: Config is resolved once, in trust tiers
 
 Configuration is resolved once per run by `internal/config` (reached through the

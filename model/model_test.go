@@ -278,7 +278,7 @@ func strs[T ~string](in []T) []string {
 
 func TestWarningCodesSortedAndSnake(t *testing.T) {
 	codes := WarningCodes()
-	if !slices.IsSorted(codes) || len(codes) != 9 || !slices.Contains(codes, CodeDecodeDepthLimit) {
+	if !slices.IsSorted(codes) || len(codes) != 10 || !slices.Contains(codes, CodeDecodeDepthLimit) {
 		t.Errorf("WarningCodes() = %v", codes)
 	}
 	for _, c := range codes {

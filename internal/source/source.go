@@ -7,6 +7,7 @@ import (
 	"math"
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
+	"github.com/aiagentpro/tokenhound/internal/gitx"
 	"github.com/aiagentpro/tokenhound/internal/stagereg"
 	"github.com/aiagentpro/tokenhound/model"
 )
@@ -37,6 +38,14 @@ type Spec struct {
 	// MaxBytes is the largest file or stream read; larger ones are skipped with a
 	// file_too_large warning. 0 or less means DefaultMaxBytes.
 	MaxBytes int64
+	// IncludeIgnored makes the fs adapter walk every file instead of listing what git
+	// would commit when the root is inside a git work tree.
+	IncludeIgnored bool
+	// Since limits the git-history adapter to commits reachable from HEAD but not
+	// from this ref; empty means the whole history. It is validated by the adapter.
+	Since string
+	// GitConfig is the proxy and CA configuration handed to git.
+	GitConfig gitx.Config
 }
 
 // DefaultMaxBytes is the file size limit when Spec.MaxBytes is not set (10 MiB).

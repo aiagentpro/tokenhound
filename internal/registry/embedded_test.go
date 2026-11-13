@@ -6,6 +6,7 @@ package registry_test
 import (
 	"encoding/json"
 	"io/fs"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -13,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"testing/fstest"
 
 	"github.com/aiagentpro/tokenhound/internal/netx"
 	"github.com/aiagentpro/tokenhound/internal/registry"
@@ -24,6 +26,8 @@ import (
 var requiredGolden = []string{
 	"anthropic", "aws", "azure-openai", "cohere", "deepseek", "google-gemini", "google-vertex",
 	"groq", "mistral", "openai", "openrouter", "perplexity", "xai",
+	"cerebras", "elevenlabs", "fireworks", "helicone", "huggingface", "jina", "langfuse",
+	"langsmith", "pinecone", "replicate", "stability", "together", "voyage",
 }
 
 func loadEmbedded(t *testing.T) *registry.Registry {
@@ -315,6 +319,167 @@ func TestHostPatternsAllowlist(t *testing.T) {
 			if !a.Allowed(host) || a.Allowed("a.b."+v.HostSuffixes[0]) || a.Allowed(v.HostSuffixes[0]+".evil.example") {
 				t.Errorf("%s: allowlist %v does not admit exactly one label", where, hosts)
 			}
+		}
+	}
+}
+
+// fr12IDs are the 26 provider ids FR-1.2 promises.
+var fr12IDs = []string{
+	"openai", "anthropic", "google-gemini", "google-vertex", "azure-openai", "aws", "mistral",
+	"cohere", "groq", "xai", "deepseek", "openrouter", "perplexity", "together", "fireworks",
+	"huggingface", "replicate", "elevenlabs", "stability", "voyage", "jina", "pinecone",
+	"langsmith", "langfuse", "helicone", "cerebras",
+}
+
+// story111 are the thirteen providers Story 1.11 adds.
+var story111 = []string{
+	"together", "fireworks", "huggingface", "replicate", "elevenlabs", "stability", "voyage",
+	"jina", "pinecone", "langsmith", "langfuse", "helicone", "cerebras",
+}
+
+// TestProviderCount fails unless the embedded snapshot holds at least 25 providers and
+// every FR-1.2 provider maps to a registry id.
+func TestProviderCount(t *testing.T) {
+	r := loadEmbedded(t)
+	if n := len(r.Providers()); n < 25 {
+		t.Errorf("providers = %d, want at least 25", n)
+	}
+	for _, id := range fr12IDs {
+		if _, ok := r.Provider(id); !ok {
+			t.Errorf("FR-1.2 provider %s has no registry id", id)
+		}
+	}
+}
+
+// TestStory111Providers maps the Story 1.11 acceptance criteria onto the registry.
+func TestStory111Providers(t *testing.T) {
+	r := loadEmbedded(t)
+	for _, id := range story111 {
+		p, ok := r.Provider(id)
+		if !ok {
+			t.Errorf("provider %s missing", id)
+			continue
+		}
+		for name, u := range map[string]string{"docs_url": p.DocsURL, "revoke_url": p.RevokeURL, "rotate_doc": p.RotateDoc, "usage_url": p.UsageURL} {
+			if !strings.HasPrefix(u, "https://") {
+				t.Errorf("%s: %s is not an https URL", id, name)
+			}
+		}
+		if len(p.Patterns) == 0 {
+			t.Errorf("%s: no patterns", id)
+		}
+		for _, pt := range p.Patterns {
+			if pt.Verify != nil {
+				t.Errorf("%s.%s: only huggingface may verify in v1.0", id, pt.Name)
+			}
+			if i, ok := p.Part(pt.Name); ok && i > 0 {
+				continue
+			}
+			if pt.Prefix == "" && (!pt.RequiresKeywords || pt.Confidence != "medium") {
+				t.Errorf("%s.%s: a prefix-less pattern needs requires_keywords and medium confidence", id, pt.Name)
+			}
+		}
+		if id != "huggingface" && p.Verify != nil {
+			t.Errorf("%s: verify block present, want none in v1.0", id)
+		}
+	}
+	hf, _ := r.Provider("huggingface")
+	if hf.Verify == nil || hf.Verify.Method != "GET" || hf.Verify.URL != "https://huggingface.co/api/whoami-v2" || hf.Verify.Auth.Scheme != "bearer" {
+		t.Errorf("huggingface verify = %+v, want GET whoami-v2 bearer", hf.Verify)
+	}
+	for _, name := range []string{"user-token", "org-token"} {
+		if _, ok := patternOf(hf, name); !ok {
+			t.Errorf("huggingface pattern %s missing", name)
+		}
+	}
+	lf, _ := r.Provider("langfuse")
+	want := []registry.CredentialPart{{Name: "secret_key", Pattern: "secret-key"}, {Name: "public_key", Pattern: "public-key"}}
+	if lf.Credential == nil || !slices.Equal(lf.Credential.Parts, want) || lf.Credential.Pairing != "same-file" {
+		t.Errorf("langfuse credential = %+v, want parts %+v paired same-file", lf.Credential, want)
+	}
+}
+
+func patternOf(p registry.Provider, name string) (registry.Pattern, bool) {
+	for _, pt := range p.Patterns {
+		if pt.Name == name {
+			return pt, true
+		}
+	}
+	return registry.Pattern{}, false
+}
+
+// generationDenylist are verify URL path fragments that would mean a generation call.
+var generationDenylist = []string{
+	"/chat/completions", "/completions", "/messages", "/generate", ":generateContent",
+	"/embeddings", "/images", "/audio", "/invoke", "/converse", "/predictions", "/text-to-speech",
+}
+
+// deniedVerifyURLs returns "where: url" for every verify URL whose path matches the denylist.
+func deniedVerifyURLs(r *registry.Registry) []string {
+	var bad []string
+	check := func(where string, v *registry.Verify) {
+		if v == nil {
+			return
+		}
+		path := v.URL
+		if u, err := url.Parse(strings.NewReplacer("<", "x", ">", "x").Replace(v.URL)); err == nil {
+			path = u.Path
+		}
+		for _, d := range generationDenylist {
+			if strings.Contains(path, d) {
+				bad = append(bad, where+": "+v.URL)
+				return
+			}
+		}
+	}
+	for _, p := range r.Providers() {
+		check(p.ID, p.Verify)
+		for _, pt := range p.Patterns {
+			check(p.ID+"."+pt.Name, pt.Verify)
+		}
+	}
+	return bad
+}
+
+// TestVerifyURLDenylist fails if any verify URL of the embedded registry names a
+// generation endpoint, and proves the check fires on a fixture registry.
+func TestVerifyURLDenylist(t *testing.T) {
+	if bad := deniedVerifyURLs(loadEmbedded(t)); len(bad) != 0 {
+		t.Fatalf("verify URLs on the generation denylist: %v", bad)
+	}
+	const head = "id: bad\nname: Bad\ndocs_url: https://example.com/d\nrevoke_url: https://example.com/r\nrotate_doc: https://example.com/o\nusage_url: https://example.com/u\n"
+	const pat = "patterns:\n  - name: api-key\n    regex: '\\bbad_[a-z0-9]{32}\\b'\n    confidence: high\n    prefix: bad_\n    keywords: [bad]\n    test_marker: {position: end, encoding: plain}\n    negative_examples:\n      - \"BAD_KEY=none\"\n"
+	const ver = "  method: GET\n  url: https://api.example.com/v1/chat/completions\n  auth: {scheme: bearer}\n  live_when: {status: [200]}\n  dead_when: {status: [401]}\n  rate: {per_second: 2, burst: 2}\n"
+	snap, err := fs.ReadFile(regdata.FS, "snapshot.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	schemaFiles, err := fs.Glob(regdata.FS, "schema/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		"provider level": head + pat + "verify:\n" + ver,
+		"pattern level":  head + pat + "    verify:\n    " + strings.ReplaceAll(strings.TrimSuffix(ver, "\n"), "\n", "\n    ") + "\n",
+	}
+	for name, body := range cases {
+		fsys := fstest.MapFS{
+			"snapshot.yaml":      {Data: snap},
+			"providers/bad.yaml": {Data: []byte(body)},
+		}
+		for _, f := range schemaFiles {
+			data, err := fs.ReadFile(regdata.FS, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fsys[f] = &fstest.MapFile{Data: data}
+		}
+		r, _, err := registry.Load(fsys)
+		if err != nil {
+			t.Fatalf("%s: fixture registry invalid: %v", name, err)
+		}
+		if bad := deniedVerifyURLs(r); len(bad) != 1 {
+			t.Errorf("%s: denylist found %v, want exactly the bad fixture URL", name, bad)
 		}
 	}
 }

@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# ElevenLabs keys. Provider id and pattern names are permanent once released.
+# Detect-only in v1.0: no verify block (verification is Story 5.3).
+id: elevenlabs
+name: ElevenLabs
+docs_url: https://elevenlabs.io/docs/api-reference/authentication
+revoke_url: https://elevenlabs.io/app/settings/api-keys
+rotate_doc: https://elevenlabs.io/docs/api-reference/authentication
+usage_url: https://elevenlabs.io/app/subscription
+
+patterns:
+  # API keys: sk_ followed by 48 lowercase hex characters.
+  - name: api-key
+    regex: '\bsk_[a-f0-9]{48}\b'
+    confidence: high
+    prefix: sk_
+    keywords: [elevenlabs, xi-api-key]
+    test_marker: {position: end, encoding: hex}
+    negative_examples:
+      - "ELEVENLABS_API_KEY=sk_your-elevenlabs-key-here"

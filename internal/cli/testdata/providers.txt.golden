@@ -2,13 +2,26 @@ ID             NAME                  DETECTORS                                  
 anthropic      Anthropic             admin-key,api-key                                   api.anthropic.com                  https://console.anthropic.com/settings/keys
 aws            AWS (Amazon Bedrock)  access-key-id,bedrock-api-key,secret-access-key     bedrock.us-east-1.amazonaws.com    https://console.aws.amazon.com/iam/home#/security_credentials
 azure-openai   Azure OpenAI          api-key,endpoint                                    <resource>.openai.azure.com        https://portal.azure.com/
+cerebras       Cerebras              api-key                                             -                                  https://cloud.cerebras.ai/platform
 cohere         Cohere                api-key                                             api.cohere.com                     https://dashboard.cohere.com/api-keys
 deepseek       DeepSeek              api-key                                             api.deepseek.com                   https://platform.deepseek.com/api_keys
+elevenlabs     ElevenLabs            api-key                                             -                                  https://elevenlabs.io/app/settings/api-keys
+fireworks      Fireworks AI          api-key                                             -                                  https://app.fireworks.ai/settings/users/api-keys
 google-gemini  Google Gemini         api-key                                             generativelanguage.googleapis.com  https://aistudio.google.com/app/apikey
 google-vertex  Google Vertex AI      api-key                                             aiplatform.googleapis.com          https://console.cloud.google.com/apis/credentials
 groq           Groq                  api-key                                             api.groq.com                       https://console.groq.com/keys
+helicone       Helicone              api-key                                             -                                  https://us.helicone.ai/developer
+huggingface    Hugging Face          org-token,user-token                                huggingface.co                     https://huggingface.co/settings/tokens
+jina           Jina AI               api-key                                             -                                  https://jina.ai/api-dashboard/key-manager
+langfuse       Langfuse              public-key,secret-key                               -                                  https://cloud.langfuse.com/
+langsmith      LangSmith             api-key                                             -                                  https://smith.langchain.com/settings
 mistral        Mistral AI            api-key                                             api.mistral.ai                     https://console.mistral.ai/api-keys
 openai         OpenAI                admin-key,project-key,service-account-key,user-key  api.openai.com                     https://platform.openai.com/api-keys
 openrouter     OpenRouter            api-key                                             openrouter.ai                      https://openrouter.ai/settings/keys
 perplexity     Perplexity            api-key                                             api.perplexity.ai                  https://www.perplexity.ai/settings/api
+pinecone       Pinecone              api-key                                             -                                  https://app.pinecone.io/organizations/-/projects/-/keys
+replicate      Replicate             api-token                                           -                                  https://replicate.com/account/api-tokens
+stability      Stability AI          api-key                                             -                                  https://platform.stability.ai/account/keys
+together       Together AI           api-key,api-key-v1                                  -                                  https://api.together.ai/settings/api-keys
+voyage         Voyage AI             api-key                                             -                                  https://dashboard.voyageai.com/organization/api-keys
 xai            xAI                   api-key                                             api.x.ai                           https://console.x.ai/

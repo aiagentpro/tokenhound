@@ -212,7 +212,7 @@ func TestProvidersEmbedded(t *testing.T) {
 	for _, p := range got.Providers {
 		ids = append(ids, p.ID)
 	}
-	want := "anthropic,aws,azure-openai,cohere,deepseek,google-gemini,google-vertex,groq,mistral,openai,openrouter,perplexity,xai"
+	want := "anthropic,aws,azure-openai,cerebras,cohere,deepseek,elevenlabs,fireworks,google-gemini,google-vertex,groq,helicone,huggingface,jina,langfuse,langsmith,mistral,openai,openrouter,perplexity,pinecone,replicate,stability,together,voyage,xai"
 	if strings.Join(ids, ",") != want {
 		t.Errorf("provider ids = %v, want sorted %s", ids, want)
 	}

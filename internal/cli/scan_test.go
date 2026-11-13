@@ -153,8 +153,8 @@ func TestScanJSON(t *testing.T) {
 	if rep.Meta.SchemaVersion != 1 || rep.Meta.RegistrySnapshot == "" || rep.Meta.FilesScanned != 5 || rep.Meta.ToolVersion != "1.2.3" {
 		t.Errorf("meta = %+v", rep.Meta)
 	}
-	if len(rep.Findings) != 21 {
-		t.Errorf("got %d findings, want 21 (9 OpenAI and Anthropic, 12 frontier with the AWS and Azure pairs as one each)", len(rep.Findings))
+	if len(rep.Findings) != 36 {
+		t.Errorf("got %d findings, want 36 (9 OpenAI and Anthropic, 12 frontier and 15 more with the AWS, Azure and Langfuse pairs as one each)", len(rep.Findings))
 	}
 	// frontier.env: the AWS and Azure pairs are one finding each, every other key one
 	// finding of its provider.
@@ -168,6 +168,10 @@ func TestScanJSON(t *testing.T) {
 		"aws.access-key-id": 1, "aws.bedrock-api-key": 1, "azure-openai.api-key": 1,
 		"google-gemini.api-key": 1, "google-vertex.api-key": 1, "mistral.api-key": 1, "cohere.api-key": 1,
 		"groq.api-key": 1, "xai.api-key": 1, "deepseek.api-key": 1, "openrouter.api-key": 1, "perplexity.api-key": 1,
+		"together.api-key-v1": 1, "together.api-key": 1, "fireworks.api-key": 1, "huggingface.user-token": 1,
+		"huggingface.org-token": 1, "replicate.api-token": 1, "elevenlabs.api-key": 1, "stability.api-key": 1,
+		"voyage.api-key": 1, "jina.api-key": 1, "pinecone.api-key": 1, "langsmith.api-key": 1,
+		"langfuse.secret-key": 1, "helicone.api-key": 1, "cerebras.api-key": 1,
 	}
 	if !maps.Equal(byDetector, wantFrontier) {
 		t.Errorf("frontier.env findings by detector = %v, want %v", byDetector, wantFrontier)
@@ -196,7 +200,7 @@ func TestScanJSON(t *testing.T) {
 		}
 	}
 	if !strings.HasPrefix(r.stderr, "TokenHound 1.2.3  registry "+rep.Meta.RegistrySnapshot+"  scanned fixture-repo (5 files) in ") ||
-		!strings.Contains(r.stderr, "\nFound 21 AI keys: 0 live, 21 not verified, 0 dead, 0 suppressed.\n") {
+		!strings.Contains(r.stderr, "\nFound 36 AI keys: 0 live, 36 not verified, 0 dead, 0 suppressed.\n") {
 		t.Errorf("stderr is not the terminal summary: %q", r.stderr)
 	}
 	// Without --include-test-keys every finding is suppressed.

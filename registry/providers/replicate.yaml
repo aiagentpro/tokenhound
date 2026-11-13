@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Replicate keys. Provider id and pattern names are permanent once released.
+# Detect-only in v1.0: no verify block (verification is Story 5.3).
+id: replicate
+name: Replicate
+docs_url: https://replicate.com/docs/reference/http
+revoke_url: https://replicate.com/account/api-tokens
+rotate_doc: https://replicate.com/docs/reference/http
+usage_url: https://replicate.com/account/billing
+
+patterns:
+  # API tokens: r8_ followed by 37 alphanumerics.
+  - name: api-token
+    regex: '\br8_[A-Za-z0-9]{37}\b'
+    confidence: high
+    prefix: r8_
+    keywords: [replicate]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "REPLICATE_API_TOKEN=r8_your-replicate-token-here"

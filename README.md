@@ -62,10 +62,14 @@ the generic detector and the confidence rule table are documented in
 
 Providers detected today: OpenAI, Anthropic, Google Gemini, Google Vertex AI, Azure
 OpenAI, AWS (access key pairs and Amazon Bedrock API keys), Mistral AI, Cohere, Groq,
-xAI, DeepSeek, OpenRouter and Perplexity (`tokenhound providers` lists them with their
-detectors). Two-part credentials, an AWS access key id with its secret access key or
-an Azure OpenAI key with its resource endpoint, are reported as one finding when both
-parts are in the same file; a key id found without its secret is reported alone with
+xAI, DeepSeek, OpenRouter, Perplexity, Together AI, Fireworks AI, Hugging Face,
+Replicate, ElevenLabs, Stability AI, Voyage AI, Jina AI, Pinecone, LangSmith,
+Langfuse, Helicone and Cerebras (`tokenhound providers` lists them with their
+detectors). In v1.0 verification covers OpenAI, Anthropic, the Story 1.10 frontier set and
+Hugging Face; the other twelve (Together AI through Cerebras, without Hugging Face)
+are detected only. Two-part credentials, an AWS access key id with its secret access
+key, an Azure OpenAI key with its resource endpoint or a Langfuse secret key with its
+public key, are reported as one finding when both parts are in the same file; a key id found without its secret is reported alone with
 `confidence: low` and `status_reason: unpaired`.
 
 ## Configuration

@@ -144,6 +144,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   placeholders agree.
 - `tools/testkeys` templates gain `{{keypart "<provider>" "<part>"}}`; boundary
   groups such as `(?:^|[^A-Za-z0-9])` no longer add a character to generated keys.
+- Complete provider registry (snapshot `2026.11.13.2`, 26 providers): `together`,
+  `fireworks`, `huggingface`, `replicate`, `elevenlabs`, `stability`, `voyage`,
+  `jina`, `pinecone`, `langsmith`, `langfuse`, `helicone` and `cerebras`, each with
+  revoke, rotate, usage and docs links and golden-tested generated keys. Only
+  `huggingface` has a `verify` block in v1.0 (read-only GET of whoami-v2); the other
+  twelve are detect-only until verification lands. Langfuse is a two-part credential
+  (secret key primary, public key second, `same-file`): a lone secret key is an
+  unpaired `low` finding, a lone public key yields nothing. CI tests count the
+  providers (at least 25, all FR-1.2 ids) and reject any `verify.url` path on the
+  generation endpoint denylist.
 
 ### Changed
 

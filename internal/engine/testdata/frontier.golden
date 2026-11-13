@@ -1,19 +1,47 @@
+finding stability.api-key provider=stability confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at rest.env:16:19
 finding google-vertex.api-key provider=google-vertex confidence=high also=generic.high-entropy,google-gemini.api-key reason=verification_off parts=1 
   at google.env:4:16
+finding voyage.api-key provider=voyage confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at rest.env:18:16
+finding replicate.api-token provider=replicate confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at rest.env:12:21
+finding fireworks.api-key provider=fireworks confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at rest.env:6:19
+finding pinecone.api-key provider=pinecone confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at rest.env:22:18
+finding together.api-key-v1 provider=together confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at rest.env:2:18
 finding groq.api-key provider=groq confidence=high also=generic.high-entropy reason=verification_off parts=1 
   at bearer.env:6:14
 finding xai.api-key provider=xai confidence=high also=generic.high-entropy reason=verification_off parts=1 
   at bearer.env:8:13
+finding huggingface.user-token provider=huggingface confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at rest.env:8:10
 finding mistral.api-key provider=mistral confidence=high also=generic.high-entropy reason=verification_off parts=1 
   at bearer.env:2:17
 finding aws.access-key-id provider=aws confidence=high also=generic.high-entropy reason=verification_off parts=2 access_key_id,secret_access_key
   at aws.env:10:19
+finding langsmith.api-key provider=langsmith confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at rest.env:24:19
 finding cohere.api-key provider=cohere confidence=high also=generic.high-entropy reason=verification_off parts=1 
   at bearer.env:4:16
+finding cerebras.api-key provider=cerebras confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at rest.env:28:18
+finding huggingface.org-token provider=huggingface confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at rest.env:10:14
+finding langfuse.secret-key provider=langfuse confidence=high also= reason=verification_off parts=2 secret_key,public_key
+  at langfuse.env:3:21
+finding elevenlabs.api-key provider=elevenlabs confidence=high also= reason=verification_off parts=1 
+  at rest.env:14:20
 finding aws.access-key-id provider=aws confidence=high also=generic.high-entropy reason=verification_off parts=2 access_key_id,secret_access_key
   at aws.env:2:19
 finding deepseek.api-key provider=deepseek confidence=high also= reason=verification_off parts=1 
   at bearer.env:10:18
+finding together.api-key provider=together confidence=high also= reason=verification_off parts=1 
+  at rest.env:4:25
+finding jina.api-key provider=jina confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at rest.env:20:14
 finding azure-openai.api-key provider=azure-openai confidence=high also= reason=verification_off parts=2 api_key,resource
   at azure.env:2:22
 finding openrouter.api-key provider=openrouter confidence=high also=generic.high-entropy reason=verification_off parts=1 
@@ -22,10 +50,14 @@ finding perplexity.api-key provider=perplexity confidence=high also=generic.high
   at bearer.env:14:20
 finding google-gemini.api-key provider=google-gemini confidence=high also=generic.high-entropy reason=verification_off parts=1 
   at google.env:2:16
+finding helicone.api-key provider=helicone confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at rest.env:26:18
 finding aws.access-key-id provider=aws confidence=high also= reason=verification_off parts=2 access_key_id,secret_access_key
   at aws-decoded.yaml:2:20
 finding aws.bedrock-api-key provider=aws confidence=high also=generic.high-entropy reason=verification_off parts=1 
   at aws.env:14:26
+finding langfuse.secret-key provider=langfuse confidence=low also= reason=unpaired parts=1 secret_key
+  at langfuse-secret-alone.env:2:21
 finding aws.access-key-id provider=aws confidence=low also= reason=unpaired parts=1 access_key_id
   at aws-alone.env:2:19
 finding google-gemini.api-key provider=google-gemini confidence=medium also= reason=verification_off parts=1 

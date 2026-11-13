@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# LangSmith keys. Provider id and pattern names are permanent once released.
+# Detect-only in v1.0: no verify block (verification is Story 5.3).
+id: langsmith
+name: LangSmith
+docs_url: https://docs.smith.langchain.com/administration/how_to_guides/organization_management/create_account_api_key
+revoke_url: https://smith.langchain.com/settings
+rotate_doc: https://docs.smith.langchain.com/administration/how_to_guides/organization_management/create_account_api_key
+usage_url: https://smith.langchain.com/settings/payments
+
+patterns:
+  # API keys: lsv2_ then pt (personal token) or sk (service key), 32 hex characters,
+  # an underscore and 10 hex characters.
+  - name: api-key
+    regex: '\blsv2_(?:pt|sk)_[a-f0-9]{32}_[a-f0-9]{10}\b'
+    confidence: high
+    prefix: lsv2_
+    keywords: [langsmith, langchain]
+    test_marker: {position: end, encoding: hex}
+    negative_examples:
+      - "LANGSMITH_API_KEY=lsv2_pt_your-langsmith-key-here"

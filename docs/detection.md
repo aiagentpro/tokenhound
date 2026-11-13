@@ -115,7 +115,8 @@ does not depend on file order:
 ## Multi-part credentials and pairing
 
 Some credentials only work as a set: an AWS access key id with its secret access key,
-or an Azure OpenAI key with the resource named in its endpoint. The registry declares
+an Azure OpenAI key with the resource named in its endpoint, or a Langfuse secret key
+with its public key (a lone public key is harmless and never reported). The registry declares
 them under `credential.parts` (the first part is the primary) with a pairing scope:
 
 | Scope | Pairs within |
@@ -158,3 +159,14 @@ fill the placeholder, and verification may only reach hosts of the form
 `<label>.<suffix>` (the `netx` allowlist `*.openai.azure.com`). A pattern may also
 carry its own `verify` block, which replaces the provider's for that pattern (AWS
 Bedrock API keys use `bearer` while the access key pair uses `aws-sigv4`).
+
+## Provider coverage and verification in v1.0
+
+The registry holds 26 providers. Hugging Face, OpenAI, Anthropic and the frontier set
+(Google Gemini, Google Vertex AI, Azure OpenAI, AWS, Mistral AI, Cohere, Groq, xAI,
+DeepSeek, OpenRouter, Perplexity) carry a `verify` block. Together AI, Fireworks AI,
+Replicate, ElevenLabs, Stability AI, Voyage AI, Jina AI, Pinecone, LangSmith,
+Langfuse, Helicone and Cerebras are detect-only in v1.0: their findings carry no
+verify spec, so they are never sent anywhere. Every verify URL is checked in CI
+against a denylist of generation endpoints (`/chat/completions`, `/messages`,
+`/embeddings` and similar), so verification stays read-only.

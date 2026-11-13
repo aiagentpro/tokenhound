@@ -279,6 +279,33 @@
     }
   }
 }
+# provider cerebras
+{
+  "id": "cerebras",
+  "name": "Cerebras",
+  "docs_url": "https://inference-docs.cerebras.ai/introduction",
+  "revoke_url": "https://cloud.cerebras.ai/platform",
+  "rotate_doc": "https://inference-docs.cerebras.ai/introduction",
+  "usage_url": "https://cloud.cerebras.ai/platform",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bcsk-[a-z0-9]{48}\\b",
+      "confidence": "high",
+      "prefix": "csk-",
+      "keywords": [
+        "cerebras"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "hex"
+      },
+      "negative_examples": [
+        "CEREBRAS_API_KEY=csk-your-cerebras-key-here"
+      ]
+    }
+  ]
+}
 # provider cohere
 {
   "id": "cohere",
@@ -378,6 +405,61 @@
       "burst": 2
     }
   }
+}
+# provider elevenlabs
+{
+  "id": "elevenlabs",
+  "name": "ElevenLabs",
+  "docs_url": "https://elevenlabs.io/docs/api-reference/authentication",
+  "revoke_url": "https://elevenlabs.io/app/settings/api-keys",
+  "rotate_doc": "https://elevenlabs.io/docs/api-reference/authentication",
+  "usage_url": "https://elevenlabs.io/app/subscription",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bsk_[a-f0-9]{48}\\b",
+      "confidence": "high",
+      "prefix": "sk_",
+      "keywords": [
+        "elevenlabs",
+        "xi-api-key"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "hex"
+      },
+      "negative_examples": [
+        "ELEVENLABS_API_KEY=sk_your-elevenlabs-key-here"
+      ]
+    }
+  ]
+}
+# provider fireworks
+{
+  "id": "fireworks",
+  "name": "Fireworks AI",
+  "docs_url": "https://docs.fireworks.ai/getting-started/quickstart",
+  "revoke_url": "https://app.fireworks.ai/settings/users/api-keys",
+  "rotate_doc": "https://docs.fireworks.ai/getting-started/quickstart",
+  "usage_url": "https://app.fireworks.ai/billing",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bfw_[A-Za-z0-9]{20,40}\\b",
+      "confidence": "high",
+      "prefix": "fw_",
+      "keywords": [
+        "fireworks"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "FIREWORKS_API_KEY=fw_your-fireworks-key-here"
+      ]
+    }
+  ]
 }
 # provider google-gemini
 {
@@ -528,6 +610,210 @@
       "burst": 2
     }
   }
+}
+# provider helicone
+{
+  "id": "helicone",
+  "name": "Helicone",
+  "docs_url": "https://docs.helicone.ai/helicone-headers/helicone-auth",
+  "revoke_url": "https://us.helicone.ai/developer",
+  "rotate_doc": "https://docs.helicone.ai/helicone-headers/helicone-auth",
+  "usage_url": "https://us.helicone.ai/usage",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bsk-helicone-[A-Za-z0-9-]{31}",
+      "confidence": "high",
+      "prefix": "sk-helicone-",
+      "keywords": [
+        "helicone"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "HELICONE_API_KEY=sk-helicone-your-helicone-key"
+      ]
+    }
+  ]
+}
+# provider huggingface
+{
+  "id": "huggingface",
+  "name": "Hugging Face",
+  "docs_url": "https://huggingface.co/docs/hub/security-tokens",
+  "revoke_url": "https://huggingface.co/settings/tokens",
+  "rotate_doc": "https://huggingface.co/docs/hub/security-tokens",
+  "usage_url": "https://huggingface.co/settings/billing",
+  "patterns": [
+    {
+      "name": "user-token",
+      "regex": "\\bhf_[A-Za-z0-9]{34}\\b",
+      "confidence": "high",
+      "prefix": "hf_",
+      "keywords": [
+        "huggingface",
+        "hf_token"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "HF_TOKEN=hf_your-huggingface-token-here"
+      ]
+    },
+    {
+      "name": "org-token",
+      "regex": "\\bapi_org_[A-Za-z0-9]{34}\\b",
+      "confidence": "high",
+      "prefix": "api_org_",
+      "keywords": [
+        "huggingface",
+        "hf_token"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "HF_TOKEN=api_org_your-huggingface-token-here"
+      ]
+    }
+  ],
+  "verify": {
+    "method": "GET",
+    "url": "https://huggingface.co/api/whoami-v2",
+    "auth": {
+      "scheme": "bearer"
+    },
+    "live_when": {
+      "status": [
+        200
+      ]
+    },
+    "dead_when": {
+      "status": [
+        401
+      ]
+    },
+    "rate": {
+      "per_second": 2,
+      "burst": 2
+    }
+  }
+}
+# provider jina
+{
+  "id": "jina",
+  "name": "Jina AI",
+  "docs_url": "https://jina.ai/api-dashboard/",
+  "revoke_url": "https://jina.ai/api-dashboard/key-manager",
+  "rotate_doc": "https://jina.ai/api-dashboard/key-manager",
+  "usage_url": "https://jina.ai/api-dashboard/usage",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bjina_[A-Za-z0-9]{60,70}\\b",
+      "confidence": "high",
+      "prefix": "jina_",
+      "keywords": [
+        "jina"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "JINA_API_KEY=jina_your-jina-key-here"
+      ]
+    }
+  ]
+}
+# provider langfuse
+{
+  "id": "langfuse",
+  "name": "Langfuse",
+  "docs_url": "https://langfuse.com/faq/all/where-are-langfuse-api-keys",
+  "revoke_url": "https://cloud.langfuse.com/",
+  "rotate_doc": "https://langfuse.com/faq/all/where-are-langfuse-api-keys",
+  "usage_url": "https://cloud.langfuse.com/",
+  "credential": {
+    "parts": [
+      {
+        "name": "secret_key",
+        "pattern": "secret-key"
+      },
+      {
+        "name": "public_key",
+        "pattern": "public-key"
+      }
+    ],
+    "pairing": "same-file"
+  },
+  "patterns": [
+    {
+      "name": "secret-key",
+      "regex": "\\bsk-lf-[a-f0-9-]{36}\\b",
+      "confidence": "high",
+      "prefix": "sk-lf-",
+      "keywords": [
+        "langfuse"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "hex"
+      },
+      "negative_examples": [
+        "LANGFUSE_SECRET_KEY=sk-lf-your-langfuse-secret-key"
+      ]
+    },
+    {
+      "name": "public-key",
+      "regex": "\\bpk-lf-[a-f0-9-]{36}\\b",
+      "confidence": "high",
+      "prefix": "pk-lf-",
+      "keywords": [
+        "langfuse"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "hex"
+      },
+      "negative_examples": [
+        "LANGFUSE_PUBLIC_KEY=pk-lf-your-langfuse-public-key"
+      ]
+    }
+  ]
+}
+# provider langsmith
+{
+  "id": "langsmith",
+  "name": "LangSmith",
+  "docs_url": "https://docs.smith.langchain.com/administration/how_to_guides/organization_management/create_account_api_key",
+  "revoke_url": "https://smith.langchain.com/settings",
+  "rotate_doc": "https://docs.smith.langchain.com/administration/how_to_guides/organization_management/create_account_api_key",
+  "usage_url": "https://smith.langchain.com/settings/payments",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\blsv2_(?:pt|sk)_[a-f0-9]{32}_[a-f0-9]{10}\\b",
+      "confidence": "high",
+      "prefix": "lsv2_",
+      "keywords": [
+        "langsmith",
+        "langchain"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "hex"
+      },
+      "negative_examples": [
+        "LANGSMITH_API_KEY=lsv2_pt_your-langsmith-key-here"
+      ]
+    }
+  ]
 }
 # provider mistral
 {
@@ -794,6 +1080,159 @@
       "burst": 2
     }
   }
+}
+# provider pinecone
+{
+  "id": "pinecone",
+  "name": "Pinecone",
+  "docs_url": "https://docs.pinecone.io/guides/projects/manage-api-keys",
+  "revoke_url": "https://app.pinecone.io/organizations/-/projects/-/keys",
+  "rotate_doc": "https://docs.pinecone.io/guides/projects/manage-api-keys",
+  "usage_url": "https://app.pinecone.io/organizations/-/billing/usage",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bpcsk_[A-Za-z0-9]{6}_[A-Za-z0-9]{60,70}\\b",
+      "confidence": "high",
+      "prefix": "pcsk_",
+      "keywords": [
+        "pinecone"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "PINECONE_API_KEY=pcsk_your-pinecone-key-here"
+      ]
+    }
+  ]
+}
+# provider replicate
+{
+  "id": "replicate",
+  "name": "Replicate",
+  "docs_url": "https://replicate.com/docs/reference/http",
+  "revoke_url": "https://replicate.com/account/api-tokens",
+  "rotate_doc": "https://replicate.com/docs/reference/http",
+  "usage_url": "https://replicate.com/account/billing",
+  "patterns": [
+    {
+      "name": "api-token",
+      "regex": "\\br8_[A-Za-z0-9]{37}\\b",
+      "confidence": "high",
+      "prefix": "r8_",
+      "keywords": [
+        "replicate"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "REPLICATE_API_TOKEN=r8_your-replicate-token-here"
+      ]
+    }
+  ]
+}
+# provider stability
+{
+  "id": "stability",
+  "name": "Stability AI",
+  "docs_url": "https://platform.stability.ai/docs/api-reference",
+  "revoke_url": "https://platform.stability.ai/account/keys",
+  "rotate_doc": "https://platform.stability.ai/docs/api-reference",
+  "usage_url": "https://platform.stability.ai/account/credits",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bsk-[A-Za-z0-9]{48}\\b",
+      "confidence": "medium",
+      "prefix": "sk-",
+      "keywords": [
+        "stability",
+        "dreamstudio"
+      ],
+      "requires_keywords": true,
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "STABILITY_API_KEY=sk-your-stability-key-here"
+      ]
+    }
+  ]
+}
+# provider together
+{
+  "id": "together",
+  "name": "Together AI",
+  "docs_url": "https://docs.together.ai/docs/quickstart",
+  "revoke_url": "https://api.together.ai/settings/api-keys",
+  "rotate_doc": "https://docs.together.ai/docs/quickstart",
+  "usage_url": "https://api.together.ai/settings/billing",
+  "patterns": [
+    {
+      "name": "api-key-v1",
+      "regex": "\\btgp_v1_[A-Za-z0-9_-]{43}",
+      "confidence": "high",
+      "prefix": "tgp_v1_",
+      "keywords": [
+        "together"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "TOGETHER_API_KEY=tgp_v1_your-together-key-here"
+      ]
+    },
+    {
+      "name": "api-key",
+      "regex": "\\b[a-f0-9]{64}\\b",
+      "confidence": "medium",
+      "keywords": [
+        "together"
+      ],
+      "requires_keywords": true,
+      "test_marker": {
+        "position": "end",
+        "encoding": "hex"
+      },
+      "negative_examples": [
+        "TOGETHER_API_KEY=your-together-key-here"
+      ]
+    }
+  ]
+}
+# provider voyage
+{
+  "id": "voyage",
+  "name": "Voyage AI",
+  "docs_url": "https://docs.voyageai.com/docs/api-key-and-installation",
+  "revoke_url": "https://dashboard.voyageai.com/organization/api-keys",
+  "rotate_doc": "https://docs.voyageai.com/docs/api-key-and-installation",
+  "usage_url": "https://dashboard.voyageai.com/organization/billing/overview",
+  "patterns": [
+    {
+      "name": "api-key",
+      "regex": "\\bpa-[A-Za-z0-9_-]{43}",
+      "confidence": "high",
+      "prefix": "pa-",
+      "keywords": [
+        "voyage"
+      ],
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "VOYAGE_API_KEY=pa-your-voyage-key-here"
+      ]
+    }
+  ]
 }
 # provider xai
 {

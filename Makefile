@@ -15,7 +15,7 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build test lint lint-selftest dash-lint registry-test registry-ids fuzz cover snapshot tools release-tools
+.PHONY: help build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan fuzz cover snapshot tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -44,6 +44,12 @@ registry-test: ## Validate the registry, generate test keys and run golden detec
 
 registry-ids: ## Fail if a released provider or detector id was removed or renamed
 	$(GO) run ./scripts/registryids
+
+leak-test: ## Fail if any reporter or debug log prints more of a key than its redacted form
+	$(GO) test -count=1 -run '^TestLeak' ./internal/cli/
+
+self-scan: ## Scan this repository and fail on any unsuppressed finding
+	mkdir -p bin && $(GO) run ./cmd/tokenhound scan . --no-verify --format json -o bin/self-scan.json && $(GO) run ./scripts/selfscan bin/self-scan.json
 
 fuzz: ## Run each fuzz target for FUZZTIME (default 30s)
 	GO=$(GO) FUZZTIME=$(FUZZTIME) sh scripts/fuzz.sh

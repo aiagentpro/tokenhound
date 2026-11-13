@@ -743,3 +743,33 @@ func TestEventsIgnoredNeverBlock(t *testing.T) {
 		t.Errorf("got %d events, want 400", n)
 	}
 }
+
+func TestFilesScanned(t *testing.T) {
+	dir := writeTree(t, map[string]string{"a.txt": "a\n", "b/c.txt": "c\n", "d.json": "{}"})
+	rep, _ := run(t, Config{Sources: []SourceSpec{{Adapter: SourceFS, Path: dir}}, Deterministic: true})
+	if rep.Meta.FilesScanned != 3 {
+		t.Errorf("dir: files_scanned = %d, want 3", rep.Meta.FilesScanned)
+	}
+	rep, _ = run(t, Config{Sources: []SourceSpec{stdinSpec("-", "x")}})
+	if rep.Meta.FilesScanned != 1 {
+		t.Errorf("stdin: files_scanned = %d, want 1", rep.Meta.FilesScanned)
+	}
+	validate(t, rep)
+}
+
+func TestRegistryLoadFailure(t *testing.T) {
+	old := loadDefaultRegistry
+	t.Cleanup(func() { loadDefaultRegistry = old })
+	ok := []SourceSpec{stdinSpec("-", "")}
+
+	loadDefaultRegistry = func() (*registry.Registry, []model.Warning, error) {
+		return nil, nil, errors.New("broken snapshot")
+	}
+	if _, err := Start(context.Background(), Config{Sources: ok}); !errors.Is(err, ErrRegistry) {
+		t.Errorf("load error: %v", err)
+	}
+	loadDefaultRegistry = func() (*registry.Registry, []model.Warning, error) { return nil, nil, nil }
+	if _, err := Start(context.Background(), Config{Sources: ok}); !errors.Is(err, ErrRegistry) {
+		t.Errorf("nil registry: %v", err)
+	}
+}

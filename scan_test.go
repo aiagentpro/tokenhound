@@ -160,3 +160,27 @@ func TestSourceNames(t *testing.T) {
 		}
 	}
 }
+
+func TestScanFilesScanned(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"a.txt", "b.txt", "c.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("nothing here\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		src  tokenhound.Source
+		want int
+	}{
+		{tokenhound.Path(dir), 3},
+		{tokenhound.Reader("-", strings.NewReader("x")), 1},
+	} {
+		results, err := tokenhound.Scan(context.Background(), tokenhound.Options{Sources: []tokenhound.Source{tc.src}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := results.Wait().Meta.FilesScanned; got != tc.want {
+			t.Errorf("%s: files_scanned = %d, want %d", tc.src, got, tc.want)
+		}
+	}
+}

@@ -89,6 +89,8 @@ func testDeps(loader func() (*registry.Registry, []registry.Warning, error)) dep
 		goos:         "linux",
 		goarch:       "amd64",
 		loadRegistry: loader,
+		stdin:        strings.NewReader(""),
+		scan:         scanReport,
 	}
 }
 

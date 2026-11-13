@@ -18,6 +18,9 @@ var (
 	// ErrInvalidSource: a Source is the zero value, has no path or reader, or names a
 	// path that cannot be scanned at all.
 	ErrInvalidSource = errors.New("tokenhound: invalid source")
+	// ErrRegistry: the embedded provider registry failed to load. It is a defect of the
+	// build, not of the input.
+	ErrRegistry = errors.New("tokenhound: registry failed to load")
 )
 
 // Options configures a scan.
@@ -107,13 +110,21 @@ func Scan(ctx context.Context, opts Options) (*Results, error) {
 		cfg.Sources = append(cfg.Sources, spec)
 	}
 	run, err := engine.Start(ctx, cfg)
-	if errors.Is(err, engine.ErrSource) {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidSource, err)
-	}
 	if err != nil {
-		return nil, err
+		return nil, startError(err)
 	}
 	return &Results{run: run}, nil
+}
+
+// startError maps an engine start error to the public sentinels.
+func startError(err error) error {
+	switch {
+	case errors.Is(err, engine.ErrSource):
+		return fmt.Errorf("%w: %w", ErrInvalidSource, err)
+	case errors.Is(err, engine.ErrRegistry):
+		return fmt.Errorf("%w: %w", ErrRegistry, err)
+	}
+	return err
 }
 
 // Events returns the progress events: finding-detected the first time a key is seen

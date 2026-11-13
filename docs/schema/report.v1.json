@@ -41,13 +41,14 @@
     "meta": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["schema_version", "tool_version", "registry_snapshot", "generated_at", "duration_ms"],
+      "required": ["schema_version", "tool_version", "registry_snapshot", "generated_at", "duration_ms", "files_scanned"],
       "properties": {
         "schema_version": {"const": 1},
         "tool_version": {"type": "string"},
         "registry_snapshot": {"type": "string"},
         "generated_at": {"$ref": "#/$defs/time"},
-        "duration_ms": {"type": "integer", "minimum": 0}
+        "duration_ms": {"type": "integer", "minimum": 0},
+        "files_scanned": {"type": "integer", "minimum": 0}
       }
     },
     "target": {

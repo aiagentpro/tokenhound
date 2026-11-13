@@ -4,7 +4,8 @@
     "tool_version": "0.1.0",
     "registry_snapshot": "2026.11.13",
     "generated_at": "2026-11-13T08:20:30Z",
-    "duration_ms": 1234
+    "duration_ms": 1234,
+    "files_scanned": 42
   },
   "targets": [
     {

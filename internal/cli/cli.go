@@ -1,15 +1,18 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"io"
 	"log/slog"
+	"os"
 	"runtime"
 	"runtime/debug"
 	"strings"
 
 	"github.com/spf13/cobra"
 
+	tokenhound "github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 )
 
@@ -27,7 +30,11 @@ var (
 
 // Exit codes. Only this package maps outcomes to exit codes.
 const (
-	ExitOK    = 0
+	// ExitOK: nothing matched fail_on.
+	ExitOK = 0
+	// ExitFindings: at least one unsuppressed finding matched fail_on.
+	ExitFindings = 1
+	// ExitUsage: a usage error or a fatal runtime error.
 	ExitUsage = 2
 )
 
@@ -52,6 +59,10 @@ type deps struct {
 	goos         string
 	goarch       string
 	loadRegistry func() (*registry.Registry, []registry.Warning, error)
+	// stdin is what `scan -` reads.
+	stdin io.Reader
+	// scan runs a scan through the public API and returns its final Report.
+	scan func(ctx context.Context, opts tokenhound.Options) (*tokenhound.Report, error)
 }
 
 // defaultDeps returns the production dependencies.
@@ -62,12 +73,23 @@ func defaultDeps() deps {
 		goos:         runtime.GOOS,
 		goarch:       runtime.GOARCH,
 		loadRegistry: registry.Default,
+		stdin:        os.Stdin,
+		scan:         scanReport,
 	}
 }
 
-// globals holds the persistent flags every verb accepts. --config, --no-verify,
-// --deterministic, --no-color and --plain are parsed and stored only until the
-// stories that use them land.
+// scanReport runs a scan with the public tokenhound API and waits for its Report.
+func scanReport(ctx context.Context, opts tokenhound.Options) (*tokenhound.Report, error) {
+	res, err := tokenhound.Scan(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	return res.Wait(), nil
+}
+
+// globals holds the persistent flags every verb accepts. --deterministic is used by
+// scan; --config, --no-verify, --no-color and --plain are parsed and stored only
+// until the stories that use them land.
 type globals struct {
 	format        string
 	config        string
@@ -80,14 +102,18 @@ type globals struct {
 	logFormat     string
 }
 
-// app is the state of one CLI invocation: flags, the resolved output format, the
+// app is the state of one CLI invocation: flags, the resolved output formats, the
 // logger and the injected dependencies. Nothing here is process-global.
 type app struct {
 	stdout, stderr io.Writer
 	deps           deps
 	flags          globals
-	format         string
-	log            *slog.Logger
+	// format is the first resolved format; formats lists all of them (several only
+	// for a verb with -o).
+	format  string
+	formats []string
+	scan    scanFlags
+	log     *slog.Logger
 }
 
 // NewRoot returns the root command with production dependencies.
@@ -133,21 +159,21 @@ func (a *app) root() *cobra.Command {
 	pf.BoolVar(&a.flags.deterministic, "deterministic", false, "zero durations and pin timestamps for byte-stable output")
 	pf.BoolVar(&a.flags.noColor, "no-color", false, "disable colour output")
 	pf.BoolVar(&a.flags.plain, "plain", false, "accepted; plain output arrives with later commands")
-	pf.BoolVar(&a.flags.quiet, "quiet", false, "log errors only")
+	pf.BoolVar(&a.flags.quiet, "quiet", false, "log errors only and skip the stderr summary")
 	pf.BoolVarP(&a.flags.verbose, "verbose", "v", false, "log debug messages")
 	pf.StringVar(&a.flags.logFormat, "log-format", logFormatText, "log format (text or json)")
 
-	root.AddCommand(a.versionCmd(), a.providersCmd())
+	root.AddCommand(a.scanCmd(), a.versionCmd(), a.providersCmd())
 	return root
 }
 
 // preRun validates the global flags and builds the logger. It runs before every verb.
 func (a *app) preRun(cmd *cobra.Command, _ []string) error {
-	f, err := parseFormat(a.flags.format, implementedFormats(cmd))
+	fs, err := parseFormat(cmd, a.flags.format)
 	if err != nil {
 		return err
 	}
-	a.format = f
+	a.formats, a.format = fs, fs[0]
 
 	level := slog.LevelInfo
 	switch {
@@ -228,21 +254,28 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 		return ExitOK
 	}
 
+	var exit *exitError
+	if errors.As(err, &exit) {
+		return exit.code
+	}
 	var fatal *fatalError
 	if errors.As(err, &fatal) {
 		writeLine(stderr, "Error: "+fatal.msg)
 		return ExitUsage
 	}
-	msg := "invalid command line"
+	msg, form := "invalid command line", ""
 	var usage *usageError
 	if errors.As(err, &usage) {
-		msg = usage.msg
+		msg, form = usage.msg, usage.form
 	}
 	if cmd == nil {
 		cmd = root
 	}
+	if form == "" {
+		form = correctForm(cmd)
+	}
 	writeLine(stderr, "Error: "+firstLine(msg))
-	writeLine(stderr, "Usage: "+correctForm(cmd))
+	writeLine(stderr, "Usage: "+firstLine(form))
 	return ExitUsage
 }
 

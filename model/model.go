@@ -296,6 +296,8 @@ type Meta struct {
 	RegistrySnapshot string    `json:"registry_snapshot"`
 	GeneratedAt      Timestamp `json:"generated_at"`
 	DurationMS       int64     `json:"duration_ms"`
+	// FilesScanned counts the files and streams whose content reached detection.
+	FilesScanned int `json:"files_scanned"`
 }
 
 // Report is the canonical result of a scan.

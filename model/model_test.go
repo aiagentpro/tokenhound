@@ -40,6 +40,7 @@ func fullReport() Report {
 			RegistrySnapshot: "2026.11.13",
 			GeneratedAt:      ts("2026-11-13T10:20:30+02:00"),
 			DurationMS:       1234,
+			FilesScanned:     42,
 		},
 		Targets: []Target{repo, machine},
 		Providers: map[string]ProviderInfo{
@@ -187,6 +188,8 @@ func TestSchemaRejects(t *testing.T) {
 		}},
 		{"extra property", func(m map[string]any) { finding(m)["raw_key"] = "x" }},
 		{"extra meta property", func(m map[string]any) { meta(m)["extra"] = true }},
+		{"missing files_scanned", func(m map[string]any) { delete(meta(m), "files_scanned") }},
+		{"negative files_scanned", func(m map[string]any) { meta(m)["files_scanned"] = -1 }},
 		{"bad id", func(m map[string]any) { finding(m)["id"] = "th_XYZ" }},
 		{"missing findings", func(m map[string]any) { delete(m, "findings") }},
 		{"bad grade", func(m map[string]any) { m["grade"] = "E" }},

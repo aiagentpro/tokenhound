@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"strconv"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -11,13 +12,23 @@ import (
 // usageError is a command line mistake: printed as one line plus the correct form,
 // exit 2. Its message is built only from fixed TokenHound text and the user's own
 // input, never from foreign error text (AD-3).
-type usageError struct{ msg string }
+type usageError struct {
+	msg string
+	// form replaces the verb's usage line as the correct form, when set.
+	form string
+}
 
 func (e *usageError) Error() string { return e.msg }
 
 func usageErrorf(format string, args ...any) error {
 	return &usageError{msg: fmt.Sprintf(format, args...)}
 }
+
+// exitError ends a run with code and prints nothing: the outcome was already
+// written (for example findings that match fail_on).
+type exitError struct{ code int }
+
+func (e *exitError) Error() string { return "exit " + strconv.Itoa(e.code) }
 
 // fatalError is a runtime failure: printed as one line without a usage line, exit 2.
 type fatalError struct{ msg string }

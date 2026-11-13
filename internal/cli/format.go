@@ -37,22 +37,43 @@ func implementedFormats(cmd *cobra.Command) []string {
 	return []string{formatTerminal}
 }
 
-// parseFormat checks a --format value against the closed list and the formats the
-// verb implements, returning the one format or a usage error.
-func parseFormat(value string, implemented []string) (string, error) {
-	names := strings.Split(value, ",")
-	for _, n := range names {
+// outputFlag is the name of the -o flag of verbs that can write several formats.
+const outputFlag = "output"
+
+// parseFormat checks a --format value against the closed list and the formats cmd
+// implements, returning the formats in the order given; a format listed twice is a
+// usage error. Several
+// formats are accepted only by a verb with -o, and only when -o is set.
+func parseFormat(cmd *cobra.Command, value string) ([]string, error) {
+	var names []string
+	for _, n := range strings.Split(value, ",") {
 		if !slices.Contains(formats, n) {
-			return "", usageErrorf("unknown format %q (formats: %s)", n, strings.Join(formats, ", "))
+			return nil, usageErrorf("unknown format %q (formats: %s)", n, strings.Join(formats, ", "))
 		}
+		if slices.Contains(names, n) {
+			return nil, usageErrorf("format %q listed twice", n)
+		}
+		names = append(names, n)
 	}
 	if len(names) > 1 {
-		return "", usageErrorf("several formats need -o <dir>, which is not available in this version")
+		out := cmd.Flags().Lookup(outputFlag)
+		if out == nil {
+			return nil, usageErrorf("several formats need -o <dir>, which is not available in this version")
+		}
+		if out.Value.String() == "" {
+			return nil, &usageError{
+				msg:  "several formats need -o <dir>",
+				form: cmd.CommandPath() + " [path|-] --format " + value + " -o <dir>",
+			}
+		}
 	}
-	if !slices.Contains(implemented, value) {
-		return "", usageErrorf("format %s is not available in this version", value)
+	implemented := implementedFormats(cmd)
+	for _, n := range names {
+		if !slices.Contains(implemented, n) {
+			return nil, usageErrorf("format %s is not available in this version", n)
+		}
 	}
-	return value, nil
+	return names, nil
 }
 
 // asciiText replaces every rune outside printable ASCII with '?', keeping newlines

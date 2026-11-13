@@ -50,6 +50,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `also_matched_by`. Generated test keys are suppressed as `test_key` unless
   `IncludeTestKeys` is set. Findings, locations, targets and warnings are sorted
   deterministically.
+- `tokenhound scan [path|-]` scans a directory, a file or standard input and prints
+  the JSON Report (`--format json`) or a minimal terminal summary (meta line, count
+  line, one row per finding with status word, provider, redacted key and first
+  location). `--include-test-keys` keeps generated test keys unsuppressed; `-o`
+  writes one format to a file, or several formats (`--format json,terminal`) to a
+  directory as `tokenhound.json` with the summary on stdout. When stdout carries JSON
+  or everything goes to files, the summary goes to stderr unless `--quiet`. Exit
+  codes: 0 nothing matched `fail_on` (default: unsuppressed live keys), 1 something
+  did, 2 usage or fatal error.
+- `report.Render(w, format, *Report)` with the `json` and `terminal` reporters;
+  `meta.files_scanned` in the Report and its schema; `tokenhound.ErrRegistry` for a
+  broken embedded registry.
+- `make leak-test` (also a CI job on Linux, macOS and Windows) fails if any output or
+  debug log contains more than 10 characters of a generated key; `make self-scan`
+  (also a CI job) scans this repository and fails on any unsuppressed finding.
 
 ### Changed
 

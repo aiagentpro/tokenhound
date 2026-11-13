@@ -102,7 +102,13 @@ var (
 	ErrSource = errors.New("engine: invalid source")
 	// ErrUnknownAdapter: no adapter is registered under a configured name.
 	ErrUnknownAdapter = errors.New("engine: unknown adapter")
+	// ErrRegistry: the embedded registry failed to load.
+	ErrRegistry = errors.New("engine: registry failed to load")
 )
+
+// loadDefaultRegistry loads the embedded registry when Config.Registry is nil.
+// Tests replace it to simulate a broken snapshot.
+var loadDefaultRegistry = registry.Default
 
 // stages holds one instance of each stage adapter.
 type stages struct {
@@ -133,6 +139,8 @@ type Run struct {
 
 	report *model.Report
 	done   chan struct{}
+	// files counts the chunks sources handed to detection (Meta.FilesScanned).
+	files atomic.Int64
 
 	evMu       sync.Mutex
 	evQueue    []model.Event
@@ -151,9 +159,12 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 	r := &Run{cfg: cfg, started: time.Now(), done: make(chan struct{}), evNotify: make(chan struct{}, 1)}
 	r.reg, r.regWarns = cfg.Registry, slices.Clone(cfg.RegistryWarnings)
 	if r.reg == nil {
-		reg, warns, err := registry.Default()
+		reg, warns, err := loadDefaultRegistry()
 		if err != nil {
-			return nil, fmt.Errorf("engine: load registry: %w", err)
+			return nil, fmt.Errorf("%w: %w", ErrRegistry, err)
+		}
+		if reg == nil {
+			return nil, ErrRegistry
 		}
 		r.reg, r.regWarns = reg, warns
 	}
@@ -288,6 +299,7 @@ func (r *Run) run(parent context.Context) {
 				mu.Unlock()
 				select {
 				case chunks <- chunkItem{src: i, chunk: c}:
+					r.files.Add(1)
 					return true
 				case <-ctx.Done():
 					states[i].incomplete.Store(true)
@@ -480,6 +492,7 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 		RegistrySnapshot: r.reg.Snapshot().Version,
 		GeneratedAt:      model.Timestamp(time.Now().UTC()),
 		DurationMS:       time.Since(r.started).Milliseconds(),
+		FilesScanned:     int(r.files.Load()),
 	}
 	if r.cfg.Deterministic {
 		rep.Meta.GeneratedAt = model.Timestamp(time.Unix(0, 0).UTC())

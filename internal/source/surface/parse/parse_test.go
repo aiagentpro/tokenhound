@@ -1,6 +1,7 @@
 package parse_test
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -564,5 +565,112 @@ func TestIPYNBCaps(t *testing.T) {
 	big := `{"cells":[{"source":"` + strings.Repeat(`a\n`, parse.MaxNodes+10) + `"}]}`
 	if _, err := parse.Parse("ipynb", []byte(big)); !errors.Is(err, parse.ErrParse) {
 		t.Errorf("node cap: %v", err)
+	}
+}
+
+func readNB(t *testing.T, in string, maxText, maxRaw int64) parse.Notebook {
+	t.Helper()
+	nb, err := parse.ReadNotebook(strings.NewReader(in), maxText, maxRaw)
+	if err != nil {
+		t.Fatalf("ReadNotebook: %v", err)
+	}
+	return nb
+}
+
+func TestReadNotebook(t *testing.T) {
+	nb := readNB(t, `{"metadata":{"x":[1,2]},"cells":[
+		{"source":["a\n","b"],"attachments":{"i":{"image/png":"AAAA"}},"outputs":[
+			{"output_type":"stream","text":["one\n","two"]},
+			{"data":{"image/png":"AAAAAAAA","text/plain":"plain","application/octet-stream":"zzzz"}},
+			{"traceback":["\u001b[0;31mred\u001b[0m","x\u001b]0;t\u0007y"]}]},
+		7,
+		{"source":"s"}]}`, 1<<20, 1<<20)
+	want := []parse.NotebookCell{
+		{Source: "a\nb", Outputs: "one\ntwo\nplain\nred\nxy"},
+		{Malformed: true},
+		{Source: "s"},
+	}
+	if len(nb.Cells) != 3 || nb.Truncated {
+		t.Fatalf("cells = %+v", nb)
+	}
+	for i, w := range want {
+		if nb.Cells[i] != w {
+			t.Errorf("cell %d = %+v, want %+v", i+1, nb.Cells[i], w)
+		}
+	}
+}
+
+func TestReadNotebookANSI(t *testing.T) {
+	for in, want := range map[string]string{
+		`"\u001b[1;31mkey\u001b[0m"`:                         "key",
+		`"a\u001b]8;;http://x\u001b\\b\u001b]0;t\nt\u0007c"`: "ab\nc",
+		`"\u001b[31"`:       "\x1b[31",
+		`"\u001b]0;open"`:   "\x1b]0;open",
+		`"tail\u001b"`:      "tail\x1b",
+		`"l1\n\u001b[2Kl2"`: "l1\nl2",
+	} {
+		nb := readNB(t, `{"cells":[{"outputs":[{"text":`+in+`}]}]}`, 1<<20, 1<<20)
+		if got := nb.Cells[0].Outputs; got != want {
+			t.Errorf("%s: %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestReadNotebookLimits(t *testing.T) {
+	// The image payload is far over the text limit but is never retained.
+	img := strings.Repeat("A", 5000)
+	nb := readNB(t, `{"cells":[{"source":"k1"},{"outputs":[{"data":{"image/png":"`+img+`","text/plain":"p"}}]}]}`, 16, 1<<20)
+	if nb.Truncated || nb.Cells[0].Source != "k1" || nb.Cells[1].Outputs != "p" {
+		t.Errorf("image notebook: %+v", nb)
+	}
+	// Text past the limit drops the rest and keeps what was read.
+	nb = readNB(t, `{"cells":[{"source":"12345678"},{"source":"abcdefgh"},{"source":"zz"}]}`, 10, 1<<20)
+	if !nb.Truncated || len(nb.Cells) != 2 || nb.Cells[0].Source != "12345678" || nb.Cells[1].Source != "" {
+		t.Errorf("truncated: %+v", nb)
+	}
+	// Raw cap.
+	if _, err := parse.ReadNotebook(strings.NewReader(`{"cells":[],"pad":"`+img+`"}`), 16, 100); !errors.Is(err, parse.ErrNotebookTooLarge) {
+		t.Errorf("raw cap: %v", err)
+	}
+	if got := parse.NotebookRawLimit(10); got != 80 {
+		t.Errorf("NotebookRawLimit(10) = %d", got)
+	}
+	if got := parse.NotebookRawLimit(math.MaxInt64); got != math.MaxInt64 {
+		t.Errorf("NotebookRawLimit(max) = %d", got)
+	}
+}
+
+func TestReadNotebookMalformed(t *testing.T) {
+	for name, in := range map[string]string{
+		"empty": "", "truncated": `{"cells":[{"source":"abc`, "array": `[]`, "no cells": `{"a":1}`,
+		"cells object": `{"cells":{}}`, "trailing": `{"cells":[]} x`, "comma": `{"cells":[],}`,
+		"deep": `{"cells":[{"source":` + strings.Repeat("[", 100) + `}]}`,
+	} {
+		if _, err := parse.ReadNotebook(strings.NewReader(in), 1<<20, 1<<20); !errors.Is(err, parse.ErrParse) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func TestReadNotebookTracebackLeadingEmpty(t *testing.T) {
+	nb := readNB(t, `{"cells":[{"outputs":[{"traceback":["","","key-line"]}]}]}`, 1<<20, 1<<20)
+	if got := nb.Cells[0].Outputs; got != "\n\nkey-line" {
+		t.Errorf("outputs = %q, want key-line on line 3", got)
+	}
+}
+
+func TestReadNotebookManyUnterminatedOSC(t *testing.T) {
+	text := strings.Repeat("\x1b]", 200000) + "tail"
+	js, err := json.Marshal(map[string]any{"cells": []any{map[string]any{"outputs": []any{map[string]any{"text": text}}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	start := time.Now()
+	nb := readNB(t, string(js), 1<<20, 1<<22)
+	if nb.Cells[0].Outputs != text {
+		t.Error("unterminated OSC starts were altered")
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("took %v", d)
 	}
 }

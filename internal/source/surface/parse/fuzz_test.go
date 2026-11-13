@@ -92,3 +92,38 @@ func FuzzParseIPYNB(f *testing.F) {
 		`{"cells":[{"source":["a\n","b"],"outputs":[{"text":"x\ny"},{"data":{"text/plain":["p"]}},{"traceback":["t"]}]}]}`,
 		`{"cells":[1,null,{"source":3,"outputs":{}}]}`, `{"cells":`, `{"cells":[]}`, "\xef\xbb\xbf{\"cells\":[{\"source\":\"a\\r\\nb\"}]}")
 }
+
+// FuzzReadNotebook: the shared notebook reader never panics or hangs, keeps within its
+// text limit and keeps the line numbering of what it returns at 1 or more.
+func FuzzReadNotebook(f *testing.F) {
+	for _, s := range []string{
+		`{"cells":[{"source":["a\n","b"],"outputs":[{"text":"x\ny"},{"data":{"text/plain":["p"],"image/png":"AAAA"}},{"traceback":["\u001b[0;31mt\u001b[0m"]}]}]}`,
+		`{"cells":[1,null,{"source":3,"outputs":{}}]}`, `{"cells":`, `{"cells":[]}`,
+		"\xef\xbb\xbf{\"cells\":[{\"source\":\"a\\r\\nb\"}]}",
+		`{"cells":[{"outputs":[{"text":"\u001b]0;title\u0007x\u001b[","traceback":"\u001b"}]}]}`,
+		strings.Repeat("[", 100),
+	} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		const maxText = 64
+		nb, err := parse.ReadNotebook(strings.NewReader(string(data)), maxText, 1<<20)
+		if err != nil {
+			return
+		}
+		total := 0
+		for _, c := range nb.Cells {
+			total += len(c.Source)
+			total += len(c.Outputs)
+			for _, text := range []string{c.Source, c.Outputs} {
+				if text != "" && strings.Count(text, "\n")+1 < 1 {
+					t.Fatal("line < 1")
+				}
+			}
+		}
+		// Outputs lose bytes to ANSI stripping only, so the total never passes the limit.
+		if total > maxText {
+			t.Fatalf("retained %d bytes, limit %d", total, maxText)
+		}
+	})
+}

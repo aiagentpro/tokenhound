@@ -267,5 +267,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `cell` and the line within the cell (kind stays `surface`). A corrupt notebook gives one
   `surface_parse_failed` warning. New fuzz target `FuzzParseIPYNB`. `tested_version` values are
   from vendor docs and unconfirmed. See `docs/surfaces.md`.
+- Notebook source: a `.ipynb` file reached by the working tree walk is read with one shared
+  nbformat reader and emitted as one chunk per cell source and per cell outputs, each with a
+  `notebook` Location (`path`, 1-based `cell`, `line` within the cell source or the cell
+  outputs). A key split across lines inside one cell behaves as in a plain text file. A corrupt
+  notebook falls back to a raw text scan with one new `notebook_parse_failed` warning (detail
+  `parse_error`). The reader is streaming: image and other non-text `data` payloads, `metadata`
+  and `attachments` are never retained, `limits.max_file_bytes` applies to the retained text
+  (the raw `.ipynb` may be up to 8 times larger; beyond that, or beyond the text limit, one
+  `file_too_large` warning), and ANSI escape sequences are stripped from outputs, in the
+  `jupyter` surface too. A notebook location and a surface location at the same cell and line
+  collapse into the surface one. New fuzz target `FuzzReadNotebook`. A notebook with several
+  non-empty cells counts as several files in `meta.files_scanned`. See `docs/surfaces.md`.
 
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

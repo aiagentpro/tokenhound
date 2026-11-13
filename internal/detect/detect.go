@@ -118,8 +118,9 @@ type record struct {
 	redacted  string
 	matched   map[string]bool // every detector that matched, winner included
 	locations map[model.Location]bool
-	// surfaceAt and fileAt index the surface and file locations by line, so a file
-	// location of the same place collapses into the surface one.
+	// surfaceAt and fileAt index the surface locations and the file and notebook
+	// locations by place, so a file or notebook location of the same place collapses
+	// into the surface one.
 	surfaceAt map[placeKey]bool
 	fileAt    map[placeKey][]model.Location
 	parts     []secret.Secret // the credential parts in declared order; parts[0] is the key
@@ -456,7 +457,10 @@ func placeOf(l model.Location) placeKey {
 // add records a location and reports whether it is new. A surface location and a file
 // location at the same place (a .env read by both the working tree source and the
 // dotenv surface) collapse into the surface one, which keeps surface_id and field,
-// whichever arrives first. Other kinds never collapse. Call with p.mu held.
+// whichever arrives first; so do a surface location and a notebook location at the same
+// cell and line (a checkpoint read by the working tree and the jupyter surface). Other
+// kinds never collapse, and notebook locations of different cells stay apart (the cell
+// is part of the place). Call with p.mu held.
 func (r *record) add(l model.Location) bool {
 	if r.locations[l] {
 		return false
@@ -469,7 +473,7 @@ func (r *record) add(l model.Location) bool {
 		}
 		delete(r.fileAt, key)
 		r.surfaceAt[key] = true
-	case model.LocationFile:
+	case model.LocationFile, model.LocationNotebook:
 		if r.surfaceAt[key] {
 			return false
 		}

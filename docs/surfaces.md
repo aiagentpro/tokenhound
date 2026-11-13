@@ -130,7 +130,8 @@ leaves) are skipped, since no supported key is that short.
   `file_too_large` warning covers the file.
 - A corrupt file (or, for jsonl, any malformed line) gives one `surface_parse_failed` warning
   with detail `parse_error`, located at the display path; a notebook that is not JSON or has no
-  `cells` array is corrupt in this sense. A surface whose format has no parser in this binary
+  `cells` array is corrupt in this sense (in the working tree the same notebook is scanned as
+  text with a `notebook_parse_failed` warning instead). A surface whose format has no parser in this binary
   (none today) gives `surface_parse_failed` with detail `unsupported_format`, located at the
   surface id.
 - A dotenv file skips the lines that are not `KEY=value` (a bare `KEY`, an unterminated quote,
@@ -175,9 +176,16 @@ its line break removed:
   `data["text/plain"]` and `traceback`, each a string or an array; every output starts on a new
   line, and the `line` of an element is its 1-based line within these joined outputs.
 - A cell keeps its position in `cells` even when it is empty or malformed; a cell that is not an
-  object, or a field of the wrong type, is skipped without an error. Binary outputs (images) are
-  not read. A file that is not JSON or has no `cells` array gives `parse_error`; nesting and size
+  object, or a field of the wrong type, is skipped without an error. Binary outputs (images and
+  any `data` member other than `text/plain`), `metadata` and `attachments` are never read or
+  retained. ANSI escape sequences (CSI and OSC) are removed from output text; line numbers do not
+  change. A file that is not JSON or has no `cells` array gives `parse_error`; nesting and size
   are capped like every other parser and a BOM is tolerated.
+- The reader is streaming and shared with the notebook source below. `limits.max_file_bytes`
+  applies to the retained text (cell source and output text together), not to the raw file,
+  which may be up to 8 times larger (a derived constant, not a setting); a larger raw file gives
+  `file_too_large`, and text beyond the limit is dropped with one `file_too_large` warning while
+  the cells read before it are kept.
 
 The surface source runs the entry's selectors once per cell, relative to the cell object, so the
 fields of the `jupyter` entry are `source[]` and `outputs[]` and a Location reads
@@ -186,7 +194,29 @@ fields of the `jupyter` entry are `source[]` and `outputs[]` and a Location read
 cell outputs, and `field` is the index of the line in that array (`source[1]` is line 2). Each
 line is one value, so a key split across lines is not found and the 8-byte minimum applies to
 each line. The Location kind stays `surface` here; the `notebook` kind belongs to the notebook
-source (Story 1.20), which reads `.ipynb` files in the working tree.
+source, described next.
+
+### Notebooks in the working tree
+
+The working tree source (`fs`) hands every file whose name ends in `.ipynb` (any case) to the
+same reader instead of emitting it as one text chunk. Each cell yields up to two chunks: the
+cell source as written (real line breaks) and the cell outputs (the same joined text the surface
+parser builds). The Location is `{kind: notebook, path, cell, line}`: `cell` is the 1-based
+index in `cells` (empty and malformed cells keep their index) and `line` is the 1-based line
+within that cell's source, or within that cell's joined outputs. The text is not split per line,
+so a key broken across a line break inside one cell is handled exactly as in a plain text file.
+A notebook has no file-kind location.
+
+- A notebook that is not JSON, not an object, has no `cells` array or is truncated is scanned
+  as one plain text file (kind `file`) and gives one `notebook_parse_failed` warning, detail
+  `parse_error`, located at the file path.
+- The same cell and line reached by the notebook source and a surface (a checkpoint read by the
+  working tree and by `jupyter`) is one location of kind `surface`; notebook locations of
+  different cells never merge.
+- The git history and staged sources still read `.ipynb` as text. A notebook with several
+  non-empty cells counts as several files in `meta.files_scanned`, as every chunk does.
+- A key in the cell source and the same key at the same line number of the same cell's outputs
+  share one location, since both have the same kind, path, cell and line.
 
 ## Claude Code, Codex, Cursor and the rest
 

@@ -1,6 +1,7 @@
 // Package fs is the working tree source adapter ("fs"): it walks a directory, or reads
-// one file, and emits each regular file as one chunk. It reads plain files only (no
-// archive expansion), skips .git at any depth and never follows symlinks inside the
+// one file, and emits each regular file as one chunk. A .ipynb file is emitted as one
+// chunk per notebook cell source and cell outputs (see Source.notebook). It reads plain
+// files only (no archive expansion), skips .git at any depth and never follows symlinks inside the
 // tree; an explicitly named root path is followed.
 //
 // Inside a git work tree, with git available, it reads what git would commit (tracked
@@ -21,6 +22,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/gitx"
 	"github.com/aiagentpro/tokenhound/internal/source"
+	"github.com/aiagentpro/tokenhound/internal/source/surface/parse"
 	"github.com/aiagentpro/tokenhound/internal/warnx"
 	"github.com/aiagentpro/tokenhound/model"
 )
@@ -127,7 +129,8 @@ func (s *Source) Name() string { return s.name }
 // Target returns the repo target.
 func (s *Source) Target() model.Target { return s.target }
 
-// Scan emits every regular file under the root as one chunk.
+// Scan emits every regular file under the root as one chunk (a notebook as chunks per
+// cell).
 func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn func(model.Warning)) error {
 	if s.only != "" {
 		if !s.file(s.only, emit, warn) {
@@ -220,10 +223,18 @@ func (s *Source) gitFiles(ctx context.Context, warn func(model.Warning)) (files 
 	return files, true
 }
 
-// file reads one file and emits it. A file larger than the limit is skipped with a
+// file reads one file and emits it; a .ipynb file goes to the notebook reader. A file larger than the limit is skipped with a
 // file_too_large warning, checked on its size before reading and again on what was
 // read (it may grow). It returns false when the scan is stopping.
 func (s *Source) file(p string, emit func(candidate.Chunk) bool, warn func(model.Warning)) bool {
+	if strings.HasSuffix(strings.ToLower(p), ".ipynb") {
+		return s.notebook(p, emit, warn)
+	}
+	return s.rawFile(p, emit, warn)
+}
+
+// rawFile reads one file and emits it whole as one file chunk.
+func (s *Source) rawFile(p string, emit func(candidate.Chunk) bool, warn func(model.Warning)) bool {
 	data, tooLarge, err := s.read(p)
 	if err != nil {
 		warn(warnx.From(warnx.New(model.CodeFileUnreadable, p, err)))
@@ -237,6 +248,61 @@ func (s *Source) file(p string, emit func(candidate.Chunk) bool, warn func(model
 		Location: model.Location{Target: s.target, Kind: model.LocationFile, Path: p},
 		Data:     data,
 	})
+}
+
+// notebook reads a .ipynb file with the shared notebook reader and emits up to two
+// chunks per cell: the cell source and the cell outputs, each a notebook location with
+// the 1-based cell index (the line is set from the chunk text by detect). The limit
+// applies to the retained text; the raw file may be up to parse.NotebookRawLimit bytes,
+// since image and other binary outputs are never retained. A file that is not a readable
+// notebook is scanned as plain text, with a notebook_parse_failed warning.
+func (s *Source) notebook(p string, emit func(candidate.Chunk) bool, warn func(model.Warning)) bool {
+	nb, err := s.readNotebook(p)
+	switch {
+	case errors.Is(err, parse.ErrNotebookTooLarge):
+		warn(warnx.From(warnx.WithDetail(model.CodeFileTooLarge, p, source.DetailSizeLimit, nil)))
+		return true
+	case errors.Is(err, parse.ErrParse):
+		warn(warnx.From(warnx.WithDetail(model.CodeNotebookParseFailed, p, warnx.DetailParseError, nil)))
+		return s.rawFile(p, emit, warn)
+	case err != nil:
+		warn(warnx.From(warnx.New(model.CodeFileUnreadable, p, err)))
+		return true
+	}
+	if nb.Truncated {
+		warn(warnx.From(warnx.WithDetail(model.CodeFileTooLarge, p, source.DetailSizeLimit, nil)))
+	}
+	for i, c := range nb.Cells {
+		for _, text := range []string{c.Source, c.Outputs} {
+			if text == "" {
+				continue
+			}
+			if !emit(candidate.Chunk{
+				Location: model.Location{Target: s.target, Kind: model.LocationNotebook, Path: p, Cell: i + 1},
+				Data:     []byte(text),
+			}) {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+func (s *Source) readNotebook(p string) (parse.Notebook, error) {
+	f, err := s.fsys.Open(p)
+	if err != nil {
+		return parse.Notebook{}, err
+	}
+	defer func() { _ = f.Close() }()
+	raw := parse.NotebookRawLimit(s.limit)
+	info, err := f.Stat()
+	if err != nil {
+		return parse.Notebook{}, err
+	}
+	if info.Size() > raw {
+		return parse.Notebook{}, parse.ErrNotebookTooLarge
+	}
+	return parse.ReadNotebook(f, s.limit, raw)
 }
 
 // read reads the file at slash path p, bounded by the limit.

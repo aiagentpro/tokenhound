@@ -456,6 +456,11 @@ const (
 	// skipped some lines and read the rest, walk_limit means the search below the scan
 	// root stopped at its entry budget. The scan continues.
 	CodeSurfaceParseFailed = "surface_parse_failed"
+	// CodeNotebookParseFailed is a .ipynb file in the working tree that is not a
+	// readable notebook (not JSON, not an object, no cells array, truncated): the file
+	// was scanned as plain text instead, without cell locations. The detail is
+	// parse_error. The scan continues.
+	CodeNotebookParseFailed = "notebook_parse_failed"
 )
 
 // The built-in generic entropy detector. It has no registry entry; the engine adds
@@ -475,7 +480,7 @@ const (
 func WarningCodes() []string {
 	codes := []string{
 		CodeConfigPathOutsideRoot, CodeDecodeDepthLimit, CodeFileTooLarge, CodeFileUnreadable, CodeGitNotFound, CodeInternalError,
-		CodeReadFailed, CodeRegistryEntrySkipped, CodeTimeout, CodeUntrustedConfigKey, CodeSurfaceParseFailed,
+		CodeReadFailed, CodeRegistryEntrySkipped, CodeTimeout, CodeUntrustedConfigKey, CodeSurfaceParseFailed, CodeNotebookParseFailed,
 	}
 	slices.Sort(codes)
 	return codes

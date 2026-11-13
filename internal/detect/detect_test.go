@@ -582,3 +582,57 @@ func TestNotebookCellsStayDistinct(t *testing.T) {
 		t.Errorf("file and cell: %+v", got)
 	}
 }
+
+// TestNotebookCollapsesIntoSurface: a notebook location and a surface location at the
+// same cell and line collapse into the surface one whichever arrives first; notebook
+// locations of different cells, and of the same cell at another line, stay apart.
+func TestNotebookCollapsesIntoSurface(t *testing.T) {
+	reg := defaultRegistry(t)
+	key, err := keygen.Key(reg, "openai", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	const path = "nb/.ipynb_checkpoints/a-checkpoint.ipynb"
+	nbChunk := func(cell int, data string) candidate.Chunk {
+		c := chunk(path, data)
+		c.Location.Kind = model.LocationNotebook
+		c.Location.Cell = cell
+		return c
+	}
+	surf := func(cell int) candidate.Chunk {
+		c := nbChunk(cell, "k = '"+key+"'\n")
+		c.Location.Kind = model.LocationSurface
+		c.Location.SurfaceID = "jupyter"
+		c.Location.Field = "source[0]"
+		c.Location.Line = 1
+		return c
+	}
+	run := func(order ...candidate.Chunk) []model.Location {
+		d := newDetector(t, reg)
+		var s sink
+		for _, c := range order {
+			d.Detect(context.Background(), c, s.emit, s.event)
+		}
+		m, ok := d.Merged(s.cands[0].Finding.ID)
+		if !ok {
+			t.Fatal("Merged: not found")
+		}
+		return m.Locations
+	}
+	line1 := "k = '" + key + "'\n"
+	for name, order := range map[string][]candidate.Chunk{
+		"notebook first": {nbChunk(3, line1), surf(3)},
+		"surface first":  {surf(3), nbChunk(3, line1)},
+	} {
+		got := run(order...)
+		if len(got) != 1 || got[0].Kind != model.LocationSurface || got[0].Cell != 3 || got[0].Line != 1 {
+			t.Errorf("%s: %+v", name, got)
+		}
+	}
+	if got := run(nbChunk(3, line1), nbChunk(5, line1)); len(got) != 2 || got[0].Cell != 3 || got[1].Cell != 5 {
+		t.Errorf("two cells: %+v", got)
+	}
+	if got := run(surf(3), nbChunk(3, "x = 1\n"+line1)); len(got) != 2 {
+		t.Errorf("other line: %+v", got)
+	}
+}

@@ -169,7 +169,9 @@ const (
 	codeSurfaceFail = "surface_parse_failed"
 )
 
-// skippedCodes are the warnings of files that were not scanned.
+// skippedCodes are the warnings of files that were not scanned. notebook_parse_failed
+// is not one of them: that notebook was scanned as plain text, so it is counted with
+// the other warnings.
 var skippedCodes = map[string]bool{
 	tokenhound.CodeFileUnreadable: true, tokenhound.CodeFileTooLarge: true,
 	tokenhound.CodeReadFailed: true, codeSurfaceFail: true,

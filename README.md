@@ -214,7 +214,8 @@ name expands to nothing).
 
 Files larger than `limits.max_file_bytes` (and stdin over it) are skipped with a
 `file_too_large` warning and do not fail the run by default; add `file_too_large`
-to `fail_on.warnings` to fail on it.
+to `fail_on.warnings` to fail on it. For a `.ipynb` notebook the limit applies to the cell
+text (image outputs do not count; the raw file may be up to 8 times larger).
 
 ## Development
 

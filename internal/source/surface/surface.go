@@ -379,23 +379,46 @@ func (sc *scan) file(surf registry.Surface, sels []parse.Selector, f file) bool 
 	if surf.Parse == registry.ParseJSONL {
 		return sc.jsonl(rc, loc, sels)
 	}
-	if size > sc.limit {
-		sc.warn(warnx.From(warnx.WithDetail(model.CodeFileTooLarge, f.display, source.DetailSizeLimit, nil)))
-		return true
-	}
-	data, tooLarge, err := source.ReadLimited(rc, sc.limit)
-	if err != nil {
-		sc.warn(warnx.From(warnx.New(model.CodeReadFailed, f.display, err)))
-		return true
-	}
-	if tooLarge {
-		sc.warn(warnx.From(warnx.WithDetail(model.CodeFileTooLarge, f.display, source.DetailSizeLimit, nil)))
-		return true
-	}
-	res, err := parse.ParseResult(surf.Parse, data)
-	if err != nil {
-		sc.warn(parseFailed(f.display))
-		return true
+	var res parse.Result
+	if surf.Parse == registry.ParseIPYNB {
+		// A notebook is bounded by its retained text, not its raw size, so image
+		// outputs do not count against the limit (up to NotebookRawLimit raw bytes).
+		if size > parse.NotebookRawLimit(sc.limit) {
+			sc.warn(warnx.From(warnx.WithDetail(model.CodeFileTooLarge, f.display, source.DetailSizeLimit, nil)))
+			return true
+		}
+		root, truncated, err := parse.ParseIPYNBReader(rc, sc.limit, parse.NotebookRawLimit(sc.limit))
+		switch {
+		case errors.Is(err, parse.ErrNotebookTooLarge):
+			sc.warn(warnx.From(warnx.WithDetail(model.CodeFileTooLarge, f.display, source.DetailSizeLimit, nil)))
+			return true
+		case err != nil:
+			sc.warn(parseFailed(f.display))
+			return true
+		}
+		if truncated {
+			sc.warn(warnx.From(warnx.WithDetail(model.CodeFileTooLarge, f.display, source.DetailSizeLimit, nil)))
+		}
+		res = parse.Result{Roots: []*parse.Node{root}}
+	} else {
+		if size > sc.limit {
+			sc.warn(warnx.From(warnx.WithDetail(model.CodeFileTooLarge, f.display, source.DetailSizeLimit, nil)))
+			return true
+		}
+		data, tooLarge, err := source.ReadLimited(rc, sc.limit)
+		if err != nil {
+			sc.warn(warnx.From(warnx.New(model.CodeReadFailed, f.display, err)))
+			return true
+		}
+		if tooLarge {
+			sc.warn(warnx.From(warnx.WithDetail(model.CodeFileTooLarge, f.display, source.DetailSizeLimit, nil)))
+			return true
+		}
+		res, err = parse.ParseResult(surf.Parse, data)
+		if err != nil {
+			sc.warn(parseFailed(f.display))
+			return true
+		}
 	}
 	for _, root := range res.Roots {
 		if surf.Parse == registry.ParseIPYNB {

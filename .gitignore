@@ -1,0 +1,104 @@
+# ---------------------------------------------------------------
+# Internal, never published
+# ---------------------------------------------------------------
+# Product planning (PRD, architecture, epics, stories): private repo
+/_bmad-output/
+# BMAD method tooling and local agent config
+/_bmad/
+/.claude/
+CLAUDE.local.md
+*.local.md
+
+# ---------------------------------------------------------------
+# Secrets and credentials (keep this block first-class)
+# ---------------------------------------------------------------
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+id_rsa*
+id_ed25519*
+*.gpg
+.netrc
+.npmrc
+.pypirc
+cosign.key
+credentials*.json
+secrets*.yaml
+secrets*.yml
+# Real (non-synthetic) key material must never be committed; fixtures are
+# generated at test time from templates (see CONTRIBUTING, AD-16)
+*.realkeys
+/testdata/**/generated/
+
+# ---------------------------------------------------------------
+# Go build and test output
+# ---------------------------------------------------------------
+/bin/
+/dist/
+/tokenhound
+/tokenhound.exe
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+*.test
+*.out
+*.prof
+coverage.*
+cover.html
+go.work
+go.work.sum
+# Note: testdata/fuzz/ corpora ARE committed (regression inputs)
+
+# ---------------------------------------------------------------
+# TokenHound runtime output written into a working tree
+# ---------------------------------------------------------------
+/tokenhound.json
+/tokenhound.sarif
+/tokenhound.csv
+/tokenhound.junit.xml
+/tokenhound.gha.txt
+/tokenhound.gitlab.json
+/tokenhound.html
+/tokenhound.png
+/tokenhound.svg
+/out/
+/reports/
+
+# ---------------------------------------------------------------
+# Packaging work dirs
+# ---------------------------------------------------------------
+node_modules/
+/packaging/npm/**/bin/
+/packaging/pypi/**/build/
+/packaging/pypi/**/dist/
+/packaging/pypi/**/*.egg-info/
+__pycache__/
+*.pyc
+.venv/
+/docs/node_modules/
+/docs/dist/
+/docs/.astro/
+/target/
+
+# ---------------------------------------------------------------
+# Editors and OS
+# ---------------------------------------------------------------
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+*.iml
+.vscode/*
+!.vscode/extensions.json
+*.swp
+*.swo
+*~
+.history/

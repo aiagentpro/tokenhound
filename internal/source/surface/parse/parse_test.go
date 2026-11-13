@@ -349,26 +349,83 @@ F=
 	equal(t, selectAll(t, "dotenv", doc, "*"), []string{
 		"[group] A=2:one,B=3:two words,C=4:single $x,D=5:multi\nline,E=7:bare,F=8:",
 	})
-	for _, bad := range []string{"just words", "1BAD=x", `A="open`, `A="x" junk`} {
-		if _, err := parse.ParseDotenv([]byte(bad)); !errors.Is(err, parse.ErrParse) {
-			t.Errorf("ParseDotenv(%q) = %v", bad, err)
+	// An unparsable line is skipped and counted; the other lines are still read.
+	for _, bad := range []string{"just words", "1BAD=x", `A="open`, `A="x" junk`, "BARE"} {
+		n, skipped, err := parse.ParseDotenvLines([]byte(bad + "\nK=value-123\n"))
+		if err != nil || skipped != 1 || len(n.Kids) != 1 || n.Keys[0] != "K" || n.Kids[0].Str != "value-123" {
+			t.Errorf("ParseDotenvLines(%q) = %+v skipped=%d err=%v", bad, n, skipped, err)
 		}
+	}
+	res, err := parse.ParseResult("dotenv", []byte("FOO\nKEY=abc\nBAR\n"))
+	if err != nil || res.Skipped != 2 || len(res.Roots) != 1 || res.Roots[0].Kids[0].Line != 2 {
+		t.Errorf("ParseResult dotenv = %+v err=%v", res, err)
+	}
+}
+
+func TestShellHistory(t *testing.T) {
+	cases := []struct {
+		name, in string
+		want     []string
+	}{
+		{"bash", "#1700000000\nexport KEY=abcdefgh\n#1700000001\nls -la /tmp\n\n", []string{"2:export KEY=abcdefgh", "4:ls -la /tmp"}},
+		{"bash comment command", "# note abcdefgh\n", []string{"1:# note abcdefgh"}},
+		{"zsh extended", ": 1700000000:0;export KEY=abcdefgh\n: 1700000001:12;curl -H x\nplain command\n", []string{"1:export KEY=abcdefgh", "2:curl -H x", "3:plain command"}},
+		{"zsh continuation", ": 1700000000:0;echo one \\\n  two \\\n  three\nnext cmd\n", []string{"1:echo one \n  two \n  three", "4:next cmd"}},
+		{"escaped backslash is no continuation", "cd C:\\\\\nnext\n", []string{"1:cd C:\\\\", "2:next"}},
+		{"fish", "- cmd: curl -H \"x-api-key: abcdefgh\"\n  when: 1700000000\n  paths:\n    - /home/u\n- cmd: echo a\\nb \\\\ c\n  when: 1\n", []string{"1:curl -H \"x-api-key: abcdefgh\"", "5:echo a\nb \\ c"}},
+		{"powershell", "Get-Process\r\n$env:KEY = 'abcdefgh'\r\n", []string{"1:Get-Process", "2:$env:KEY = 'abcdefgh'"}},
+		{"malformed lines skipped", "a\x00b\n- cmd:nospace\n- cmd: \n: 12:0;\nok command\n", []string{"5:ok command"}},
+		{"unfinished continuation", "echo a \\", []string{"1:echo a "}},
+		{"empty", "", nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			roots, err := parse.Parse("shell-history", []byte(tc.in))
+			if err != nil || len(roots) != 1 {
+				t.Fatalf("Parse: %v %v", roots, err)
+			}
+			var got []string
+			for _, m := range parse.Select(roots[0], sel(t, "commands[]")) {
+				got = append(got, fmt.Sprintf("%d:%s", m.Items[0].Line, m.Items[0].Value))
+			}
+			equal(t, got, tc.want)
+		})
+	}
+	// The field names the command index, not the line.
+	roots, _ := parse.Parse("shell-history", []byte("one one one\n\ntwo two two\n"))
+	ms := parse.Select(roots[0], sel(t, "commands[]"))
+	if len(ms) != 2 || ms[1].Field != "commands[1]" || ms[1].Items[0].Line != 3 {
+		t.Errorf("fields = %+v", ms)
+	}
+}
+
+func TestShellHistoryLimits(t *testing.T) {
+	long := strings.Repeat("x", parse.MaxCommandBytes+1)
+	roots, err := parse.Parse("shell-history", []byte(long+"\nshort command\n"))
+	if err != nil || len(roots[0].Kids[0].Kids) != 1 {
+		t.Errorf("over-long line: %v %+v", err, roots)
+	}
+	// A continuation chain past the cap is dropped as one command.
+	chunk := strings.Repeat("y", 1<<19) + "\\\n"
+	roots, err = parse.Parse("shell-history", []byte(chunk+chunk+chunk+"tail\nafter\n"))
+	if err != nil || len(roots[0].Kids[0].Kids) != 1 || roots[0].Kids[0].Kids[0].Str != "after" {
+		t.Errorf("long continuation: %v", err)
 	}
 }
 
 func TestParseUnsupported(t *testing.T) {
-	for _, f := range []string{"shell-history", "ipynb", "jsonl", "nope"} {
+	for _, f := range []string{"ipynb", "jsonl", "nope"} {
 		if _, err := parse.Parse(f, []byte("{}")); !errors.Is(err, parse.ErrUnsupported) {
 			t.Errorf("Parse(%q) = %v", f, err)
 		}
 	}
-	for _, f := range []string{"json", "jsonc", "toml", "yaml", "ini", "dotenv", "jsonl"} {
+	for _, f := range []string{"json", "jsonc", "toml", "yaml", "ini", "dotenv", "jsonl", "shell-history"} {
 		if !parse.Supported(f) {
 			t.Errorf("Supported(%q) = false", f)
 		}
 	}
-	if parse.Supported("ipynb") || parse.Supported("shell-history") {
-		t.Error("ipynb and shell-history are not supported yet")
+	if parse.Supported("ipynb") {
+		t.Error("ipynb is not supported yet")
 	}
 }
 
@@ -385,8 +442,17 @@ func TestErrorsCarryNoContent(t *testing.T) {
 func TestDotenvUnterminatedQuoteIsLinear(t *testing.T) {
 	in := "A=\"" + strings.Repeat("line of text\n", 200000)
 	start := time.Now()
-	if _, err := parse.ParseDotenv([]byte(in)); !errors.Is(err, parse.ErrParse) {
-		t.Errorf("err = %v", err)
+	if n, skipped, err := parse.ParseDotenvLines([]byte(in)); err != nil || skipped < 1 || len(n.Kids) != 0 {
+		t.Errorf("err = %v skipped = %d", err, skipped)
+	}
+	// Many unterminated quotes (each one a skipped line) stay linear too.
+	many := strings.Repeat("A=\"x\n", 200000)
+	start2 := time.Now()
+	if _, skipped, err := parse.ParseDotenvLines([]byte(many)); err != nil || skipped == 0 {
+		t.Errorf("many: err = %v skipped = %d", err, skipped)
+	}
+	if d := time.Since(start2); d > 5*time.Second {
+		t.Errorf("many took %v", d)
 	}
 	if d := time.Since(start); d > 5*time.Second {
 		t.Errorf("took %v", d)

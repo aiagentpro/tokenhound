@@ -334,3 +334,226 @@ func TestSurfaceUnknownScope(t *testing.T) {
 		t.Error("project scope without a root was accepted")
 	}
 }
+
+// copyFile copies src to dst, creating directories.
+func copyFile(t *testing.T, src, dst string) {
+	t.Helper()
+	data, err := os.ReadFile(src)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, dst, string(data))
+}
+
+// agentsHome expands the core agents fixture and puts the Cursor settings file where
+// the running OS keeps it.
+func agentsHome(t *testing.T) (home string, keys []string) {
+	t.Helper()
+	home, keys = expandSurfaceTree(t, "agents")
+	settings := ".config/Cursor/User/settings.json"
+	if runtime.GOOS == "darwin" {
+		settings = "Library/Application Support/Cursor/User/settings.json"
+	}
+	copyFile(t, filepath.Join(home, "cursor-settings.json"), filepath.Join(home, filepath.FromSlash(settings)))
+	if err := os.Remove(filepath.Join(home, "cursor-settings.json")); err != nil {
+		t.Fatal(err)
+	}
+	return home, keys
+}
+
+// TestSurfaceCoreAgentsGolden scans a fake home with every file type of the Codex,
+// Cursor, shell history and npmrc surfaces and pins the surface Location of each
+// finding.
+func TestSurfaceCoreAgentsGolden(t *testing.T) {
+	skipUnlessUnix(t)
+	home, keys := agentsHome(t)
+	rep, events := run(t, Config{Sources: []SourceSpec{machineSpec(home)}, IncludeTestKeys: true, Deterministic: true})
+	data := validate(t, rep)
+	got := strings.ReplaceAll(surfaceLines(rep), "~/Library/Application Support/Cursor", "~/.config/Cursor")
+	for _, out := range []string{got, string(data), fmt.Sprint(events)} {
+		if w, ok := leaked(out, keys); ok {
+			t.Fatalf("output holds key substring %q", w)
+		}
+	}
+	checkGolden(t, "surfaces-agents.golden", got)
+
+	// Every surface is listed, sorted by id; the ones with a file are found.
+	status := map[string]string{}
+	var ids []string
+	for _, s := range rep.SurfacesChecked {
+		status[s.SurfaceID] = s.Status
+		ids = append(ids, s.SurfaceID)
+	}
+	if !sort.StringsAreSorted(ids) {
+		t.Errorf("surfaces_checked is not sorted: %v", ids)
+	}
+	for _, id := range []string{"codex", "codex-auth", "codex-transcripts", "cursor", "cursor-settings", "npmrc",
+		"shell-history-bash", "shell-history-zsh", "shell-history-fish", "shell-history-powershell"} {
+		if status[id] != model.SurfaceFound {
+			t.Errorf("status of %s = %q, want found", id, status[id])
+		}
+	}
+	for _, id := range []string{"claude-code", "claude-code-transcripts"} {
+		if status[id] != model.SurfaceNotInstalled {
+			t.Errorf("status of %s = %q, want not_installed", id, status[id])
+		}
+	}
+	if _, ok := status["dotenv"]; ok {
+		t.Error("the project-only dotenv surface is listed for a machine scan")
+	}
+}
+
+// TestSurfaceEmptyHomeIsNotInstalled: nothing installed means every machine surface is
+// not_installed and no finding or warning.
+func TestSurfaceEmptyHomeIsNotInstalled(t *testing.T) {
+	skipUnlessUnix(t)
+	rep, _ := run(t, Config{Sources: []SourceSpec{machineSpec(t.TempDir())}, Deterministic: true})
+	validate(t, rep)
+	if len(rep.Findings) != 0 || len(rep.Warnings) != 0 || len(rep.SurfacesChecked) < 10 {
+		t.Fatalf("report = %d findings, %d warnings, %d surfaces", len(rep.Findings), len(rep.Warnings), len(rep.SurfacesChecked))
+	}
+	for _, s := range rep.SurfacesChecked {
+		if s.Status != model.SurfaceNotInstalled {
+			t.Errorf("%s = %s", s.SurfaceID, s.Status)
+		}
+	}
+}
+
+// TestSurfaceUnreadableFile: a file with mode 000 is unreadable, not not_installed, and
+// warns once.
+func TestSurfaceUnreadableFile(t *testing.T) {
+	skipUnlessUnix(t)
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	home := t.TempDir()
+	path := filepath.Join(home, ".codex", "auth.json")
+	mustWrite(t, path, `{"OPENAI_API_KEY": "not-a-key-value"}`)
+	if err := os.Chmod(path, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(path, 0o600) })
+	rep, _ := run(t, Config{Sources: []SourceSpec{machineSpec(home)}, Deterministic: true})
+	validate(t, rep)
+	var got string
+	for _, s := range rep.SurfacesChecked {
+		if s.SurfaceID == "codex-auth" {
+			got = s.Status
+		}
+	}
+	want := model.Warning{Code: model.CodeFileUnreadable, Location: "~/.codex/auth.json", DetailCode: "permission_denied"}
+	if got != model.SurfaceUnreadable || len(rep.Warnings) != 1 || rep.Warnings[0] != want {
+		t.Errorf("status = %q, warnings = %+v", got, rep.Warnings)
+	}
+}
+
+// TestSurfaceStatusMergesAcrossScopes: found beats unreadable beats not_installed when
+// the machine and project scopes report the same surface.
+func TestSurfaceStatusMergesAcrossScopes(t *testing.T) {
+	skipUnlessUnix(t)
+	home := t.TempDir()
+	root := t.TempDir()
+	mustWrite(t, filepath.Join(home, ".npmrc"), "registry=https://registry.example.invalid/\n")
+	rep, _ := run(t, Config{Sources: []SourceSpec{machineSpec(home), {Adapter: SourceSurface, Scope: ScopeProject, Root: root}}, Deterministic: true})
+	status := map[string]string{}
+	for _, s := range rep.SurfacesChecked {
+		status[s.SurfaceID] = s.Status
+	}
+	// npmrc: found at home, not installed in the project. dotenv: project only.
+	if status["npmrc"] != model.SurfaceFound || status["dotenv"] != model.SurfaceNotInstalled || status["codex"] != model.SurfaceNotInstalled {
+		t.Errorf("status = %v", status)
+	}
+	if rep2, _ := run(t, Config{Sources: []SourceSpec{{Adapter: SourceFS, Path: root}}, Deterministic: true}); rep2.SurfacesChecked != nil {
+		t.Errorf("a scan without surface sources has surfaces_checked: %v", rep2.SurfacesChecked)
+	}
+}
+
+// agentsProject expands the project fixture. The .env templates are stored without the
+// leading dot (a .gitignore rule would drop them) and renamed here; a .env below
+// node_modules, which the walk must skip, is written too.
+func agentsProject(t *testing.T) (root string, keys []string) {
+	t.Helper()
+	root, keys = expandSurfaceTree(t, "agentsproject")
+	for from, to := range map[string]string{"env": ".env", "env.production": ".env.production"} {
+		if err := os.Rename(filepath.Join(root, from), filepath.Join(root, to)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	groq, err := keygen.Key(defaultRegistry(t), "groq", surfaceSeed)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(root, "node_modules", "pkg", ".env"), "GROQ_API_KEY="+groq+"\n")
+	return root, append(keys, groq)
+}
+
+// TestSurfaceProjectCoreAgents scans project files: .env and .env.* (a bare KEY line
+// is skipped with one partial_parse warning), .npmrc and .cursor/mcp.json; node_modules
+// is not entered.
+func TestSurfaceProjectCoreAgents(t *testing.T) {
+	root, keys := agentsProject(t)
+	rep, _ := run(t, Config{Sources: []SourceSpec{{Adapter: SourceSurface, Scope: ScopeProject, Root: root}}, IncludeTestKeys: true, Deterministic: true})
+	data := validate(t, rep)
+	got := surfaceLines(rep)
+	if w, ok := leaked(got+string(data), keys); ok {
+		t.Fatalf("output holds key substring %q", w)
+	}
+	for _, line := range []string{
+		"path=.env line=3 surface=dotenv",
+		"path=.env.production line=1 surface=dotenv",
+		"path=sub/.npmrc line=1 surface=npmrc",
+		"path=.cursor/mcp.json line=1 surface=cursor field=mcpServers.x.env",
+		"warning surface_parse_failed .env partial_parse",
+	} {
+		if !strings.Contains(got, line) {
+			t.Errorf("missing %q in:\n%s", line, got)
+		}
+	}
+	if strings.Contains(got, "node_modules") || len(rep.Findings) != 4 || len(rep.Warnings) != 1 {
+		t.Errorf("findings = %d, warnings = %d:\n%s", len(rep.Findings), len(rep.Warnings), got)
+	}
+}
+
+// TestSurfaceDotenvCollapsesWithWorkingTree: a .env reached by the working tree source
+// and the dotenv surface is one location of kind surface, whichever source runs first.
+func TestSurfaceDotenvCollapsesWithWorkingTree(t *testing.T) {
+	root, _ := agentsProject(t)
+	fs := SourceSpec{Adapter: SourceFS, Path: root}
+	surf := SourceSpec{Adapter: SourceSurface, Scope: ScopeProject, Root: root}
+	for name, sources := range map[string][]SourceSpec{"fs first": {fs, surf}, "surface first": {surf, fs}} {
+		rep, _ := run(t, Config{Sources: sources, IncludeTestKeys: true, Deterministic: true})
+		var openai *model.Finding
+		for i := range rep.Findings {
+			if rep.Findings[i].Provider == "openai" {
+				openai = &rep.Findings[i]
+			}
+		}
+		if openai == nil || len(openai.Locations) != 1 {
+			t.Fatalf("%s: openai finding = %+v", name, openai)
+		}
+		l := openai.Locations[0]
+		if l.Kind != model.LocationSurface || l.SurfaceID != "dotenv" || l.Path != ".env" || l.Line != 3 {
+			t.Errorf("%s: location = %+v", name, l)
+		}
+	}
+}
+
+// TestSurfaceProjectAtHomeIsSkipped: a project scope whose root is the home directory
+// reads nothing, because the machine scope already does.
+func TestSurfaceProjectAtHomeIsSkipped(t *testing.T) {
+	skipUnlessUnix(t)
+	home, _ := agentsHome(t)
+	rep, _ := run(t, Config{Sources: []SourceSpec{machineSpec(home), {Adapter: SourceSurface, Scope: ScopeProject, Root: home, Home: home}}, IncludeTestKeys: true, Deterministic: true})
+	for _, f := range rep.Findings {
+		if len(f.Locations) > 1 && f.Provider != "openai" && f.Provider != "xai" && f.Provider != "groq" && f.Provider != "huggingface" && f.Provider != "anthropic" {
+			t.Errorf("%s has %d locations", f.Provider, len(f.Locations))
+		}
+	}
+	for _, f := range rep.Findings {
+		for _, l := range f.Locations {
+			if l.Target.Kind == model.TargetRepo {
+				t.Errorf("project scope at home read %s", l.Path)
+			}
+		}
+	}
+}

@@ -24,4 +24,8 @@ fields:
   - "commands[]"
 docs_url: https://example.com/docs/settings
 # note: optional, one sentence.
-# tested_version: optional, the agent version the paths were checked against.
+# tested_version: optional, the agent version the paths were checked against. Say in the
+# note when it comes from vendor docs and not an install (every shipped value does).
+#
+# Notes: a project-only surface (like dotenv) lists "**/" patterns for every OS. A
+# shell-history entry reads the default path only, never an environment-derived one.

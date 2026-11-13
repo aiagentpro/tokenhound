@@ -118,6 +118,10 @@ type record struct {
 	redacted  string
 	matched   map[string]bool // every detector that matched, winner included
 	locations map[model.Location]bool
+	// surfaceAt and fileAt index the surface and file locations by line, so a file
+	// location of the same place collapses into the surface one.
+	surfaceAt map[placeKey]bool
+	fileAt    map[placeKey][]model.Location
 	parts     []secret.Secret // the credential parts in declared order; parts[0] is the key
 	names     []string        // part names; nil for a single-part key
 	unpaired  bool
@@ -382,6 +386,8 @@ func (p *Pattern) record(cr credential, locs []model.Location, emit func(candida
 			redacted:  keys[0].Redacted(),
 			matched:   map[string]bool{},
 			locations: map[model.Location]bool{},
+			surfaceAt: map[placeKey]bool{},
+			fileAt:    map[placeKey][]model.Location{},
 			parts:     keys,
 			names:     slices.Clone(cr.names),
 			unpaired:  cr.unpaired,
@@ -396,8 +402,7 @@ func (p *Pattern) record(cr credential, locs []model.Location, emit func(candida
 		rec.matched[d] = true
 	}
 	for _, l := range locs {
-		if !rec.locations[l] {
-			rec.locations[l] = true
+		if rec.add(l) {
 			added = append(added, l)
 		}
 	}
@@ -428,6 +433,49 @@ func (p *Pattern) record(cr credential, locs []model.Location, emit func(candida
 	if !seen {
 		return emit(cand)
 	}
+	return true
+}
+
+// placeKey is the place a file location and a surface location can share: the same
+// target, path, line, commit, layer and cell. The column is left out on purpose: a
+// surface location is parsed out of a field, so its column is 1 and never the file
+// column (see docs/surfaces.md), while the working tree source reports the real one.
+type placeKey struct {
+	target model.Target
+	path   string
+	line   int
+	commit string
+	layer  string
+	cell   int
+}
+
+func placeOf(l model.Location) placeKey {
+	return placeKey{l.Target, l.Path, l.Line, l.Commit, l.Layer, l.Cell}
+}
+
+// add records a location and reports whether it is new. A surface location and a file
+// location at the same place (a .env read by both the working tree source and the
+// dotenv surface) collapse into the surface one, which keeps surface_id and field,
+// whichever arrives first. Other kinds never collapse. Call with p.mu held.
+func (r *record) add(l model.Location) bool {
+	if r.locations[l] {
+		return false
+	}
+	key := placeOf(l)
+	switch l.Kind {
+	case model.LocationSurface:
+		for _, f := range r.fileAt[key] {
+			delete(r.locations, f)
+		}
+		delete(r.fileAt, key)
+		r.surfaceAt[key] = true
+	case model.LocationFile:
+		if r.surfaceAt[key] {
+			return false
+		}
+		r.fileAt[key] = append(r.fileAt[key], l)
+	}
+	r.locations[l] = true
 	return true
 }
 

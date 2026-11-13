@@ -1,0 +1,14 @@
+anthropic anthropic.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.zsh_history line=2 surface=shell-history-zsh field=commands[1]
+deepseek deepseek.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.bash_history line=4 surface=shell-history-bash field=commands[1]
+groq groq.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.codex/auth.json line=5 surface=codex-auth field=tokens.access_token
+groq groq.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.pypirc line=6 surface=npmrc field=pypi
+huggingface huggingface.user-token conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.codex/config.toml line=5 surface=codex field=mcp_servers.search.args[3]
+huggingface huggingface.user-token conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.npmrc line=2 surface=npmrc field=
+openai openai.project-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.codex/auth.json line=2 surface=codex-auth field=OPENAI_API_KEY
+openai openai.project-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.codex/config.toml line=8 surface=codex field=mcp_servers.search.env
+openai openai.project-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.local/share/fish/fish_history line=3 surface=shell-history-fish field=commands[1]
+openrouter openrouter.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.codex/sessions/2026/11/rollout.jsonl line=2 surface=codex-transcripts field=payload.output
+perplexity perplexity.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.cursor/mcp.json line=5 surface=cursor field=mcpServers.perplexity.env
+together together.api-key-v1 conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.config/Cursor/User/settings.json line=4 surface=cursor-settings field=cursor.general.apiKey
+xai xai.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.codex/config.toml line=11 surface=codex field=mcp_servers.remote.http_headers
+xai xai.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.local/share/powershell/PSReadLine/ConsoleHost_history.txt line=2 surface=shell-history-powershell field=commands[1]

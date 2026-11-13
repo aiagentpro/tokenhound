@@ -27,6 +27,10 @@ type TerminalOptions struct {
 	Plain bool
 	// MaxRows caps the rows shown without All; 0 means DefaultMaxRows.
 	MaxRows int
+	// NotScanned lists things the CLI chose not to scan, for example "repo not
+	// scanned"; each is added to the meta line. It is a CLI decision the Report cannot
+	// derive, so it is not part of the Report.
+	NotScanned []string
 }
 
 // Terminal defaults.
@@ -103,7 +107,7 @@ func renderTerminal(r *tokenhound.Report, o TerminalOptions) string {
 	}
 	var b strings.Builder
 	line := func(s string) { b.WriteString(s + "\n") }
-	for _, l := range wrapParts(metaParts(r), width) {
+	for _, l := range wrapParts(metaParts(r, o), width) {
 		line(l)
 	}
 	w := newWarnTally(r)
@@ -159,7 +163,7 @@ func renderTerminal(r *tokenhound.Report, o TerminalOptions) string {
 }
 
 // metaParts are the pieces of the meta line, in order.
-func metaParts(r *tokenhound.Report) []string {
+func metaParts(r *tokenhound.Report, o TerminalOptions) []string {
 	ids := make([]string, 0, len(r.Targets))
 	for _, t := range r.Targets {
 		if t.Kind == tokenhound.TargetStdin {
@@ -188,6 +192,9 @@ func metaParts(r *tokenhound.Report) []string {
 	}
 	if historyRelevant(r) && !r.Meta.HistoryScanned {
 		parts = append(parts, "history not scanned: add --history")
+	}
+	for _, n := range o.NotScanned {
+		parts = append(parts, ascii(n))
 	}
 	return parts
 }

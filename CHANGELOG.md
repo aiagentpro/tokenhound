@@ -240,5 +240,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   restores the full walk. New warning code `git_not_found` when a repository is walked
   without git. A new lint rule keeps `exec.Command` out of everything but `internal/gitx`
   and `scripts`.
+- Core agent surfaces and the `agents` command: surface entries `codex`, `codex-auth`,
+  `codex-transcripts`, `cursor`, `cursor-settings`, `shell-history-bash`, `-zsh`, `-fish`,
+  `-powershell`, `dotenv` and `npmrc`; a tolerant `shell-history` parser for bash, zsh
+  (extended), fish and PowerShell files; `tokenhound agents` (an "Agents checked" table of
+  every machine surface as found, not installed or unreadable, then the usual summary);
+  bare `tokenhound` now scans the machine surfaces plus, inside a git repo, the project
+  surfaces and the working tree (history only with `--history`), and outside a repo prints
+  `Not in a git repo: scanned this machine's agent surfaces only.`;
+  `tokenhound providers --surfaces`. The Report gains the optional `surfaces_checked[]
+  {surface_id, status}` (additive, schema version 1). Library: `tokenhound.MachineSurfaces()`
+  and `tokenhound.ProjectSurfaces(root)`, `Report.SurfacesChecked`,
+  `report.TerminalOptions.NotScanned`. Behaviour changes: a dotenv file skips lines that are
+  not `KEY=value` and gives one `surface_parse_failed` warning with the new detail
+  `partial_parse` instead of being rejected whole; the project walk skips `node_modules`,
+  stops after 200000 entries (`walk_limit`) and a project scan rooted at the home directory
+  is skipped; a surface path that is a symlink or other non-regular file is reported
+  `unreadable` with a `file_unreadable` warning (`not_regular_file`); a `.env` read by both
+  the working tree and the dotenv surface is one location of kind `surface`. `tested_version`
+  values are from vendor docs and unconfirmed. See `docs/surfaces.md`.
 
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

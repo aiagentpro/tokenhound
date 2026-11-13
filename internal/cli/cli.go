@@ -74,6 +74,11 @@ type deps struct {
 	// scanProgress is scan with a progress callback (files and commits so far). When
 	// nil, scan is used and no progress line is shown.
 	scanProgress func(ctx context.Context, opts tokenhound.Options, progress func(files, commits int)) (*tokenhound.Report, error)
+	// getwd returns the working directory (os.Getwd when nil).
+	getwd func() (string, error)
+	// inRepo reports whether dir is inside a git work tree, for the bare command (the
+	// git check of gitx when nil).
+	inRepo func(ctx context.Context, dir string) (bool, error)
 }
 
 // defaultDeps returns the production dependencies.
@@ -178,6 +183,10 @@ type app struct {
 	log     *slog.Logger
 	// opts is the resolved configuration of this run (set in preRun).
 	opts tokenhound.Options
+	// preamble is printed before the terminal summary (the "Agents checked" table).
+	preamble string
+	// notScanned are the meta-line parts that say what the bare command skipped.
+	notScanned []string
 }
 
 // NewRoot returns the root command with production dependencies.
@@ -199,16 +208,20 @@ func newApp(stdout, stderr io.Writer, d deps) *app {
 // root builds the command tree.
 func (a *app) root() *cobra.Command {
 	root := &cobra.Command{
-		Use:                "tokenhound",
-		Short:              "Find leaked AI keys before attackers do",
-		Long:               "TokenHound finds leaked AI keys, verifies them safely and prices the exposure.",
+		Use:   "tokenhound",
+		Short: "Find leaked AI keys before attackers do",
+		Long: "TokenHound finds leaked AI keys, verifies them safely and prices the exposure.\n\n" +
+			"With no command it scans this machine's coding agent files (see `tokenhound agents`)\n" +
+			"and, inside a git repository, the repository's working tree. Add --history for the\n" +
+			"commit history.",
 		SilenceErrors:      true,
 		SilenceUsage:       true,
 		DisableSuggestions: true,
 		Args:               noArgs,
 		PersistentPreRunE:  a.preRun,
+		Annotations:        map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON},
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			return cmd.Help()
+			return a.runBare(cmd)
 		},
 	}
 	root.CompletionOptions.DisableDefaultCmd = true
@@ -227,7 +240,10 @@ func (a *app) root() *cobra.Command {
 	pf.BoolVarP(&a.flags.verbose, "verbose", "v", false, "log debug messages")
 	pf.StringVar(&a.flags.logFormat, "log-format", logFormatText, "log format (text or json)")
 
-	root.AddCommand(a.scanCmd(), a.versionCmd(), a.providersCmd())
+	// The bare command takes the flags of scan, through the same helper.
+	a.addScanFlags(root.Flags(), true)
+
+	root.AddCommand(a.scanCmd(), a.agentsCmd(), a.versionCmd(), a.providersCmd())
 	return root
 }
 

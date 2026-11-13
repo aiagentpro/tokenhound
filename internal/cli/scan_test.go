@@ -102,9 +102,16 @@ func writeFiles(t *testing.T, files map[string]string) string {
 	return dir
 }
 
+// reportSchemaPath is the absolute path of the report schema, so tests that change the
+// working directory can still validate.
+var reportSchemaPath = func() string {
+	_, file, _, _ := runtime.Caller(0)
+	return filepath.Join(filepath.Dir(file), "..", "..", "docs", "schema", "report.v1.json")
+}()
+
 func reportSchema(t *testing.T) *jsonschema.Schema {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "docs", "schema", "report.v1.json"))
+	data, err := os.ReadFile(reportSchemaPath)
 	if err != nil {
 		t.Fatal(err)
 	}

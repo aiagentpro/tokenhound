@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -232,5 +233,78 @@ func TestLeakDetectorSelfCheck(t *testing.T) {
 	enc := templateKeys(t, fixtureSeed)
 	if len(enc) < 6 {
 		t.Errorf("templateKeys found %d keys, want every key call of the scan templates", len(enc))
+	}
+}
+
+// TestLeakShellHistoryAndAgents puts a generated key of every detector into all four
+// shell history dialects and scans them with `agents` and the bare command, in every
+// output mode: no key substring of more than 10 characters, and no command text around
+// the keys, reaches stdout, stderr or a written file.
+func TestLeakShellHistoryAndAgents(t *testing.T) {
+	reg := embeddedRegistry(t)
+	home := isolateMachine(t)
+	const marker = "HISTORYCMDMARK"
+	var keys []string
+	var bash, zsh, fish, ps strings.Builder
+	for _, d := range reg.Detectors() {
+		key, err := keygen.Key(reg, d.ID, 4)
+		if err != nil {
+			t.Fatalf("%s: %v", d.ID, err)
+		}
+		keys = append(keys, key)
+		bash.WriteString("#1700000000\n")
+		bash.WriteString("export " + marker + "_B=" + key + "\n")
+		zsh.WriteString(": 1700000000:0;curl -H 'Authorization: Bearer " + key + "' " + marker + "_Z\n")
+		fish.WriteString("- cmd: echo " + marker + "_F " + key + "\n  when: 1700000000\n")
+		ps.WriteString("$env:" + marker + "_P = '" + key + "'\n")
+	}
+	keys = secretsOf(t, keys)
+	writeAt(t, filepath.Join(home, ".bash_history"), bash.String())
+	writeAt(t, filepath.Join(home, ".zsh_history"), zsh.String())
+	writeAt(t, filepath.Join(home, ".local", "share", "fish", "fish_history"), fish.String())
+	writeAt(t, filepath.Join(home, ".local", "share", "powershell", "PSReadLine", "ConsoleHost_history.txt"), ps.String())
+	writeAt(t, filepath.Join(home, "AppData", "Roaming", "Microsoft", "Windows", "PowerShell", "PSReadLine", "ConsoleHost_history.txt"), ps.String())
+
+	for _, verb := range [][]string{{"agents"}, {}} {
+		for _, extra := range [][]string{
+			{"--format", "json"}, {"--format", "terminal"}, {"--format", "json", "--log-format", "json"},
+			{"--format", "json,terminal", "-o", filepath.Join(t.TempDir(), "out")},
+		} {
+			for _, include := range []bool{true, false} {
+				args := append(append(append([]string{}, verb...), extra...), "-v", "--all")
+				if include {
+					args = append(args, "--include-test-keys")
+				}
+				r := runWith(t, scanDeps(t), args...)
+				if r.code != ExitOK {
+					t.Fatalf("%v: code=%d stderr=%q", args, r.code, r.stderr)
+				}
+				outputs := map[string]string{"stdout": r.stdout, "stderr": r.stderr}
+				if i := slices.Index(extra, "-o"); i >= 0 {
+					err := filepath.WalkDir(extra[i+1], func(p string, e fs.DirEntry, err error) error {
+						if err != nil || e.IsDir() {
+							return err
+						}
+						b, err := os.ReadFile(p)
+						outputs[p] = string(b)
+						return err
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+				if include && !strings.Contains(r.stdout+r.stderr, "shell-history") && !strings.Contains(r.stdout+r.stderr, "~/.") {
+					t.Errorf("%v: no surface location in the output", args)
+				}
+				for where, s := range outputs {
+					if w, ok := leaks(s, keys); ok {
+						t.Errorf("%v: %s leaks key substring %q", args, where, w)
+					}
+					if strings.Contains(s, marker) {
+						t.Errorf("%v: %s shows command text", args, where)
+					}
+				}
+			}
+		}
 	}
 }

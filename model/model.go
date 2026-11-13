@@ -351,7 +351,30 @@ type Report struct {
 	Grades       []TargetGrade           `json:"grades"`
 	Grade        Grade                   `json:"grade"`
 	GradeReasons []string                `json:"grade_reasons"`
+	// SurfacesChecked lists every agent surface a surface scan looked at and whether
+	// its files were there. It is omitted when no surface was scanned, so Reports of
+	// other scans do not change.
+	SurfacesChecked []SurfaceStatus `json:"surfaces_checked,omitempty"`
 }
+
+// SurfaceStatus is the outcome of looking for one agent surface.
+type SurfaceStatus struct {
+	// SurfaceID is the registry id of the surface, for example "codex".
+	SurfaceID string `json:"surface_id"`
+	// Status is SurfaceFound, SurfaceNotInstalled or SurfaceUnreadable.
+	Status string `json:"status"`
+}
+
+// Surface statuses.
+const (
+	// SurfaceFound: at least one file of the surface exists and was opened (a file
+	// that failed to parse or was too large still counts as found).
+	SurfaceFound = "found"
+	// SurfaceNotInstalled: no file of the surface exists.
+	SurfaceNotInstalled = "not_installed"
+	// SurfaceUnreadable: a file of the surface exists but none could be read.
+	SurfaceUnreadable = "unreadable"
+)
 
 // MarshalJSON marshals nil arrays as [] and nil maps as {}.
 func (r Report) MarshalJSON() ([]byte, error) {
@@ -426,10 +449,12 @@ const (
 	// means the decoded bytes of one chunk reached their budget. The rest of the scan
 	// continues.
 	CodeDecodeDepthLimit = "decode_depth_limit"
-	// CodeSurfaceParseFailed is an agent surface file that could not be parsed: the
-	// detail parse_error means the file is corrupt or malformed, unsupported_format
-	// means the surface names a parse format this binary has no parser for yet. The
-	// file is skipped and the scan continues.
+	// CodeSurfaceParseFailed is an agent surface file that could not be parsed in
+	// full: the detail parse_error means the file is corrupt or malformed (it was
+	// skipped), unsupported_format means the surface names a parse format this binary
+	// has no parser for yet (skipped), partial_parse means a tolerant parser (dotenv)
+	// skipped some lines and read the rest, walk_limit means the search below the scan
+	// root stopped at its entry budget. The scan continues.
 	CodeSurfaceParseFailed = "surface_parse_failed"
 )
 

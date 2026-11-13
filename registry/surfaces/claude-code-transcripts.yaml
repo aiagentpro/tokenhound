@@ -15,5 +15,5 @@ parse: jsonl
 fields:
   - "message.content.**"
 docs_url: https://docs.claude.com/en/docs/claude-code/overview
-note: "Transcripts can be large; each line is read on its own and never held with the rest of the file."
+note: "Transcripts can be large; each line is read on its own. tested_version comes from vendor docs, not an install, and is unconfirmed."
 tested_version: "2.0"

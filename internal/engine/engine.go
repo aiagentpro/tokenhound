@@ -603,6 +603,7 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 		}
 	}
 	rep.Grades, rep.Grade, rep.GradeReasons = r.st.grader.Grade(findings, targets)
+	rep.SurfacesChecked = r.surfaces()
 
 	rep.Warnings = append(slices.Clone(r.regWarns), r.cfg.ExtraWarnings...)
 	rep.Warnings = append(rep.Warnings, srcWarnings...)
@@ -652,6 +653,43 @@ func (r *Run) history() (ran bool, commits int) {
 		}
 	}
 	return ran, commits
+}
+
+// surfaceRank orders surface statuses: found beats unreadable beats not installed.
+func surfaceRank(status string) int {
+	switch status {
+	case model.SurfaceFound:
+		return 2
+	case model.SurfaceUnreadable:
+		return 1
+	}
+	return 0
+}
+
+// surfaces merges the statuses every surface source reports, per surface id across
+// scopes, sorted by id. It returns nil when no source looked for surfaces.
+func (r *Run) surfaces() []model.SurfaceStatus {
+	best := map[string]string{}
+	for _, s := range r.sources {
+		rep, ok := s.(source.SurfaceReporter)
+		if !ok {
+			continue
+		}
+		for _, st := range rep.Surfaces() {
+			if cur, seen := best[st.SurfaceID]; !seen || surfaceRank(st.Status) > surfaceRank(cur) {
+				best[st.SurfaceID] = st.Status
+			}
+		}
+	}
+	if len(best) == 0 {
+		return nil
+	}
+	out := make([]model.SurfaceStatus, 0, len(best))
+	for id, st := range best {
+		out = append(out, model.SurfaceStatus{SurfaceID: id, Status: st})
+	}
+	slices.SortFunc(out, func(a, b model.SurfaceStatus) int { return cmp.Compare(a.SurfaceID, b.SurfaceID) })
+	return out
 }
 
 // Progress returns how many files and streams have reached detection so far and how

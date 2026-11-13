@@ -7,6 +7,7 @@ import (
 	"iter"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -164,6 +165,8 @@ func TestSourceNames(t *testing.T) {
 		{tokenhound.Stdin(), "-"},
 		{tokenhound.Reader("", strings.NewReader("")), "-"},
 		{tokenhound.Reader("pasted", strings.NewReader("")), "pasted"},
+		{tokenhound.MachineSurfaces(), "surfaces"},
+		{tokenhound.ProjectSurfaces("work/app"), "work/app"},
 	} {
 		if got := tc.s.String(); got != tc.want {
 			t.Errorf("String() = %q, want %q", got, tc.want)
@@ -285,5 +288,51 @@ func TestScanProgressAndMeta(t *testing.T) {
 	}
 	if rep.Meta.Verification != tokenhound.VerificationOff || rep.Grade != tokenhound.GradeA || len(rep.GradeReasons) != 1 {
 		t.Errorf("meta = %+v, grade %s, reasons %q", rep.Meta, rep.Grade, rep.GradeReasons)
+	}
+}
+
+// TestSurfaceSources scans a fake home and a project through the public constructors.
+func TestSurfaceSources(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses unix paths")
+	}
+	home, root := t.TempDir(), t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	write := func(p, content string) {
+		t.Helper()
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(content), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(filepath.Join(home, ".npmrc"), "registry=https://registry.example.invalid/\n")
+	write(filepath.Join(root, ".env"), "NOT_A_KEY=hello-there\n")
+	res, err := tokenhound.Scan(context.Background(), tokenhound.Options{
+		Sources: []tokenhound.Source{tokenhound.MachineSurfaces(), tokenhound.ProjectSurfaces(root)},
+		Verify:  tokenhound.VerifyOptions{Disabled: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := res.Wait()
+	status := map[string]string{}
+	for _, s := range rep.SurfacesChecked {
+		status[s.SurfaceID] = s.Status
+	}
+	if status["npmrc"] != tokenhound.SurfaceFound || status["dotenv"] != tokenhound.SurfaceFound || status["codex"] != tokenhound.SurfaceNotInstalled {
+		t.Errorf("statuses = %v", status)
+	}
+	if rep.Meta.FilesScanned != 2 {
+		t.Errorf("files scanned = %d, want 2", rep.Meta.FilesScanned)
+	}
+	// A project source needs a root.
+	if _, err := tokenhound.Scan(context.Background(), tokenhound.Options{Sources: []tokenhound.Source{tokenhound.ProjectSurfaces("")}}); !errors.Is(err, tokenhound.ErrInvalidSource) {
+		t.Errorf("empty project root: %v", err)
+	}
+	if _, err := tokenhound.Scan(context.Background(), tokenhound.Options{Sources: []tokenhound.Source{tokenhound.ProjectSurfaces(filepath.Join(root, "missing"))}}); !errors.Is(err, tokenhound.ErrInvalidSource) {
+		t.Errorf("missing project root: %v", err)
 	}
 }

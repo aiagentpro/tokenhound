@@ -53,6 +53,8 @@ type (
 	Meta = model.Meta
 	// Report is the canonical result of a scan.
 	Report = model.Report
+	// SurfaceStatus is whether one agent surface was found, not installed or unreadable.
+	SurfaceStatus = model.SurfaceStatus
 	// Warning is a non-fatal problem: a documented code, a location and a detail code.
 	Warning = model.Warning
 	// EventKind is the kind of a scan progress event.
@@ -63,6 +65,13 @@ type (
 	USD = model.USD
 	// Timestamp is a point in time that marshals as RFC 3339 in UTC.
 	Timestamp = model.Timestamp
+)
+
+// Surface statuses of Report.SurfacesChecked.
+const (
+	SurfaceFound        = model.SurfaceFound
+	SurfaceNotInstalled = model.SurfaceNotInstalled
+	SurfaceUnreadable   = model.SurfaceUnreadable
 )
 
 // Verification statuses.

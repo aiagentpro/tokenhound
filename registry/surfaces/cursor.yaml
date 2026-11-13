@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# Cursor MCP config, per user (~/.cursor/mcp.json) and per project (.cursor/mcp.json).
+# The editor settings file is cursor-settings.yaml (jsonc).
+id: cursor
+name: Cursor
+paths:
+  macos:
+    - "~/.cursor/mcp.json"
+    - "**/.cursor/mcp.json"
+  linux:
+    - "~/.cursor/mcp.json"
+    - "**/.cursor/mcp.json"
+  windows:
+    - '%USERPROFILE%\.cursor\mcp.json'
+    - "**/.cursor/mcp.json"
+parse: json
+fields:
+  - "mcpServers.*.env.*"
+  - "mcpServers.*.headers.*"
+  - "mcpServers.*.args[]"
+docs_url: https://docs.cursor.com/context/model-context-protocol
+note: "tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "1.7"

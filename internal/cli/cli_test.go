@@ -326,7 +326,7 @@ func TestUsageErrors(t *testing.T) {
 		{[]string{"version", "extra"}, "Error: unknown command \"extra\" for \"tokenhound version\"\nUsage: tokenhound version [flags]\n"},
 		{[]string{"providers", "a", "b"}, "Error: unknown command \"a\" for \"tokenhound providers\"\nUsage: tokenhound providers [flags]\n"},
 		{[]string{"version", "--format", "sarif"}, "Error: format sarif is not available in this version\nUsage: tokenhound version [flags]\n"},
-		{[]string{"--format", "json"}, "Error: format json is not available in this version\nUsage: tokenhound <command> [flags]\n"},
+		{[]string{"--format", "sarif"}, "Error: format sarif is not available in this version\nUsage: tokenhound <command> [flags]\n"},
 		{[]string{"version", "--format", "xml"}, "Error: unknown format \"xml\" (formats: " + allFormats + ")\nUsage: tokenhound version [flags]\n"},
 		{[]string{"--format", "xml"}, "Error: unknown format \"xml\" (formats: " + allFormats + ")\nUsage: tokenhound <command> [flags]\n"},
 		{[]string{"providers", "--format", "json,sarif"}, "Error: several formats need -o <dir>, which is not available in this version\nUsage: tokenhound providers [flags]\n"},
@@ -364,6 +364,8 @@ func emptyConfig(t *testing.T) string {
 }
 
 func TestGlobalFlagsOnEveryVerb(t *testing.T) {
+	// The bare command scans: keep it away from the real home directory and cwd.
+	isolateMachine(t)
 	d := testDeps(fixedLoader(fixtureRegistry(t)))
 	flags := [][]string{
 		{"--format", "terminal"},
@@ -494,7 +496,7 @@ func TestNoColor(t *testing.T) {
 
 func TestRunHelpExitsZero(t *testing.T) {
 	d := testDeps(fixedLoader(fixtureRegistry(t)))
-	for _, args := range [][]string{{"--help"}, {"-h"}, {}, {"help"}} {
+	for _, args := range [][]string{{"--help"}, {"-h"}, {"help"}} {
 		r := runWith(t, d, args...)
 		if r.code != ExitOK {
 			t.Fatalf("Run(%q) = %d, want %d; stderr=%q", args, r.code, ExitOK, r.stderr)

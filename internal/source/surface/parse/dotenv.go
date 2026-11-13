@@ -9,16 +9,26 @@ import (
 // # comments and blank lines. Values may be double quoted (with \n, \r, \t, \" and
 // \\ escapes, and spanning lines), single quoted (literal, spanning lines) or bare
 // (trimmed, ending at a " #" comment). The result is one object of strings. A line
-// that is not a comment or an assignment is malformed.
+// that is not a comment or an assignment (a bare KEY, an unterminated quote, text after
+// a closing quote) is skipped, so the keys on the other lines are still read.
 func ParseDotenv(data []byte) (*Node, error) {
+	root, _, err := ParseDotenvLines(data)
+	return root, err
+}
+
+// ParseDotenvLines is ParseDotenv that also returns how many lines it skipped.
+func ParseDotenvLines(data []byte) (root *Node, skipped int, err error) {
 	data = bytes.TrimPrefix(data, bom)
 	var b builder
-	root, err := b.node(KindObject, 1)
+	root, err = b.node(KindObject, 1)
 	if err != nil {
-		return nil, err
+		return nil, 0, err
 	}
 	s := string(data)
 	line := 1
+	// multiOK turns off the look-ahead for a closing quote on later lines once one
+	// look-ahead found none, so a file of unterminated quotes stays linear.
+	multiOK := true
 	for len(s) > 0 {
 		var row string
 		row, s, _ = strings.Cut(s, "\n")
@@ -31,11 +41,13 @@ func ParseDotenv(data []byte) (*Node, error) {
 		text = strings.TrimSpace(strings.TrimPrefix(text, "export "))
 		eq := strings.IndexByte(text, '=')
 		if eq <= 0 {
-			return nil, ErrParse
+			skipped++
+			continue
 		}
 		key := strings.TrimSpace(text[:eq])
 		if !validEnvKey(key) {
-			return nil, ErrParse
+			skipped++
+			continue
 		}
 		rest := strings.TrimLeft(text[eq+1:], " \t")
 		var val string
@@ -47,23 +59,30 @@ func ParseDotenv(data []byte) (*Node, error) {
 			full := rest[1:]
 			end := closingQuote(full, q)
 			if end < 0 {
-				full += "\n" + s
-				end = closingQuote(full, q)
-				if end < 0 {
-					return nil, ErrParse
+				if !multiOK {
+					skipped++
+					continue
 				}
-				val = strings.ReplaceAll(full[:end], "\r\n", "\n")
+				// The closing quote is looked for in the rest of the file without copying
+				// it, so many multi-line values cost the size of the values only.
+				end2 := closingQuote(s, q)
+				if end2 < 0 {
+					multiOK = false
+					skipped++
+					continue
+				}
+				val = strings.ReplaceAll(full+"\n"+s[:end2], "\r\n", "\n")
 				line += strings.Count(val, "\n")
-				tail := full[end+1:]
 				var more string
-				more, s, _ = strings.Cut(tail, "\n")
+				more, s, _ = strings.Cut(s[end2+1:], "\n")
 				full = strings.TrimSuffix(more, "\r")
 			} else {
 				val = full[:end]
 				full = full[end+1:]
 			}
 			if after := strings.TrimSpace(full); after != "" && after[0] != '#' {
-				return nil, ErrParse
+				skipped++
+				continue
 			}
 			if q == '"' {
 				val = unescapeDotenv(val)
@@ -76,12 +95,12 @@ func ParseDotenv(data []byte) (*Node, error) {
 		}
 		n, err := b.node(KindString, rowLine)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		n.Str = val
 		addKid(root, key, n)
 	}
-	return root, nil
+	return root, skipped, nil
 }
 
 func validEnvKey(k string) bool {

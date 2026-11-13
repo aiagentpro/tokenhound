@@ -186,9 +186,59 @@ func TestEmbeddedSurfaces(t *testing.T) {
 			t.Errorf("%s: name %q tested_version %q", s.ID, s.Name, s.TestedVersion)
 		}
 	}
-	if !slices.Equal(ids, []string{"claude-code", "claude-code-transcripts"}) {
+	want := []string{"claude-code", "claude-code-transcripts", "codex", "codex-auth", "codex-transcripts", "cursor", "cursor-settings",
+		"dotenv", "npmrc", "shell-history-bash", "shell-history-fish", "shell-history-powershell", "shell-history-zsh"}
+	if !slices.Equal(ids, want) {
 		t.Errorf("surface ids = %v", ids)
 	}
+	for _, s := range r.Surfaces() {
+		if !strings.HasPrefix(s.DocsURL, "https://") || s.TestedVersion == "" || len(s.Fields) == 0 {
+			t.Errorf("%s: docs_url %q tested_version %q fields %v", s.ID, s.DocsURL, s.TestedVersion, s.Fields)
+		}
+	}
+	parseOf := map[string]string{
+		"codex": ParseTOML, "codex-auth": ParseJSON, "codex-transcripts": ParseJSONL, "cursor": ParseJSON, "cursor-settings": ParseJSONC,
+		"dotenv": ParseDotenv, "npmrc": ParseINI, "shell-history-bash": ParseShellHistory, "shell-history-fish": ParseShellHistory,
+		"shell-history-powershell": ParseShellHistory, "shell-history-zsh": ParseShellHistory,
+	}
+	for id, parse := range parseOf {
+		if s, ok := r.Surface(id); !ok || s.Parse != parse {
+			t.Errorf("%s parse = %q, want %q", id, s.Parse, parse)
+		}
+	}
+	fieldsOf := map[string][]string{
+		"codex":             {"mcp_servers.*.env.*", "mcp_servers.*.args[]", "mcp_servers.*.http_headers.*", "mcp_servers.*.bearer_token"},
+		"codex-auth":        {"OPENAI_API_KEY", "tokens.**"},
+		"codex-transcripts": {"payload.**"},
+		"cursor":            {"mcpServers.*.env.*", "mcpServers.*.headers.*", "mcpServers.*.args[]"},
+		"cursor-settings":   {"**"},
+		"dotenv":            {"*"},
+		"npmrc":             {"*", "*.*"},
+	}
+	for id, fields := range fieldsOf {
+		if s, _ := r.Surface(id); !slices.Equal(s.Fields, fields) {
+			t.Errorf("%s fields = %v, want %v", id, s.Fields, fields)
+		}
+	}
+	// Per-OS paths named by the entries.
+	paths := func(id, goos string) []string { s, _ := r.Surface(id); return s.Paths.For(goos) }
+	check := func(id, goos string, want ...string) {
+		t.Helper()
+		if got := paths(id, goos); !slices.Equal(got, want) {
+			t.Errorf("%s %s paths = %v, want %v", id, goos, got, want)
+		}
+	}
+	check("cursor-settings", "darwin", "~/Library/Application Support/Cursor/User/settings.json")
+	check("cursor-settings", "linux", "~/.config/Cursor/User/settings.json")
+	check("cursor-settings", "windows", `%APPDATA%\Cursor\User\settings.json`)
+	check("shell-history-powershell", "windows", `%APPDATA%\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt`)
+	check("shell-history-powershell", "linux", "~/.local/share/powershell/PSReadLine/ConsoleHost_history.txt")
+	check("shell-history-zsh", "darwin", "~/.zsh_history", "~/.zhistory")
+	check("shell-history-zsh", "windows", `%USERPROFILE%\.zsh_history`, `%USERPROFILE%\.zhistory`)
+	check("shell-history-bash", "windows", `%USERPROFILE%\.bash_history`)
+	check("shell-history-fish", "linux", "~/.local/share/fish/fish_history")
+	check("codex", "windows", `%USERPROFILE%\.codex\config.toml`)
+	check("dotenv", "windows", "**/.env", "**/.env.*")
 	cc, _ := r.Surface("claude-code")
 	tr, _ := r.Surface("claude-code-transcripts")
 	if cc.Name != "Claude Code" || tr.Name != "Claude Code" || cc.Parse != ParseJSON || tr.Parse != ParseJSONL {

@@ -10,6 +10,9 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"github.com/aiagentpro/tokenhound/internal/warnx"
+	"github.com/aiagentpro/tokenhound/model"
 )
 
 // file is one surface file found by a walk or a literal path.
@@ -29,8 +32,13 @@ func missing(err error) bool {
 	return errors.Is(err, fs.ErrNotExist) || errors.Is(err, syscall.ENOTDIR)
 }
 
+// errNotRegular marks a surface path that exists but is not a regular file (a symlink,
+// a directory, a device). Such a path is never followed or read.
+var errNotRegular = errors.New("surface: not a regular file")
+
 // regularLstat reports whether abs is a regular file, without following a symlink.
-// A missing path is not an error: ok is false and err is nil.
+// A missing path is not an error: ok is false and err is nil. A path that exists but is
+// no regular file gives errNotRegular.
 func regularLstat(abs string) (ok bool, err error) {
 	info, err := os.Lstat(abs)
 	if err != nil {
@@ -39,33 +47,46 @@ func regularLstat(abs string) (ok bool, err error) {
 		}
 		return false, err
 	}
-	return info.Mode().IsRegular(), nil
+	if !info.Mode().IsRegular() {
+		return false, errNotRegular
+	}
+	return true, nil
+}
+
+// listing is the result of listing one machine pattern.
+type listing struct {
+	files []file
+	// errs are literal paths that exist but cannot be read.
+	errs []file
+	// limited is true when the walk stopped at its entry budget.
+	limited bool
 }
 
 // machineFiles lists the files of one resolved machine pattern, in lexical order.
 // Files outside home are dropped. Entries that cannot be read are returned in errs
 // with their display path.
-func (s *Source) machineFiles(ctx context.Context, p Pattern) (files []file, errs []file) {
+func (s *Source) machineFiles(ctx context.Context, p Pattern) (lst listing) {
+	files, errs := &lst.files, &lst.errs
 	windows := s.env.GOOS == "windows"
 	add := func(abs string) {
 		disp, ok := DisplayPath(abs, s.env.Home, windows)
 		if !ok {
 			return
 		}
-		files = append(files, file{display: disp, abs: filepath.FromSlash(abs)})
+		*files = append(*files, file{display: disp, abs: filepath.FromSlash(abs)})
 	}
 	if !p.Glob() {
 		ok, err := regularLstat(filepath.FromSlash(p.Prefix))
 		if err != nil {
 			if disp, in := DisplayPath(p.Prefix, s.env.Home, windows); in {
-				errs = append(errs, file{display: disp, err: err})
+				*errs = append(*errs, file{display: disp, err: err})
 			}
-			return nil, errs
+			return lst
 		}
 		if ok {
 			add(p.Prefix)
 		}
-		return files, nil
+		return lst
 	}
 	root := filepath.FromSlash(p.Prefix)
 	if real, err := filepath.EvalSymlinks(root); err == nil {
@@ -75,13 +96,14 @@ func (s *Source) machineFiles(ctx context.Context, p Pattern) (files []file, err
 			home = realHome
 		}
 		if _, in := DisplayPath(filepath.ToSlash(real+string(filepath.Separator)+"x"), filepath.ToSlash(home), windows); !in {
-			return nil, nil
+			return lst
 		}
 		root = real
 	}
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
-		return nil, nil
+		return lst
 	}
+	entries := 0
 	maxDepth := -1 // no limit when the pattern has **
 	if !slices.Contains(p.Rest, "**") {
 		maxDepth = len(p.Rest)
@@ -100,6 +122,10 @@ func (s *Source) machineFiles(ctx context.Context, p Pattern) (files []file, err
 		if rerr != nil || rel == "." {
 			return nil
 		}
+		if entries++; entries > s.walkLimit {
+			lst.limited = true
+			return filepath.SkipAll
+		}
 		comps := strings.Split(filepath.ToSlash(rel), "/")
 		if d.IsDir() {
 			if maxDepth >= 0 && len(comps) >= maxDepth {
@@ -115,16 +141,42 @@ func (s *Source) machineFiles(ctx context.Context, p Pattern) (files []file, err
 		}
 		return nil
 	})
-	return files, nil
+	return lst
 }
 
-// projectFiles lists the files below root that match the project pattern, opened only
-// through root so that a symlink or ".." cannot leave it. It skips .git and symlinks.
-func (s *Source) projectFiles(ctx context.Context, root *os.Root, p Pattern) []file {
-	var files []file
+// skipDirs are directory names the project walk never enters.
+var skipDirs = map[string]bool{".git": true, "node_modules": true, ".venv": true, "vendor": true, "target": true}
+
+// projectIndex walks the scan root once, through root so that a symlink or ".." cannot
+// leave it, and returns the regular files that match a project pattern of each
+// surface, by surface id. The walk skips .git and node_modules and symlinks, and
+// stops after s.walkLimit entries with one walk_limit warning.
+func (s *Source) projectIndex(ctx context.Context, root *os.Root, warn func(model.Warning)) map[string][]file {
+	type target struct {
+		id   string
+		pats []Pattern
+	}
+	var targets []target
+	for _, surf := range s.surfaces {
+		if pats := s.patterns(surf); len(pats) > 0 {
+			targets = append(targets, target{surf.ID, pats})
+		}
+	}
+	index := map[string][]file{}
+	if len(targets) == 0 {
+		return index
+	}
+	windows := s.env.GOOS == "windows"
+	entries := 0
 	_ = fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
+		}
+		if path != "." {
+			if entries++; entries > s.walkLimit {
+				warn(warnx.From(warnx.WithDetail(model.CodeSurfaceParseFailed, ".", DetailWalkLimit, nil)))
+				return fs.SkipAll
+			}
 		}
 		if err != nil {
 			if d != nil && d.IsDir() && path != "." {
@@ -132,7 +184,7 @@ func (s *Source) projectFiles(ctx context.Context, root *os.Root, p Pattern) []f
 			}
 			return nil
 		}
-		if d.Name() == ".git" && path != "." {
+		if skipDirs[d.Name()] && path != "." {
 			if d.IsDir() {
 				return fs.SkipDir
 			}
@@ -141,12 +193,18 @@ func (s *Source) projectFiles(ctx context.Context, root *os.Root, p Pattern) []f
 		if !d.Type().IsRegular() {
 			return nil // directories are walked; symlinks and special files are not read
 		}
-		if MatchComponents(p.Rest, strings.Split(path, "/"), s.env.GOOS == "windows") {
-			files = append(files, file{display: path, rel: path})
+		comps := strings.Split(path, "/")
+		for _, t := range targets {
+			for _, p := range t.pats {
+				if MatchComponents(p.Rest, comps, windows) {
+					index[t.id] = append(index[t.id], file{display: path, rel: path})
+					break
+				}
+			}
 		}
 		return nil
 	})
-	return files
+	return index
 }
 
 // open opens a surface file for reading and returns it with its size. Machine files

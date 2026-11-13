@@ -34,6 +34,15 @@ type HistoryReporter interface {
 	History() (ran bool, commits int)
 }
 
+// SurfaceReporter is implemented by a source that looks for agent surfaces. The engine
+// reads it after the sources finish and merges the statuses of every source into
+// Report.SurfacesChecked.
+type SurfaceReporter interface {
+	// Surfaces returns the status of every surface the source looks for, sorted by
+	// surface id. It is safe to call while Scan runs.
+	Surfaces() []model.SurfaceStatus
+}
+
 // Spec says what a source adapter reads.
 type Spec struct {
 	// Path is a directory or file (fs adapter).
@@ -54,6 +63,8 @@ type Spec struct {
 	Home string
 	// Root is the scan root of a project surface scan; empty means Path.
 	Root string
+	// MaxWalkEntries is the entry budget of one surface file walk (0: the default).
+	MaxWalkEntries int
 	// GOOS and Getenv replace runtime.GOOS and os.Getenv when resolving surface paths
 	// (tests only).
 	GOOS   string

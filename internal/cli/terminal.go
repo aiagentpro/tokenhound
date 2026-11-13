@@ -14,10 +14,11 @@ import (
 // no environment.
 func (a *app) termOpts(w io.Writer) report.TerminalOptions {
 	o := report.TerminalOptions{
-		Width: report.DefaultWidth,
-		All:   a.scan.all,
-		Quiet: a.flags.quiet,
-		Plain: a.flags.plain,
+		Width:      report.DefaultWidth,
+		All:        a.scan.all,
+		Quiet:      a.flags.quiet,
+		Plain:      a.flags.plain,
+		NotScanned: a.notScanned,
 	}
 	if w == nil || a.deps.isTTY == nil || !a.deps.isTTY(w) {
 		return o

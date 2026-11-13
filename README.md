@@ -31,6 +31,8 @@ go install github.com/aiagentpro/tokenhound/cmd/tokenhound@latest
 ## Usage
 
 ```sh
+tokenhound                             # this machine's agent files, plus the current repo (see docs/surfaces.md)
+tokenhound agents                      # only the agent files: Claude Code, Codex, Cursor, shell history, .npmrc
 tokenhound scan                        # scan the current directory
 tokenhound scan path/to/repo           # scan a directory or one file
 echo "$TEXT" | tokenhound scan -       # scan standard input
@@ -44,6 +46,7 @@ tokenhound version                     # version, build and registry snapshot
 tokenhound providers                   # providers and detectors this binary knows
 tokenhound providers --format json     # the same as JSON
 tokenhound providers --spend           # spend tiers, limits and prices behind dollars at risk
+tokenhound providers --surfaces        # the agent files each surface reads, per OS
 ```
 
 Every command accepts `--format`, `--log-format text|json` and `-v` for debug logs.

@@ -610,3 +610,44 @@ func TestJSONMetaAdditions(t *testing.T) {
 		t.Error("schema accepts verification = maybe")
 	}
 }
+
+func TestSurfacesCheckedInJSON(t *testing.T) {
+	sch := compileSchema(t)
+	r := cleanReport()
+	r.Grades = []tokenhound.TargetGrade{{Target: repo, Grade: tokenhound.GradeA, Reasons: []string{"clean: No findings."}}}
+	r.GradeReasons = []string{"clean: In repo fixture-repo: no findings."}
+	r.SurfacesChecked = []tokenhound.SurfaceStatus{{SurfaceID: "codex", Status: tokenhound.SurfaceFound}, {SurfaceID: "cursor", Status: tokenhound.SurfaceNotInstalled}}
+	out := render(t, FormatJSON, r)
+	if !strings.Contains(out, `"surfaces_checked": [`) || !strings.Contains(out, `"status": "not_installed"`) {
+		t.Errorf("JSON lacks surfaces_checked:\n%s", out)
+	}
+	inst, err := jsonschema.UnmarshalJSON(strings.NewReader(out))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := sch.Validate(inst); err != nil {
+		t.Errorf("does not validate: %v", err)
+	}
+	if out := render(t, FormatJSON, cleanReport()); strings.Contains(out, "surfaces_checked") {
+		t.Errorf("surfaces_checked marshalled for a scan without surfaces:\n%s", out)
+	}
+}
+
+// TestTerminalNotScanned: the CLI's "not scanned" parts join the meta line, and a
+// machine-only scan has no "history not scanned" part.
+func TestTerminalNotScanned(t *testing.T) {
+	r := cleanReport()
+	r.Targets = []tokenhound.Target{{Kind: tokenhound.TargetMachine, ID: "local", Visibility: tokenhound.VisibilityUnknown}}
+	out := renderOpts(t, r, TerminalOptions{NotScanned: []string{"repo not scanned"}})
+	meta := strings.Join(strings.SplitN(out, "\n", 3)[:2], "\n") // the meta line wraps at 80 columns
+	if !strings.Contains(meta, "scanned local (") || !strings.Contains(meta, "repo not scanned") || strings.Contains(out, "history not scanned") {
+		t.Errorf("meta line = %q", meta)
+	}
+	if out := renderOpts(t, r, TerminalOptions{}); strings.Contains(out, "repo not scanned") {
+		t.Errorf("not-scanned part without the option:\n%s", out)
+	}
+	// Control characters in a part are replaced.
+	if out := renderOpts(t, r, TerminalOptions{NotScanned: []string{"x\x1b[31m"}}); strings.Contains(out, "\x1b") {
+		t.Error("escape sequence reached the output")
+	}
+}

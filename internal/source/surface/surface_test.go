@@ -8,6 +8,7 @@ import (
 	"runtime"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -131,9 +132,35 @@ func TestMachineSkipsMissingAndNonRegular(t *testing.T) {
 	if err := os.Symlink(target, filepath.Join(home, ".claude.json")); err != nil {
 		t.Skip("symlinks are not available")
 	}
-	if out := scan(t, source.Spec{Scope: source.ScopeMachine, Home: home}); len(out.chunks) != 0 || len(out.warns) != 0 {
-		t.Errorf("non-regular files were read: %+v", out)
+	// Neither is read. Both exist, so each gets a file_unreadable warning and the
+	// surface is reported unreadable rather than not installed.
+	out := scan(t, source.Spec{Scope: source.ScopeMachine, Home: home})
+	want := []model.Warning{
+		{Code: model.CodeFileUnreadable, Location: "~/.claude.json", DetailCode: surface.DetailNotRegularFile},
+		{Code: model.CodeFileUnreadable, Location: "~/.claude/settings.json", DetailCode: surface.DetailNotRegularFile},
 	}
+	sort.Slice(out.warns, func(i, j int) bool { return out.warns[i].Location < out.warns[j].Location })
+	if len(out.chunks) != 0 || !slices.Equal(out.warns, want) {
+		t.Errorf("non-regular files: %+v", out)
+	}
+	s, err := surface.New(source.Spec{Scope: source.ScopeMachine, Home: home})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_ = s.Scan(context.Background(), func(candidate.Chunk) bool { return true }, func(model.Warning) {})
+	if got := statusOf(s.(source.SurfaceReporter), "claude-code"); got != model.SurfaceUnreadable {
+		t.Errorf("status = %q", got)
+	}
+}
+
+// statusOf returns the status a source reports for a surface id.
+func statusOf(r source.SurfaceReporter, id string) string {
+	for _, st := range r.Surfaces() {
+		if st.SurfaceID == id {
+			return st.Status
+		}
+	}
+	return ""
 }
 
 func TestMachineTranscriptsAreStreamedPerLine(t *testing.T) {
@@ -207,7 +234,7 @@ paths:
   macos: ["~/.hist"]
   linux: ["~/.hist"]
   windows: ['%USERPROFILE%\.hist']
-parse: shell-history
+parse: ipynb
 fields: []
 docs_url: https://example.com/h
 `,
@@ -283,5 +310,162 @@ func TestSymlinkedGlobPrefixOutsideHomeIsNotRead(t *testing.T) {
 	out := scan(t, source.Spec{Scope: source.ScopeMachine, Home: home})
 	if len(out.chunks) != 0 || len(out.warns) != 0 {
 		t.Errorf("read through a symlink out of home: %+v", out)
+	}
+}
+
+// runSource scans with a source and returns what it reported, statuses included.
+func runSource(t *testing.T, spec source.Spec) (scanOut, map[string]string) {
+	t.Helper()
+	s, err := surface.New(spec)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out scanOut
+	if err := s.Scan(context.Background(), func(c candidate.Chunk) bool { out.chunks = append(out.chunks, c); return true },
+		func(w model.Warning) { out.warns = append(out.warns, w) }); err != nil {
+		t.Fatal(err)
+	}
+	st := map[string]string{}
+	for _, x := range s.(source.SurfaceReporter).Surfaces() {
+		st[x.SurfaceID] = x.Status
+	}
+	return out, st
+}
+
+func TestStatuses(t *testing.T) {
+	unixOnly(t)
+	home := t.TempDir()
+	// Before any scan every machine surface is not installed; the project-only dotenv is
+	// not listed for the machine scope.
+	_, st := runSource(t, source.Spec{Scope: source.ScopeMachine, Home: home})
+	if st["codex"] != model.SurfaceNotInstalled || st["shell-history-zsh"] != model.SurfaceNotInstalled {
+		t.Errorf("empty home statuses = %v", st)
+	}
+	if _, ok := st["dotenv"]; ok {
+		t.Errorf("dotenv listed for the machine scope: %v", st)
+	}
+	// A corrupt file and an oversized one are still found.
+	write(t, filepath.Join(home, ".codex", "config.toml"), "not = [valid\n")
+	write(t, filepath.Join(home, ".codex", "auth.json"), strings.Repeat(" ", 4096)+"{}")
+	out, st := runSource(t, source.Spec{Scope: source.ScopeMachine, Home: home, MaxBytes: 1024})
+	if st["codex"] != model.SurfaceFound || st["codex-auth"] != model.SurfaceFound || len(out.warns) != 2 {
+		t.Errorf("statuses = %v, warnings = %+v", st, out.warns)
+	}
+	// A directory where a file is expected: unreadable. A glob that matches a file: found.
+	write(t, filepath.Join(home, ".zsh_history", "inner"), "x")
+	write(t, filepath.Join(home, ".codex", "sessions", "a", "s.jsonl"), `{"payload":{"x":"abcdefghijklmnop"}}`+"\n")
+	_, st = runSource(t, source.Spec{Scope: source.ScopeMachine, Home: home})
+	if st["shell-history-zsh"] != model.SurfaceUnreadable || st["codex-transcripts"] != model.SurfaceFound {
+		t.Errorf("statuses = %v", st)
+	}
+}
+
+func TestPermissionDeniedIsUnreadable(t *testing.T) {
+	unixOnly(t)
+	if os.Geteuid() == 0 {
+		t.Skip("root reads every file")
+	}
+	home := t.TempDir()
+	p := filepath.Join(home, ".bash_history")
+	write(t, p, "ls\n")
+	if err := os.Chmod(p, 0); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(p, 0o600) })
+	out, st := runSource(t, source.Spec{Scope: source.ScopeMachine, Home: home})
+	want := model.Warning{Code: model.CodeFileUnreadable, Location: "~/.bash_history", DetailCode: "permission_denied"}
+	if st["shell-history-bash"] != model.SurfaceUnreadable || len(out.warns) != 1 || out.warns[0] != want {
+		t.Errorf("status = %v, warnings = %+v", st, out.warns)
+	}
+}
+
+func TestShellHistoryChunks(t *testing.T) {
+	unixOnly(t)
+	home := t.TempDir()
+	write(t, filepath.Join(home, ".zsh_history"), ": 1700000000:0;cd /tmp/work\n: 1700000001:0;export OPENAI_API_KEY=sk-test-abcdefgh\nBAD LINE\x00 x\n")
+	out, st := runSource(t, source.Spec{Scope: source.ScopeMachine, Home: home})
+	if len(out.warns) != 0 || st["shell-history-zsh"] != model.SurfaceFound {
+		t.Fatalf("warnings = %+v, statuses = %v", out.warns, st)
+	}
+	var fields []string
+	for _, c := range out.chunks {
+		fields = append(fields, c.Location.Field+"@"+strconv.Itoa(lineOf(c, 0))+":"+c.Location.SurfaceID)
+	}
+	want := []string{"commands[0]@1:shell-history-zsh", "commands[1]@2:shell-history-zsh"}
+	if !slices.Equal(fields, want) {
+		t.Errorf("chunks = %v, want %v", fields, want)
+	}
+	if string(out.chunks[1].Data) != "export OPENAI_API_KEY=sk-test-abcdefgh" {
+		t.Errorf("chunk data = %q", out.chunks[1].Data)
+	}
+}
+
+func TestDotenvPartialParseWarnsOnce(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, ".env"), "FOO\nBAR\nKEY=some-long-value-1\nlone='open\n")
+	write(t, filepath.Join(root, "sub", ".env.local"), "OK=another-long-value\n")
+	out, st := runSource(t, source.Spec{Scope: source.ScopeProject, Root: root, Home: t.TempDir()})
+	want := []model.Warning{{Code: model.CodeSurfaceParseFailed, Location: ".env", DetailCode: surface.DetailPartialParse}}
+	if !slices.Equal(out.warns, want) {
+		t.Errorf("warnings = %+v, want %+v", out.warns, want)
+	}
+	if len(out.chunks) != 2 || st["dotenv"] != model.SurfaceFound || st["codex"] != "" {
+		t.Errorf("chunks = %d, statuses = %v", len(out.chunks), st)
+	}
+	if string(out.chunks[0].Data) != "KEY=some-long-value-1" {
+		t.Errorf("data = %q", out.chunks[0].Data)
+	}
+}
+
+func TestProjectWalkSkipsNodeModulesAndStopsAtBudget(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, "node_modules", "pkg", ".env"), "A=value-in-node-modules\n")
+	write(t, filepath.Join(root, "deep", "node_modules", ".npmrc"), "x=value-in-node-modules\n")
+	write(t, filepath.Join(root, ".git", ".env"), "A=value-in-dot-git-dir\n")
+	write(t, filepath.Join(root, "app", ".env"), "A=value-in-the-app-dir\n")
+	out, _ := runSource(t, source.Spec{Scope: source.ScopeProject, Root: root, Home: t.TempDir()})
+	if len(out.chunks) != 1 || out.chunks[0].Location.Path != "app/.env" || len(out.warns) != 0 {
+		t.Errorf("chunks = %+v warnings = %+v", out.chunks, out.warns)
+	}
+	// A budget below the tree size stops the walk with one warning.
+	for i := range 20 {
+		write(t, filepath.Join(root, "bulk", strconv.Itoa(i), "f.txt"), "x")
+	}
+	out, _ = runSource(t, source.Spec{Scope: source.ScopeProject, Root: root, Home: t.TempDir(), MaxWalkEntries: 5})
+	want := []model.Warning{{Code: model.CodeSurfaceParseFailed, Location: ".", DetailCode: surface.DetailWalkLimit}}
+	if !slices.Equal(out.warns, want) {
+		t.Errorf("warnings = %+v, want %+v", out.warns, want)
+	}
+}
+
+func TestMachineWalkStopsAtBudget(t *testing.T) {
+	unixOnly(t)
+	home := t.TempDir()
+	for i := range 20 {
+		write(t, filepath.Join(home, ".codex", "sessions", strconv.Itoa(i), "s.jsonl"), `{"payload":{"x":"abcdefghijklmnop"}}`+"\n")
+	}
+	out, _ := runSource(t, source.Spec{Scope: source.ScopeMachine, Home: home, MaxWalkEntries: 6})
+	want := model.Warning{Code: model.CodeSurfaceParseFailed, Location: "~/.codex/sessions", DetailCode: surface.DetailWalkLimit}
+	if len(out.warns) != 1 || out.warns[0] != want || len(out.chunks) == 0 || len(out.chunks) >= 20 {
+		t.Errorf("chunks = %d, warnings = %+v", len(out.chunks), out.warns)
+	}
+}
+
+func TestProjectRootAtHomeIsSkipped(t *testing.T) {
+	home := t.TempDir()
+	write(t, filepath.Join(home, ".env"), "A=value-in-the-home-dir\n")
+	for name, spec := range map[string]source.Spec{
+		"explicit home": {Scope: source.ScopeProject, Root: home, Home: home},
+	} {
+		out, st := runSource(t, spec)
+		if len(out.chunks) != 0 || len(out.warns) != 0 || len(st) != 0 {
+			t.Errorf("%s: chunks=%d warns=%v statuses=%v", name, len(out.chunks), out.warns, st)
+		}
+	}
+	// Another root under the same home is still read.
+	sub := filepath.Join(home, "proj")
+	write(t, filepath.Join(sub, ".env"), "A=value-in-the-sub-dir\n")
+	if out, _ := runSource(t, source.Spec{Scope: source.ScopeProject, Root: sub, Home: home}); len(out.chunks) != 1 {
+		t.Errorf("sub root chunks = %d", len(out.chunks))
 	}
 }

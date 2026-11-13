@@ -196,6 +196,15 @@ func TestSchemaRejects(t *testing.T) {
 		{"bad id", func(m map[string]any) { finding(m)["id"] = "th_XYZ" }},
 		{"missing findings", func(m map[string]any) { delete(m, "findings") }},
 		{"bad grade", func(m map[string]any) { m["grade"] = "E" }},
+		{"surface status unknown", func(m map[string]any) {
+			m["surfaces_checked"] = []any{map[string]any{"surface_id": "codex", "status": "missing"}}
+		}},
+		{"surface status extra property", func(m map[string]any) {
+			m["surfaces_checked"] = []any{map[string]any{"surface_id": "codex", "status": "found", "path": "~/x"}}
+		}},
+		{"surface id not kebab", func(m map[string]any) {
+			m["surfaces_checked"] = []any{map[string]any{"surface_id": "Codex CLI", "status": "found"}}
+		}},
 		{"line 0", func(m map[string]any) {
 			finding(m)["locations"].([]any)[0].(map[string]any)["line"] = 0
 		}},
@@ -497,5 +506,27 @@ func TestEventMarshal(t *testing.T) {
 		if k != EventKind(strings.ToLower(string(k))) || strings.Contains(string(k), "_") {
 			t.Errorf("event kind %q is not kebab-case", k)
 		}
+	}
+}
+
+func TestSurfacesCheckedMarshal(t *testing.T) {
+	sch := compileSchema(t)
+	// Omitted when empty, so reports of other scans do not change.
+	b, err := json.Marshal(fullReport())
+	if err != nil || strings.Contains(string(b), "surfaces_checked") {
+		t.Fatalf("surfaces_checked present in a report without surfaces: %s (%v)", b, err)
+	}
+	r := fullReport()
+	r.SurfacesChecked = []SurfaceStatus{{SurfaceID: "codex", Status: SurfaceFound}, {SurfaceID: "cursor", Status: SurfaceNotInstalled}, {SurfaceID: "dotenv", Status: SurfaceUnreadable}}
+	b, err = json.Marshal(r)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `"surfaces_checked":[{"surface_id":"codex","status":"found"},{"surface_id":"cursor","status":"not_installed"},{"surface_id":"dotenv","status":"unreadable"}]`
+	if !strings.Contains(string(b), want) {
+		t.Errorf("JSON lacks %s:\n%s", want, b)
+	}
+	if err := validateJSON(sch, b); err != nil {
+		t.Errorf("does not validate: %v", err)
 	}
 }

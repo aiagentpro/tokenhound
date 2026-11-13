@@ -85,6 +85,7 @@ type Source struct {
 	path    string
 	name    string
 	since   string
+	scope   string
 	r       io.Reader
 }
 
@@ -116,6 +117,26 @@ func History(repo string, opts HistoryOptions) Source {
 	return Source{adapter: engine.SourceGitHistory, path: repo, since: opts.Since}
 }
 
+// MachineSurfaces scans the files coding agents keep in the user's home directory:
+// Claude Code, Codex and Cursor settings, MCP config, auth files and transcripts, shell
+// histories (bash, zsh, fish, PowerShell), and the per-user .npmrc, .yarnrc and
+// .pypirc. Locations have kind surface and the machine target; Report.SurfacesChecked
+// lists each agent as found, not installed or unreadable. The home directory comes from
+// the operating system (HOME, or USERPROFILE on Windows).
+func MachineSurfaces() Source {
+	return Source{adapter: engine.SourceSurface, scope: engine.ScopeMachine}
+}
+
+// ProjectSurfaces scans the agent files below the directory root: .env files, project
+// .npmrc, .yarnrc and .pypirc, and project agent config such as .cursor/mcp.json and
+// .claude/settings.local.json. Files are opened only through root, so a symlink cannot
+// leave it; .git and node_modules are skipped. The target is the one Path(root)
+// reports, so a file that Path also reads (a .env) gives one location, of kind
+// surface. A root that is the home directory is skipped: MachineSurfaces reads it.
+func ProjectSurfaces(root string) Source {
+	return Source{adapter: engine.SourceSurface, scope: engine.ScopeProject, path: root}
+}
+
 // Stdin scans standard input. Its locations have path "-".
 func Stdin() Source { return Reader("-", os.Stdin) }
 
@@ -133,6 +154,11 @@ func (s Source) String() string {
 	switch s.adapter {
 	case engine.SourceFS, engine.SourceGitHistory, engine.SourceGitStaged:
 		return s.path
+	case engine.SourceSurface:
+		if s.scope == engine.ScopeMachine {
+			return "surfaces"
+		}
+		return s.path
 	}
 	return s.name
 }
@@ -142,10 +168,13 @@ func (s Source) spec() (engine.SourceSpec, bool) {
 	case s.adapter == engine.SourceFS && s.path != "":
 	case (s.adapter == engine.SourceGitHistory || s.adapter == engine.SourceGitStaged) && s.path != "":
 	case s.adapter == engine.SourceStdin && s.r != nil:
+	case s.adapter == engine.SourceSurface && s.scope == engine.ScopeMachine:
+	case s.adapter == engine.SourceSurface && s.scope == engine.ScopeProject && s.path != "":
 	default:
 		return engine.SourceSpec{}, false
 	}
-	return engine.SourceSpec{Adapter: s.adapter, Path: s.path, Name: s.name, Since: s.since, Reader: s.r}, true
+	return engine.SourceSpec{Adapter: s.adapter, Path: s.path, Name: s.name, Since: s.since, Reader: s.r,
+		Scope: s.scope, Root: s.path}, true
 }
 
 // Results is a running scan.

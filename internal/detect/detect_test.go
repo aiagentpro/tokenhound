@@ -480,3 +480,66 @@ func TestConcurrentEventsOrdered(t *testing.T) {
 		}
 	}
 }
+
+// TestSurfaceAndFileLocationsCollapse covers a .env reached by the working tree source
+// (kind file) and by the dotenv surface (kind surface): one location remains, of kind
+// surface with its surface_id and field, whichever arrives first. Other kind pairs
+// never collapse.
+func TestSurfaceAndFileLocationsCollapse(t *testing.T) {
+	reg := defaultRegistry(t)
+	key, err := keygen.Key(reg, "openai", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := chunk(".env", "OPENAI_API_KEY="+key+"\n")
+	surf := file
+	surf.Location.Kind = model.LocationSurface
+	surf.Location.SurfaceID = "dotenv"
+	surf.Location.Field = "env"
+	staged := file
+	staged.Location.Kind = model.LocationStaged
+	otherLine := surf
+	otherLine.Data = []byte("\n" + string(surf.Data))
+
+	run := func(order ...candidate.Chunk) []model.Location {
+		d := newDetector(t, reg)
+		var s sink
+		for _, c := range order {
+			d.Detect(context.Background(), c, s.emit, s.event)
+		}
+		m, ok := d.Merged(s.cands[0].Finding.ID)
+		if !ok {
+			t.Fatal("Merged: not found")
+		}
+		return m.Locations
+	}
+	for name, order := range map[string][]candidate.Chunk{
+		"file then surface": {file, surf},
+		"surface then file": {surf, file},
+		"file twice":        {file, surf, file, surf},
+	} {
+		got := run(order...)
+		if len(got) != 1 || got[0].Kind != model.LocationSurface || got[0].SurfaceID != "dotenv" || got[0].Field != "env" || got[0].Line != 1 {
+			t.Errorf("%s: locations = %+v", name, got)
+		}
+	}
+	// The surface column is not the file column (the file source reports the real one),
+	// so a file location with another column still collapses.
+	moved := file
+	moved.Data = []byte("export OPENAI_API_KEY=" + key + "\n")
+	for name, order := range map[string][]candidate.Chunk{"file first": {moved, surf}, "surface first": {surf, moved}} {
+		if got := run(order...); len(got) != 1 || got[0].Kind != model.LocationSurface {
+			t.Errorf("%s: other column: %+v", name, got)
+		}
+	}
+	// A different line does not collapse; a staged location is never collapsed.
+	if got := run(file, otherLine); len(got) != 2 {
+		t.Errorf("different lines: %+v", got)
+	}
+	if got := run(staged, surf); len(got) != 2 {
+		t.Errorf("staged and surface: %+v", got)
+	}
+	if got := run(staged, file); len(got) != 2 {
+		t.Errorf("staged and file: %+v", got)
+	}
+}

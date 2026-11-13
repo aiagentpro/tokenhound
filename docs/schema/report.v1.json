@@ -18,6 +18,11 @@
       "additionalProperties": {"$ref": "#/$defs/detector_info"}
     },
     "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+    "surfaces_checked": {
+      "type": "array",
+      "description": "Every agent surface a surface scan (tokenhound agents, bare tokenhound) looked at, sorted by surface_id, so a missing agent never looks like a clean result. Omitted when no surface was scanned.",
+      "items": {"$ref": "#/$defs/surface_status"}
+    },
     "warnings": {"type": "array", "items": {"$ref": "#/$defs/warning"}},
     "grades": {"type": "array", "items": {"$ref": "#/$defs/target_grade"}},
     "grade": {"$ref": "#/$defs/grade"},
@@ -180,7 +185,16 @@
       "properties": {
         "code": {"enum": ["config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "git_not_found", "internal_error", "read_failed", "registry_entry_skipped", "surface_parse_failed", "timeout", "untrusted_config_key"]},
         "location": {"type": "string"},
-        "detail_code": {"type": "string", "pattern": "^([a-z][a-z0-9_]*)?$"}
+        "detail_code": {"type": "string", "pattern": "^([a-z][a-z0-9_]*)?$", "description": "Why, in a fixed vocabulary. surface_parse_failed uses parse_error (corrupt file, skipped), unsupported_format (no parser for the surface's format yet), partial_parse (a dotenv file had lines that are not KEY=value; they were skipped and the rest was read) and walk_limit (the search for files stopped at its entry budget). file_unreadable adds not_regular_file for a surface path that is a symlink or another non-regular file."}
+      }
+    },
+    "surface_status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["surface_id", "status"],
+      "properties": {
+        "surface_id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "The registry id of the surface, for example codex or shell-history-zsh."},
+        "status": {"enum": ["found", "not_installed", "unreadable"], "description": "found: at least one file of the surface exists and was opened (a parse failure or an oversize file is still found). unreadable: a file exists but none could be read (permission, or a symlink or other non-regular file, which is never followed). not_installed: no file exists. Statuses of one surface in several scopes merge as found, then unreadable, then not_installed."}
       }
     },
     "target_grade": {

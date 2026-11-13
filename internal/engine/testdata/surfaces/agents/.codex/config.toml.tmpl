@@ -1,0 +1,11 @@
+model = "gpt-5"
+
+[mcp_servers.search]
+command = "npx"
+args = ["-y", "search-mcp", "--token", "{{key "huggingface"}}"]
+
+[mcp_servers.search.env]
+OPENAI_API_KEY = "{{key "openai"}}"
+
+[mcp_servers.remote.http_headers]
+X-Api-Key = "{{key "xai"}}"

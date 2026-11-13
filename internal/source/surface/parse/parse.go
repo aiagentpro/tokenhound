@@ -57,13 +57,29 @@ type Node struct {
 	Kids []*Node
 }
 
+// Result is a parsed file: the root of each document in it and how many lines or
+// entries a tolerant parser skipped.
+type Result struct {
+	Roots []*Node
+	// Skipped counts the dotenv lines that were not KEY=value assignments and were left
+	// out. Other formats are strict and never skip.
+	Skipped int
+}
+
 // Parse parses data as format and returns the root of each document in it (one for
-// every format but yaml). Formats with no parser here (shell-history, ipynb, and
-// jsonl, which is read with ScanJSONL) return ErrUnsupported.
+// every format but yaml). Formats with no parser here (ipynb, and jsonl, which is read
+// with ScanJSONL) return ErrUnsupported.
 func Parse(format string, data []byte) ([]*Node, error) {
+	res, err := ParseResult(format, data)
+	return res.Roots, err
+}
+
+// ParseResult is Parse that also reports what a tolerant parser skipped.
+func ParseResult(format string, data []byte) (Result, error) {
 	var (
-		root *Node
-		err  error
+		root    *Node
+		err     error
+		skipped int
 	)
 	switch format {
 	case registry.ParseJSON:
@@ -75,23 +91,26 @@ func Parse(format string, data []byte) ([]*Node, error) {
 	case registry.ParseINI:
 		root, err = ParseINI(data)
 	case registry.ParseDotenv:
-		root, err = ParseDotenv(data)
+		root, skipped, err = ParseDotenvLines(data)
+	case registry.ParseShellHistory:
+		root, err = ParseShellHistory(data)
 	case registry.ParseYAML:
-		return ParseYAML(data)
+		roots, err := ParseYAML(data)
+		return Result{Roots: roots}, err
 	default:
-		return nil, ErrUnsupported
+		return Result{}, ErrUnsupported
 	}
 	if err != nil {
-		return nil, err
+		return Result{}, err
 	}
-	return []*Node{root}, nil
+	return Result{Roots: []*Node{root}, Skipped: skipped}, nil
 }
 
 // Supported reports whether Parse (or ScanJSONL for jsonl) can read format.
 func Supported(format string) bool {
 	switch format {
 	case registry.ParseJSON, registry.ParseJSONC, registry.ParseTOML, registry.ParseINI,
-		registry.ParseDotenv, registry.ParseYAML, registry.ParseJSONL:
+		registry.ParseDotenv, registry.ParseYAML, registry.ParseJSONL, registry.ParseShellHistory:
 		return true
 	}
 	return false

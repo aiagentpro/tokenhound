@@ -33,5 +33,5 @@ fields:
   - "projects.*.mcpServers.*.headers.*"
   - "projects.*.mcpServers.*.args[]"
 docs_url: https://docs.claude.com/en/docs/claude-code/settings
-note: "permissions.allow[] holds the commands approved with 'don't ask again'; they are scanned whole."
+note: "permissions.allow[] holds the commands approved with 'don't ask again'; they are scanned whole. tested_version comes from vendor docs, not an install, and is unconfirmed."
 tested_version: "2.0"

@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# .env files below the scan root (project tier only, on every OS). A line that is not
+# KEY=value is skipped and the file gets one surface_parse_failed warning (partial_parse).
+id: dotenv
+name: dotenv files
+paths:
+  macos:
+    - "**/.env"
+    - "**/.env.*"
+  linux:
+    - "**/.env"
+    - "**/.env.*"
+  windows:
+    - "**/.env"
+    - "**/.env.*"
+parse: dotenv
+fields:
+  - "*"
+docs_url: https://github.com/motdotla/dotenv#readme
+note: "tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "16"

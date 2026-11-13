@@ -2,8 +2,10 @@ package surface_test
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 
+	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/source/surface"
 )
 
@@ -127,6 +129,63 @@ func TestDisplayPath(t *testing.T) {
 		got, ok := surface.DisplayPath(tc.abs, tc.home, tc.windows)
 		if got != tc.want || ok != tc.ok {
 			t.Errorf("DisplayPath(%q, %q) = %q, %v; want %q, %v", tc.abs, tc.home, got, ok, tc.want, tc.ok)
+		}
+	}
+}
+
+// TestResolveRegistrySurfaces resolves every path of every embedded surface for all
+// three operating systems: each one is a machine or project pattern that resolves to an
+// absolute path (or a **/ pattern), and a machine path stays under the home directory.
+func TestResolveRegistrySurfaces(t *testing.T) {
+	reg, _, err := registry.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	envs := map[string]surface.Env{
+		"darwin":  env("darwin", "/Users/dev", nil),
+		"linux":   env("linux", "/home/dev", nil),
+		"windows": env("windows", `C:\Users\dev`, map[string]string{"APPDATA": `C:\Users\dev\AppData\Roaming`, "LOCALAPPDATA": `C:\Users\dev\AppData\Local`}),
+	}
+	home := map[string]string{"darwin": "/Users/dev", "linux": "/home/dev", "windows": "C:/Users/dev"}
+	want := map[string]map[string]string{
+		"cursor-settings": {
+			"darwin":  "/Users/dev/Library/Application Support/Cursor/User/settings.json",
+			"linux":   "/home/dev/.config/Cursor/User/settings.json",
+			"windows": "C:/Users/dev/AppData/Roaming/Cursor/User/settings.json",
+		},
+		"shell-history-powershell": {
+			"darwin":  "/Users/dev/.local/share/powershell/PSReadLine/ConsoleHost_history.txt",
+			"linux":   "/home/dev/.local/share/powershell/PSReadLine/ConsoleHost_history.txt",
+			"windows": "C:/Users/dev/AppData/Roaming/Microsoft/Windows/PowerShell/PSReadLine/ConsoleHost_history.txt",
+		},
+		"shell-history-zsh": {"darwin": "/Users/dev/.zsh_history", "linux": "/home/dev/.zsh_history", "windows": "C:/Users/dev/.zsh_history"},
+		"codex-auth":        {"darwin": "/Users/dev/.codex/auth.json", "linux": "/home/dev/.codex/auth.json", "windows": "C:/Users/dev/.codex/auth.json"},
+	}
+	for _, s := range reg.Surfaces() {
+		for goos, e := range envs {
+			machine, project := 0, 0
+			for _, raw := range s.Paths.For(goos) {
+				p, ok := surface.Resolve(raw, e)
+				if !ok {
+					t.Errorf("%s %s: %q does not resolve", s.ID, goos, raw)
+					continue
+				}
+				switch p.Tier {
+				case surface.TierMachine:
+					machine++
+					if !strings.HasPrefix(p.Prefix, home[goos]+"/") {
+						t.Errorf("%s %s: %q resolved to %q, outside home", s.ID, goos, raw, p.Prefix)
+					}
+					if exp, ok := want[s.ID][goos]; ok && machine == 1 && p.Prefix != exp {
+						t.Errorf("%s %s: %q resolved to %q, want %q", s.ID, goos, raw, p.Prefix, exp)
+					}
+				case surface.TierProject:
+					project++
+				}
+			}
+			if machine+project == 0 {
+				t.Errorf("%s %s: no usable path", s.ID, goos)
+			}
 		}
 	}
 }

@@ -1,13 +1,52 @@
 # Agent surfaces
 
 Coding agents copy keys into their own files: Claude Code settings, the "don't ask again"
-allowlist, MCP config and session transcripts. TokenHound describes those files in a surface
-registry (`registry/surfaces/<id>.yaml`, validated by `registry/schema/surface.json`, embedded in
-the binary) and reads them with the `surface` source adapter.
+allowlist, MCP config, session transcripts, shell histories, `.env` and `.npmrc` files.
+TokenHound describes those files in a surface registry (`registry/surfaces/<id>.yaml`,
+validated by `registry/schema/surface.json`, embedded in the binary) and reads them with the
+`surface` source adapter.
 
-This page covers the registry format, the parse formats and how entries become findings. The
-`tokenhound agents` command and the bare `tokenhound` scan that use surfaces arrive in a later
-release; the adapter is wired into the engine (`engine.SourceSurface`) today.
+This page covers the registry format, the parse formats, how entries become findings, and the
+commands that use surfaces: `tokenhound agents`, the bare `tokenhound` scan and
+`tokenhound providers --surfaces`.
+
+## Commands
+
+- `tokenhound agents` scans the machine surfaces only (`tokenhound.MachineSurfaces()`): no
+  repository and no git history. The terminal output starts with an "Agents checked" table of
+  every machine surface (id, name, and `found`, `not installed` or `unreadable`), followed by
+  the normal scan summary, so a missing agent never looks like a clean result. `--format json`
+  is the Report with `surfaces_checked`. It takes `--no-verify`, `--deterministic`,
+  `--include-test-keys`, `-o`, `--fail-on-*` and `--timeout` like `scan`, with the same exit
+  codes.
+- `tokenhound` with no command scans the machine surfaces plus the current repository. Inside a
+  git work tree (checked from the working directory) it adds the project surfaces
+  (`tokenhound.ProjectSurfaces(".")`) and the working tree (`Path(".")`); history is scanned only
+  with `--history` (and `--since`, `--staged`), so the meta line says `history not scanned: add
+  --history`. Project config (`tokenhound.yaml`) is resolved from the working directory under the
+  usual trust tiers. Outside a git repo it scans the machine surfaces only, prints `Not in a git
+  repo: scanned this machine's agent surfaces only.` to stderr (not with `--quiet`) and the meta
+  line says `repo not scanned`. It takes the flags of `scan`; `--format` is `terminal` or `json`.
+  `tokenhound --help` and `tokenhound help` still print help.
+- `tokenhound providers --surfaces` lists each surface id, name, parse format and its path
+  patterns for macOS, Linux and Windows, sorted by id; `--format json` prints
+  `{"surfaces": [{"id", "name", "parse", "paths": {"macos", "linux", "windows"}}]}`. It cannot
+  be combined with `--spend`.
+
+## surfaces_checked
+
+A scan with a surface source adds `surfaces_checked` to the Report (`docs/schema/report.v1.json`,
+still schema version 1): `[{"surface_id": "codex", "status": "found"}]`, sorted by id and
+omitted when no surface was scanned. A surface is:
+
+- `found` when at least one of its files exists and was opened (a file that failed to parse or
+  was too large is still found);
+- `unreadable` when a file exists but none could be read: a permission error, or a symlink or
+  other non-regular file where a file is expected (never followed; one `file_unreadable`
+  warning, detail `permission_denied` or `not_regular_file`);
+- `not_installed` otherwise.
+
+Machine and project scopes merge per surface id: found beats unreadable beats not installed.
 
 ## A surface entry
 
@@ -36,14 +75,17 @@ binary has never heard of skips that entry with a `registry_entry_skipped` warni
 - A pattern starting with `~` is machine tier: `~` is the home directory. Windows entries use
   `%USERPROFILE%`, `%APPDATA%` and `%LOCALAPPDATA%`. A pattern that does not resolve to an
   absolute path for that OS (an unset `%APPDATA%`, say) is skipped silently.
-- A pattern starting with `**/` is project tier, matched below the scan root.
+- A pattern starting with `**/` is project tier, matched below the scan root. A project scan
+  whose root is the home directory is skipped (the machine scope already reads it).
 - `**` matches any number of directories and only expands below the literal prefix of its
   pattern, never up or outside it. Symlinks are never followed and only regular files are read.
 - Machine locations are reported `~/`-prefixed with forward slashes on every OS, relative to the
   home directory (a resolved file outside home is skipped). Project locations are relative to
   the scan root.
 - Project-tier files are listed and opened through `os.OpenRoot(scanRoot)`, so a symlink or `..`
-  cannot leave the root; the walk skips `.git` and symlinks. Machine-tier files are opened by
+  cannot leave the root; the walk skips `.git`, `node_modules` and symlinks, and walks the tree
+  once for all surfaces. A walk (the project tree, or one machine `**` pattern) stops after
+  200000 entries with one `surface_parse_failed` warning, detail `walk_limit`. Machine-tier files are opened by
   absolute path after an `Lstat` regular-file check.
 
 ## Field selectors
@@ -71,7 +113,12 @@ leaves) are skipped, since no supported key is that short.
   across two servers do not.
 - Every Location is `{target, kind: surface, surface_id, path, line, field}`. `line` is the real
   line of the value in the file (for jsonl, the line of the record). Line breaks inside a value
-  are read as spaces. `column` is not the file column.
+  are read as spaces. `column` is not the file column (it is 1).
+- A file the working tree source also reads (a `.env` below the scan root) is reported by both
+  sources. When the target, path, line, commit, layer and cell are the same, the two locations
+  collapse into one that keeps `kind: surface`, `surface_id` and `field`, whichever source
+  arrives first. The column is not compared, because a surface location has no file column.
+  Other kind pairs (staged, commit, archive) never collapse.
 - Machine surfaces use the target `{kind: machine, id: local, visibility: unknown}`. Project
   surfaces use the repo target the working tree source computes for the same root.
 
@@ -82,18 +129,58 @@ leaves) are skipped, since no supported key is that short.
   `file_too_large` warning covers the file.
 - A corrupt file (or, for jsonl, any malformed line) gives one `surface_parse_failed` warning
   with detail `parse_error`, located at the display path. A surface whose format has no parser
-  in this binary yet (`shell-history`, `ipynb`) gives `surface_parse_failed` with detail
-  `unsupported_format`, located at the surface id.
+  in this binary yet (`ipynb`) gives `surface_parse_failed` with detail `unsupported_format`,
+  located at the surface id.
+- A dotenv file skips the lines that are not `KEY=value` (a bare `KEY`, an unterminated quote,
+  text after a closing quote), still emits the entries it parsed and gives one
+  `surface_parse_failed` warning with detail `partial_parse`. The toml and ini parsers are
+  strict and reject the whole file with `parse_error`. A `.yarnrc` in yarn classic's
+  `key value` form therefore gives `parse_error`.
 - Warnings never carry file content or parser error text. A missing agent gives no output and no
   warning. The scan always continues.
 - Parsers cap nesting at 64 levels and a file at about a million values, and every parser has a
   fuzz target (`make fuzz`).
 
-## Claude Code
+## Shell history
 
-| File | Format | Fields |
-|------|--------|--------|
-| `~/.claude/settings.json`, `~/.claude/settings.local.json` | json | `permissions.allow[]`, `env.*`, `apiKeyHelper`, `mcpServers.*.env.*` |
-| `**/.claude/settings.local.json` (project tier) | json | same |
-| `~/.claude.json` | json | `mcpServers.*.env.*`, `.headers.*`, `.args[]`, and the same under `projects.*` |
-| `~/.claude/projects/**/*.jsonl` | jsonl | `message.content.**` |
+The `shell-history` format has one tolerant per-line grammar for every shell, so each dialect
+keeps its own surface id and file but shares one reader. The parse result is one object with the
+array `commands`; every command is one string with the real 1-based line it starts on, and its
+field is `commands[N]` (N is the command index, not the line).
+
+| Dialect | Lines read |
+|---------|------------|
+| bash | plain lines; a `#<digits>` timestamp line is skipped |
+| zsh | `: <ts>:<elapsed>;cmd` (prefix stripped) and plain lines |
+| fish | `- cmd: <text>` (`\\` and `\n` unescaped); `when:`, `paths:` and the path list under an entry are skipped |
+| PowerShell | plain lines |
+
+A line ending in an odd number of backslashes continues on the next line; the lines join into
+one command that keeps the first line number. Malformed lines (a NUL byte, over 1 MiB, an empty
+command) are skipped and never fail the file. Only the default paths are read, never `$HISTFILE`
+or another environment-derived path.
+
+## Claude Code, Codex, Cursor and the rest
+
+`tested_version` values come from vendor docs, not from an install, and are unconfirmed. That
+includes the Claude Code value `2.0`.
+
+| Surface id | Files | Format | Fields |
+|------------|-------|--------|--------|
+| `claude-code` | `~/.claude/settings.json`, `~/.claude/settings.local.json`, `**/.claude/settings.local.json` (project) | json | `permissions.allow[]`, `env.*`, `apiKeyHelper`, `mcpServers.*.env.*` |
+| `claude-code` | `~/.claude.json` | json | `mcpServers.*.env.*`, `.headers.*`, `.args[]`, and the same under `projects.*` |
+| `claude-code-transcripts` | `~/.claude/projects/**/*.jsonl` | jsonl | `message.content.**` |
+| `codex` | `~/.codex/config.toml` | toml | `mcp_servers.*.env.*`, `.args[]`, `.http_headers.*`, `.bearer_token` |
+| `codex-auth` | `~/.codex/auth.json` | json | `OPENAI_API_KEY`, `tokens.**` |
+| `codex-transcripts` | `~/.codex/sessions/**/*.jsonl` | jsonl | `payload.**` |
+| `cursor` | `~/.cursor/mcp.json`, `**/.cursor/mcp.json` (project) | json | `mcpServers.*.env.*`, `.headers.*`, `.args[]` |
+| `cursor-settings` | user `settings.json`: `~/Library/Application Support/Cursor/User` (macOS), `~/.config/Cursor/User` (Linux), `%APPDATA%\Cursor\User` (Windows) | jsonc | `**` (every string) |
+| `shell-history-bash` | `~/.bash_history` | shell-history | `commands[]` |
+| `shell-history-zsh` | `~/.zsh_history`, `~/.zhistory` | shell-history | `commands[]` |
+| `shell-history-fish` | `~/.local/share/fish/fish_history` | shell-history | `commands[]` |
+| `shell-history-powershell` | `%APPDATA%\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt` (Windows), `~/.local/share/powershell/PSReadLine/ConsoleHost_history.txt` (macOS, Linux) | shell-history | `commands[]` |
+| `dotenv` | `**/.env`, `**/.env.*` (project tier, every OS) | dotenv | `*` |
+| `npmrc` | `~/.npmrc`, `~/.yarnrc`, `~/.pypirc` and `**/` of each (project tier) | ini | `*` and `*.*` (top-level and per-section values) |
+
+On Windows the home entries of the table use `%USERPROFILE%`; bash and zsh history are also
+listed there for Git Bash. `tokenhound providers --surfaces` prints the exact patterns per OS.

@@ -81,18 +81,24 @@ func fixtureRegistry(t *testing.T) *registry.Registry {
 	return reg
 }
 
-// testDeps pins build, toolchain and OS values and uses loader for the registry.
+// testDeps pins build, toolchain and OS values and uses loader for the registry. The
+// environment is empty and there is no user config directory, so config resolution
+// is hermetic (CI sets CI=true in the real environment).
 func testDeps(loader func() (*registry.Registry, []registry.Warning, error)) deps {
 	return deps{
-		buildInfo:    func() (string, string, string) { return "1.2.3", "abc123", "2026-11-13T00:00:00Z" },
-		goVersion:    "go1.27.0",
-		goos:         "linux",
-		goarch:       "amd64",
-		loadRegistry: loader,
-		stdin:        strings.NewReader(""),
-		scan:         scanReport,
+		buildInfo:     func() (string, string, string) { return "1.2.3", "abc123", "2026-11-13T00:00:00Z" },
+		goVersion:     "go1.27.0",
+		goos:          "linux",
+		goarch:        "amd64",
+		loadRegistry:  loader,
+		stdin:         strings.NewReader(""),
+		scan:          scanReport,
+		lookupEnv:     func(string) (string, bool) { return "", false },
+		userConfigDir: func() (string, error) { return "", errNoUserDir },
 	}
 }
+
+var errNoUserDir = errors.New("no user config directory in tests")
 
 func fixedLoader(reg *registry.Registry, warnings ...registry.Warning) func() (*registry.Registry, []registry.Warning, error) {
 	return func() (*registry.Registry, []registry.Warning, error) { return reg, warnings, nil }
@@ -278,11 +284,21 @@ func TestUsageErrors(t *testing.T) {
 	}
 }
 
+// emptyConfig writes a valid config file and returns its path.
+func emptyConfig(t *testing.T) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "tokenhound.yaml")
+	if err := os.WriteFile(p, []byte("version: 1\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
 func TestGlobalFlagsOnEveryVerb(t *testing.T) {
 	d := testDeps(fixedLoader(fixtureRegistry(t)))
 	flags := [][]string{
 		{"--format", "terminal"},
-		{"--config", "tokenhound.yaml"},
+		{"--config", emptyConfig(t)},
 		{"--no-verify"},
 		{"--deterministic"},
 		{"--no-color"},
@@ -313,11 +329,12 @@ func TestGlobalFlagsOnEveryVerb(t *testing.T) {
 func TestStoredGlobals(t *testing.T) {
 	a := newApp(&bytes.Buffer{}, &bytes.Buffer{}, testDeps(fixedLoader(fixtureRegistry(t))))
 	root := a.root()
-	root.SetArgs([]string{"version", "--config", "c.yaml", "--no-verify", "--deterministic", "--no-color", "--plain", "--quiet", "-v", "--log-format", "json"})
+	cfg := emptyConfig(t)
+	root.SetArgs([]string{"version", "--config", cfg, "--no-verify", "--deterministic", "--no-color", "--plain", "--quiet", "-v", "--log-format", "json"})
 	if err := root.Execute(); err != nil {
 		t.Fatal(err)
 	}
-	want := globals{format: "terminal", config: "c.yaml", noVerify: true, deterministic: true, noColor: true, plain: true, quiet: true, verbose: true, logFormat: "json"}
+	want := globals{format: "terminal", config: cfg, noVerify: true, deterministic: true, noColor: true, plain: true, quiet: true, verbose: true, logFormat: "json"}
 	if a.flags != want {
 		t.Errorf("globals = %+v, want %+v", a.flags, want)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"io/fs"
+	"math"
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/stagereg"
@@ -33,6 +34,40 @@ type Spec struct {
 	Reader io.Reader
 	// FS replaces the operating system file system rooted at Path (tests only).
 	FS fs.FS
+	// MaxBytes is the largest file or stream read; larger ones are skipped with a
+	// file_too_large warning. 0 or less means DefaultMaxBytes.
+	MaxBytes int64
+}
+
+// DefaultMaxBytes is the file size limit when Spec.MaxBytes is not set (10 MiB).
+const DefaultMaxBytes = 10 << 20
+
+// DetailSizeLimit is the detail code of a file_too_large warning.
+const DetailSizeLimit = "size_limit"
+
+// Limit returns s.MaxBytes, or DefaultMaxBytes when it is not set.
+func (s Spec) Limit() int64 {
+	if s.MaxBytes <= 0 {
+		return DefaultMaxBytes
+	}
+	return s.MaxBytes
+}
+
+// ReadLimited reads r up to limit bytes. It reports tooLarge, with no data, when r
+// holds more than limit bytes. A limit at or above math.MaxInt64 reads as
+// math.MaxInt64 - 1 so that limit+1 cannot overflow.
+func ReadLimited(r io.Reader, limit int64) (data []byte, tooLarge bool, err error) {
+	if limit == math.MaxInt64 {
+		limit = math.MaxInt64 - 1
+	}
+	data, err = io.ReadAll(io.LimitReader(r, limit+1))
+	if err != nil {
+		return nil, false, err
+	}
+	if int64(len(data)) > limit {
+		return nil, true, nil
+	}
+	return data, false, nil
 }
 
 // Factory builds a Source from a Spec. It returns an error when the spec cannot be

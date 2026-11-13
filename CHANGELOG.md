@@ -65,9 +65,45 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `make leak-test` (also a CI job on Linux, macOS and Windows) fails if any output or
   debug log contains more than 10 characters of a generated key; `make self-scan`
   (also a CI job) scans this repository and fails on any unsuppressed finding.
+- Configuration: `tokenhound.yaml` (project tier, or `--config`), the user file
+  `<user config dir>/tokenhound/config.yaml`, `TOKENHOUND_*` environment variables
+  and flags, resolved once with that precedence by the new public `config.Load` into
+  `tokenhound.Options`, which gains typed `Verify`, `FailOn`, `Grade`, `Limits`,
+  `Network`, `Hook`, `Alerts`, `Ping` and `Warnings` fields. The published schema
+  `docs/schema/config.v1.json` lists every key; a missing `version` means 1 and any
+  other version exits 2. Schema errors print as `file:line: field: message` and fail
+  every verb with exit 2. Trust tiers: `network.*`, `alerts.*`, `hook.*` and `ping`
+  are honoured only from the user tier; a project file may not disable verification,
+  set `timeout`, lower a `limits.*` value or `verify.timeout`, raise a limit above
+  4x its default, or raise `grade.f_threshold_usd_per_day` or
+  `verify.max_concurrency`; a project `fail_on` may only tighten (unioned on top of
+  every layer, flags included); `${NAME}` expands only in the user tier (also inside
+  one-line `{ ... }` mappings, so the documented example parses as written) and
+  project paths must stay inside the root;
+  ignored values become `untrusted_config_key` and `config_path_outside_root`
+  warnings in the log and the Report. The library never reads config or env itself.
+- `scan` exits 1 per `fail_on`: statuses, `min_dollars_at_risk` (a missing amount
+  counts as 0) and warning codes; with `CI=true`, `fail_on.warnings` defaults to
+  `[timeout]`. New scan flags `--fail-on-status`, `--fail-on-warnings`,
+  `--fail-on-min-dollars` and `--timeout`; `--no-verify` and `--config` (paths inside
+  it resolve against the scan root) are wired, and `--no-verify=false` changes nothing. Config files
+  must be regular files: a FIFO, device or directory is a config error, never a hang.
+  Durations must be greater than 0, and `verify.timeout` and `alerts.timeout` at most
+  `5m`. An empty `TOKENHOUND_*` variable counts as unset (an empty
+  `TOKENHOUND_FAIL_ON_WARNINGS` still means no codes), and an empty
+  `--fail-on-status` is a usage error.
+- `limits.max_file_bytes` (default 10 MiB) bounds every file and stdin read; larger
+  input is skipped with a `file_too_large` warning and not counted as scanned (add
+  `file_too_large` to `fail_on.warnings` to fail on it). The schema caps every
+  `limits.*` key (for example `max_file_bytes` at 1 GiB) and
+  `verify.max_concurrency` (64) in every tier. `tokenhound help` and `--help` never load config, so a broken config cannot
+  block help.
 
 ### Changed
 
+- The registry's YAML parsing, schema validation and `file:line: field: message`
+  issues moved to `internal/yamlschema`, shared with the config loader; registry
+  output is unchanged.
 - The Finding and Report model moved to the public `model` package; the root
   package re-exports every identifier with type aliases, so existing code compiles
   unchanged. New lint rules keep `model` a leaf and keep internal packages off the

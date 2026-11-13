@@ -363,11 +363,29 @@ const (
 	CodeRegistryEntrySkipped = "registry_entry_skipped"
 	// CodeTimeout is a scan stopped by its timeout with partial results.
 	CodeTimeout = "timeout"
+	// CodeUntrustedConfigKey is a project-tier config value that was not honoured as
+	// written. The detail says why: project_tier (a key only the user tier may set:
+	// network.*, alerts.*, hook.*, ping), gate_loosening (verification off, timeout,
+	// a lower limits.* or verify.timeout, a higher grade.f_threshold_usd_per_day or
+	// verify.max_concurrency), project_limit_cap (a limit raised above 4x its
+	// default) and fail_on_loosening (a fail_on that would loosen the policy) mean
+	// the value was ignored; env_reference means a ${NAME} reference was kept as a
+	// literal, not expanded.
+	CodeUntrustedConfigKey = "untrusted_config_key"
+	// CodeConfigPathOutsideRoot is a project config path that escapes the project
+	// root (absolute or with ..); it was ignored.
+	CodeConfigPathOutsideRoot = "config_path_outside_root"
+	// CodeFileTooLarge is a file or stream larger than limits.max_file_bytes; it was
+	// skipped.
+	CodeFileTooLarge = "file_too_large"
 )
 
 // WarningCodes returns every documented warning code, sorted.
 func WarningCodes() []string {
-	codes := []string{CodeFileUnreadable, CodeInternalError, CodeReadFailed, CodeRegistryEntrySkipped, CodeTimeout}
+	codes := []string{
+		CodeConfigPathOutsideRoot, CodeFileTooLarge, CodeFileUnreadable, CodeInternalError,
+		CodeReadFailed, CodeRegistryEntrySkipped, CodeTimeout, CodeUntrustedConfigKey,
+	}
 	slices.Sort(codes)
 	return codes
 }

@@ -92,6 +92,11 @@ type Config struct {
 	Adapters Adapters
 	// Workers is the number of workers per concurrent stage; 0 means GOMAXPROCS.
 	Workers int
+	// MaxFileBytes is the largest file or stream a source reads; larger ones are
+	// skipped with a file_too_large warning. 0 or less means the source default.
+	MaxFileBytes int64
+	// ExtraWarnings are added to the Report as they are (config warnings).
+	ExtraWarnings []model.Warning
 }
 
 // Errors returned by Start.
@@ -176,7 +181,7 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 		if !ok {
 			return nil, fmt.Errorf("%w: source %d: %w", ErrSource, i, ErrUnknownAdapter)
 		}
-		s, err := f(source.Spec{Path: spec.Path, Name: spec.Name, Reader: spec.Reader, FS: spec.FS})
+		s, err := f(source.Spec{Path: spec.Path, Name: spec.Name, Reader: spec.Reader, FS: spec.FS, MaxBytes: cfg.MaxFileBytes})
 		if err != nil {
 			return nil, fmt.Errorf("%w: source %d: %w", ErrSource, i, err)
 		}
@@ -480,7 +485,8 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 	}
 	rep.Grades, rep.Grade, rep.GradeReasons = r.st.grader.Grade(findings, targets)
 
-	rep.Warnings = append(slices.Clone(r.regWarns), srcWarnings...)
+	rep.Warnings = append(slices.Clone(r.regWarns), r.cfg.ExtraWarnings...)
+	rep.Warnings = append(rep.Warnings, srcWarnings...)
 
 	toolVersion := r.cfg.ToolVersion
 	if toolVersion == "" {

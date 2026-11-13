@@ -3,7 +3,10 @@ package source
 import (
 	"context"
 	"errors"
+	"math"
+	"strings"
 	"testing"
+	"testing/iotest"
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/model"
@@ -40,5 +43,30 @@ func TestStopped(t *testing.T) {
 	<-ctx.Done()
 	if err := Stopped(ctx); !errors.Is(err, context.DeadlineExceeded) {
 		t.Errorf("Stopped(expired ctx) = %v", err)
+	}
+}
+
+func TestReadLimited(t *testing.T) {
+	for _, tc := range []struct {
+		in       string
+		tooLarge bool
+	}{{"abc", false}, {"abcd", true}, {"", false}} {
+		data, tooLarge, err := ReadLimited(strings.NewReader(tc.in), 3)
+		if err != nil || tooLarge != tc.tooLarge || (!tooLarge && string(data) != tc.in) || (tooLarge && data != nil) {
+			t.Errorf("%q: data=%q tooLarge=%v err=%v", tc.in, data, tooLarge, err)
+		}
+	}
+	if _, _, err := ReadLimited(iotest.ErrReader(errors.New("boom")), 3); err == nil {
+		t.Error("read error lost")
+	}
+	if (Spec{}).Limit() != DefaultMaxBytes || (Spec{MaxBytes: 5}).Limit() != 5 {
+		t.Error("Limit")
+	}
+}
+
+func TestReadLimitedMaxInt64(t *testing.T) {
+	data, tooLarge, err := ReadLimited(strings.NewReader("abc"), math.MaxInt64)
+	if err != nil || tooLarge || string(data) != "abc" {
+		t.Fatalf("MaxInt64 limit: data=%q tooLarge=%v err=%v", data, tooLarge, err)
 	}
 }

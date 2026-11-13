@@ -34,6 +34,7 @@ type Source struct {
 	only   string // when set, the single slash path to read instead of walking
 	name   string
 	target model.Target
+	limit  int64
 }
 
 // New returns the fs source for spec.Path. With spec.FS set, that file system is the
@@ -43,7 +44,7 @@ func New(spec source.Spec) (source.Source, error) {
 	if spec.Path == "" {
 		return nil, ErrNoPath
 	}
-	s := &Source{name: filepath.ToSlash(spec.Path)}
+	s := &Source{name: filepath.ToSlash(spec.Path), limit: spec.Limit()}
 	var (
 		root string
 		read func(string) ([]byte, error)
@@ -130,17 +131,40 @@ func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn
 	return err
 }
 
-// file reads one file and emits it. It returns false when the scan is stopping.
+// file reads one file and emits it. A file larger than the limit is skipped with a
+// file_too_large warning, checked on its size before reading and again on what was
+// read (it may grow). It returns false when the scan is stopping.
 func (s *Source) file(p string, emit func(candidate.Chunk) bool, warn func(model.Warning)) bool {
-	data, err := iofs.ReadFile(s.fsys, p)
+	data, tooLarge, err := s.read(p)
 	if err != nil {
 		warn(warnx.From(warnx.New(model.CodeFileUnreadable, p, err)))
+		return true
+	}
+	if tooLarge {
+		warn(warnx.From(warnx.WithDetail(model.CodeFileTooLarge, p, source.DetailSizeLimit, nil)))
 		return true
 	}
 	return emit(candidate.Chunk{
 		Location: model.Location{Target: s.target, Kind: model.LocationFile, Path: p},
 		Data:     data,
 	})
+}
+
+// read reads the file at slash path p, bounded by the limit.
+func (s *Source) read(p string) ([]byte, bool, error) {
+	f, err := s.fsys.Open(p)
+	if err != nil {
+		return nil, false, err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, false, err
+	}
+	if info.Size() > s.limit {
+		return nil, true, nil
+	}
+	return source.ReadLimited(f, s.limit)
 }
 
 // originID returns the normalised origin remote of the repository at the root, or ""

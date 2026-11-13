@@ -433,6 +433,9 @@ func unencodable() *tokenhound.Report {
 	return &tokenhound.Report{Findings: []tokenhound.Finding{{ID: "th_1", Status: tokenhound.StatusDead, DollarsAtRiskPerDay: &neg}}}
 }
 
+// liveOnly is the default fail_on outside CI.
+var liveOnly = tokenhound.FailOn{Statuses: []tokenhound.Status{tokenhound.StatusLive}}
+
 func TestFailOn(t *testing.T) {
 	f := func(status tokenhound.Status, suppressed bool) tokenhound.Finding {
 		return tokenhound.Finding{ID: "th_1", Provider: "openai", Redacted: "sk-pro...a1b2 (51)", Status: status, Suppressed: suppressed}
@@ -454,7 +457,7 @@ func TestFailOn(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			rep := &tokenhound.Report{Findings: tt.findings}
-			if got := exitCode(rep, defaultFailOn()); got != tt.want {
+			if got := exitCode(rep, liveOnly); got != tt.want {
 				t.Errorf("exitCode = %d, want %d", got, tt.want)
 			}
 			d := scanDeps(t)
@@ -470,7 +473,7 @@ func TestFailOn(t *testing.T) {
 			}
 		})
 	}
-	if exitCode(nil, defaultFailOn()) != ExitOK {
+	if exitCode(nil, liveOnly) != ExitOK {
 		t.Error("nil report")
 	}
 	if (&exitError{code: 1}).Error() != "exit 1" {

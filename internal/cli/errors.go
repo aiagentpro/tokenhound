@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"strconv"
+	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -29,6 +30,12 @@ func usageErrorf(format string, args ...any) error {
 type exitError struct{ code int }
 
 func (e *exitError) Error() string { return "exit " + strconv.Itoa(e.code) }
+
+// configError is a configuration that cannot be used: one "Error: <issue>" line per
+// issue without a usage line, exit 2. Issues never carry config values.
+type configError struct{ lines []string }
+
+func (e *configError) Error() string { return strings.Join(e.lines, "\n") }
 
 // fatalError is a runtime failure: printed as one line without a usage line, exit 2.
 type fatalError struct{ msg string }

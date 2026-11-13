@@ -3,8 +3,6 @@ package registry
 import (
 	"bytes"
 	"encoding/json"
-	"errors"
-	"fmt"
 	"io"
 	"io/fs"
 	"maps"
@@ -16,11 +14,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/goccy/go-yaml"
 	"github.com/goccy/go-yaml/ast"
-	"github.com/goccy/go-yaml/parser"
 	"github.com/santhosh-tekuri/jsonschema/v6"
-	"github.com/santhosh-tekuri/jsonschema/v6/kind"
+
+	"github.com/aiagentpro/tokenhound/internal/yamlschema"
 )
 
 // Paths inside the registry file system.
@@ -143,20 +140,6 @@ func compileProviderSchema(fsys fs.FS, iss *issues) *jsonschema.Schema {
 	return sch
 }
 
-func compileSchema(url string, data []byte) (*jsonschema.Schema, error) {
-	doc, err := jsonschema.UnmarshalJSON(bytes.NewReader(data))
-	if err != nil {
-		return nil, err
-	}
-	c := jsonschema.NewCompiler()
-	c.DefaultDraft(jsonschema.Draft2020)
-	c.AssertFormat()
-	if err := c.AddResource(url, doc); err != nil {
-		return nil, err
-	}
-	return c.Compile(url)
-}
-
 // providerFiles lists the provider files to load, sorted by name.
 func providerFiles(fsys fs.FS, iss *issues) ([]string, bool) {
 	entries, err := fs.ReadDir(fsys, providersDir)
@@ -199,101 +182,6 @@ func readFile(fsys fs.FS, name, file string, iss *issues) ([]byte, bool) {
 	return buf.Bytes(), true
 }
 
-// yamlDoc is one parsed YAML document: its AST for line numbers and its value in
-// JSON form for validation and decoding.
-type yamlDoc struct {
-	body ast.Node
-	json []byte
-	val  any
-}
-
-func parseYAML(data []byte, file string, iss *issues) (yamlDoc, bool) {
-	f, err := parser.ParseBytes(data, 0)
-	if err != nil {
-		iss.add(file, yamlErrLine(err), rootField, "invalid YAML syntax")
-		return yamlDoc{}, false
-	}
-	var body ast.Node
-	if len(f.Docs) > 1 {
-		iss.add(file, nodeLine(f.Docs[1]), rootField, "file must contain a single YAML document")
-		return yamlDoc{}, false
-	}
-	if len(f.Docs) == 1 {
-		body = f.Docs[0].Body
-	}
-	// Anchors and aliases are rejected before expansion, so a small file cannot
-	// expand into a huge value (billion laughs).
-	if body != nil {
-		if line, ok := firstAnchorOrAlias(body); ok {
-			iss.add(file, line, rootField, "anchors and aliases are not allowed")
-			return yamlDoc{}, false
-		}
-	}
-	var v any
-	if body != nil {
-		if err := yaml.NodeToValue(body, &v); err != nil {
-			iss.add(file, yamlErrLine(err), rootField, "invalid YAML value")
-			return yamlDoc{}, false
-		}
-	}
-	js, err := json.Marshal(v)
-	if err != nil {
-		iss.add(file, nodeLine(body), rootField, "value cannot be represented as JSON")
-		return yamlDoc{}, false
-	}
-	inst, err := jsonschema.UnmarshalJSON(bytes.NewReader(js))
-	if err != nil {
-		iss.add(file, nodeLine(body), rootField, "value cannot be represented as JSON")
-		return yamlDoc{}, false
-	}
-	return yamlDoc{body: body, json: js, val: inst}, true
-}
-
-// firstAnchorOrAlias returns the line of the first anchor or alias node in body.
-func firstAnchorOrAlias(body ast.Node) (int, bool) {
-	nodes := append(ast.Filter(ast.AnchorType, body), ast.Filter(ast.AliasType, body)...)
-	if len(nodes) == 0 {
-		return 0, false
-	}
-	line := nodeLine(nodes[0])
-	for _, n := range nodes[1:] {
-		line = min(line, nodeLine(n))
-	}
-	return line, true
-}
-
-func yamlErrLine(err error) int {
-	var ye yaml.Error
-	if errors.As(err, &ye) {
-		if tk := ye.GetToken(); tk != nil && tk.Position != nil {
-			return tk.Position.Line
-		}
-	}
-	return 1
-}
-
-func nodeLine(n ast.Node) int {
-	if n == nil {
-		return 1
-	}
-	switch t := n.(type) {
-	case *ast.MappingValueNode:
-		if t.Key != nil {
-			n = t.Key
-		}
-	case *ast.DocumentNode:
-		// DocumentNode.GetToken dereferences Start, which is nil without "---".
-		if t.Start != nil && t.Start.Position != nil {
-			return t.Start.Position.Line
-		}
-		return nodeLine(t.Body)
-	}
-	if tk := n.GetToken(); tk != nil && tk.Position != nil {
-		return tk.Position.Line
-	}
-	return 1
-}
-
 // loadProvider loads one provider file. It returns ok=false when the file is invalid
 // (issues recorded) or skipped (warning returned).
 func loadProvider(fsys fs.FS, name string, sch *jsonschema.Schema, iss *issues) (loadedProvider, *Warning, bool) {
@@ -308,7 +196,7 @@ func loadProvider(fsys fs.FS, name string, sch *jsonschema.Schema, iss *issues) 
 	}
 	// Unknown names are checked before schema validation, so a newer snapshot loads
 	// in an older binary with the entry skipped.
-	if w := checkKnown(authSchemes, dig(doc.val, "verify", "auth", "scheme"), file, DetailUnknownAuthScheme); w != nil {
+	if w := checkKnown(authSchemes, dig(doc.Val, "verify", "auth", "scheme"), file, DetailUnknownAuthScheme); w != nil {
 		return loadedProvider{}, w, false
 	}
 	if !validate(sch, doc, file, iss) {
@@ -319,7 +207,7 @@ func loadProvider(fsys fs.FS, name string, sch *jsonschema.Schema, iss *issues) 
 		return loadedProvider{}, nil, false
 	}
 	p.Source = file
-	lp := loadedProvider{Provider: p, file: file, body: doc.body, val: doc.val}
+	lp := loadedProvider{Provider: p, file: file, body: doc.Body, val: doc.Val}
 	if !checkProvider(&lp, iss) {
 		return loadedProvider{}, nil, false
 	}
@@ -338,226 +226,13 @@ func dig(v any, keys ...string) any {
 }
 
 func decodeStrict(doc yamlDoc, out any, file string, iss *issues) bool {
-	dec := json.NewDecoder(bytes.NewReader(doc.json))
+	dec := json.NewDecoder(bytes.NewReader(doc.JSON))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(out); err != nil {
-		iss.add(file, nodeLine(doc.body), rootField, "value does not match the registry model")
+		iss.add(file, nodeLine(doc.Body), rootField, "value does not match the registry model")
 		return false
 	}
 	return true
-}
-
-// validate checks doc against sch and records one issue per failing leaf.
-func validate(sch *jsonschema.Schema, doc yamlDoc, file string, iss *issues) bool {
-	err := sch.Validate(doc.val)
-	if err == nil {
-		return true
-	}
-	var ve *jsonschema.ValidationError
-	if !errors.As(err, &ve) {
-		iss.add(file, nodeLine(doc.body), rootField, "invalid value")
-		return false
-	}
-	before := len(*iss)
-	collect(ve, func(loc []string, msg string) {
-		iss.add(file, locate(doc.body, loc), fieldPath(doc.val, loc), msg)
-	})
-	if len(*iss) == before {
-		iss.add(file, nodeLine(doc.body), rootField, "invalid value")
-	}
-	return false
-}
-
-// collect walks a validation error tree and reports each leaf as an instance
-// location plus a message written here (never the library's text).
-func collect(ve *jsonschema.ValidationError, report func(loc []string, msg string)) {
-	loc := ve.InstanceLocation
-	switch k := ve.ErrorKind.(type) {
-	case *kind.Required:
-		for _, m := range k.Missing {
-			report(appendLoc(loc, m), "required field is missing")
-		}
-		return
-	case *kind.AdditionalProperties:
-		for _, p := range k.Properties {
-			report(appendLoc(loc, p), "unknown field")
-		}
-		return
-	}
-	if len(ve.Causes) > 0 {
-		for _, c := range ve.Causes {
-			collect(c, report)
-		}
-		return
-	}
-	report(loc, message(ve.ErrorKind))
-}
-
-func appendLoc(loc []string, s string) []string {
-	return append(slices.Clone(loc), s)
-}
-
-func message(k jsonschema.ErrorKind) string {
-	switch k := k.(type) {
-	case *kind.Enum:
-		want := make([]string, len(k.Want))
-		for i, w := range k.Want {
-			want[i] = show(w)
-		}
-		if len(want) == 1 {
-			return "value must be " + want[0]
-		}
-		return "value must be one of " + strings.Join(want, ", ")
-	case *kind.Const:
-		return "value must be " + show(k.Want)
-	case *kind.Type:
-		return "value must be of type " + strings.Join(k.Want, " or ")
-	case *kind.Pattern:
-		return "value must match " + k.Want
-	case *kind.Format:
-		return "value must be a valid " + k.Want
-	case *kind.MinLength:
-		if k.Want == 1 {
-			return "value must not be empty"
-		}
-		return "value must be at least " + strconv.Itoa(k.Want) + " characters"
-	case *kind.MaxLength:
-		return "value must be at most " + strconv.Itoa(k.Want) + " characters"
-	case *kind.MinItems:
-		return "must have at least " + strconv.Itoa(k.Want) + " item(s)"
-	case *kind.MaxItems:
-		return "must have at most " + strconv.Itoa(k.Want) + " item(s)"
-	case *kind.MinProperties:
-		return "must have at least " + strconv.Itoa(k.Want) + " field(s)"
-	case *kind.MaxProperties:
-		return "must have at most " + strconv.Itoa(k.Want) + " field(s)"
-	case *kind.UniqueItems:
-		return "items must be unique"
-	case *kind.Minimum:
-		return "value must be >= " + rat(k.Want)
-	case *kind.Maximum:
-		return "value must be <= " + rat(k.Want)
-	case *kind.ExclusiveMinimum:
-		return "value must be > " + rat(k.Want)
-	case *kind.ExclusiveMaximum:
-		return "value must be < " + rat(k.Want)
-	case *kind.FalseSchema:
-		return "field is not allowed"
-	}
-	return "invalid value"
-}
-
-func rat(r *big.Rat) string {
-	if r == nil {
-		return "?"
-	}
-	if r.IsInt() {
-		return r.Num().String()
-	}
-	return r.FloatString(3)
-}
-
-func show(v any) string {
-	switch v := v.(type) {
-	case string:
-		return v
-	case json.Number:
-		return v.String()
-	case bool:
-		return strconv.FormatBool(v)
-	case nil:
-		return "null"
-	}
-	return fmt.Sprint(v)
-}
-
-// fieldPath formats an instance location as patterns[0].confidence, using the value
-// to tell array indexes from object keys.
-func fieldPath(v any, loc []string) string {
-	var b strings.Builder
-	for _, seg := range loc {
-		if arr, ok := v.([]any); ok {
-			b.WriteString("[" + seg + "]")
-			if i, err := strconv.Atoi(seg); err == nil && i >= 0 && i < len(arr) {
-				v = arr[i]
-			} else {
-				v = nil
-			}
-			continue
-		}
-		if b.Len() > 0 {
-			b.WriteByte('.')
-		}
-		b.WriteString(seg)
-		if m, ok := v.(map[string]any); ok {
-			v = m[seg]
-		} else {
-			v = nil
-		}
-	}
-	if b.Len() == 0 {
-		return rootField
-	}
-	return b.String()
-}
-
-// locate returns the line of the deepest node along loc that exists in the AST:
-// the key line for object fields and the item line for array items.
-func locate(body ast.Node, loc []string) int {
-	line := nodeLine(body)
-	n := body
-	for _, seg := range loc {
-		n = unwrap(n)
-		switch t := n.(type) {
-		case *ast.MappingNode:
-			mv := findKey(t.Values, seg)
-			if mv == nil {
-				return line
-			}
-			line, n = nodeLine(mv), mv.Value
-		case *ast.MappingValueNode:
-			mv := findKey([]*ast.MappingValueNode{t}, seg)
-			if mv == nil {
-				return line
-			}
-			line, n = nodeLine(mv), mv.Value
-		case *ast.SequenceNode:
-			i, err := strconv.Atoi(seg)
-			if err != nil || i < 0 || i >= len(t.Values) {
-				return line
-			}
-			n = t.Values[i]
-			line = nodeLine(n)
-		default:
-			return line
-		}
-	}
-	return line
-}
-
-func unwrap(n ast.Node) ast.Node {
-	for {
-		switch t := n.(type) {
-		case *ast.TagNode:
-			n = t.Value
-		case *ast.AnchorNode:
-			n = t.Value
-		default:
-			return n
-		}
-	}
-}
-
-func findKey(values []*ast.MappingValueNode, key string) *ast.MappingValueNode {
-	for _, mv := range values {
-		if mv == nil || mv.Key == nil {
-			continue
-		}
-		if tk := mv.Key.GetToken(); tk != nil && tk.Value == key {
-			return mv
-		}
-	}
-	return nil
 }
 
 // checkProvider runs the checks JSON Schema cannot express: regexes compile as RE2
@@ -739,3 +414,26 @@ func build(snap Snapshot, provs []loadedProvider) *Registry {
 	}
 	return r
 }
+
+// The YAML and schema machinery lives in internal/yamlschema, shared with the config
+// loader. These wrappers keep the registry's own issue list type.
+
+type yamlDoc = yamlschema.Doc
+
+func parseYAML(data []byte, file string, iss *issues) (yamlDoc, bool) {
+	return yamlschema.Parse(data, file, (*yamlschema.Issues)(iss))
+}
+
+func validate(sch *jsonschema.Schema, doc yamlDoc, file string, iss *issues) bool {
+	return yamlschema.Validate(sch, doc, file, (*yamlschema.Issues)(iss))
+}
+
+func compileSchema(url string, data []byte) (*jsonschema.Schema, error) {
+	return yamlschema.Compile(url, data)
+}
+
+func nodeLine(n ast.Node) int                { return yamlschema.NodeLine(n) }
+func locate(body ast.Node, loc []string) int { return yamlschema.Locate(body, loc) }
+func fieldPath(v any, loc []string) string   { return yamlschema.FieldPath(v, loc) }
+func show(v any) string                      { return yamlschema.Show(v) }
+func rat(r *big.Rat) string                  { return yamlschema.Rat(r) }

@@ -1,0 +1,115 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aiagentpro/tokenhound/docs/schema/config.v1.json",
+  "title": "TokenHound config",
+  "description": "tokenhound.yaml (project tier) and <user config dir>/tokenhound/config.yaml (user tier), version 1. network, alerts, hook and ping are honoured only from the user tier; a project fail_on may only tighten the policy.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "version": {"description": "Config schema version; a missing version means 1.", "type": "integer", "const": 1, "default": 1},
+    "verify": {
+      "description": "true or false, or an object. false (or enabled: false) means offline: no verification calls.",
+      "type": ["boolean", "object"],
+      "default": true,
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {"type": "boolean", "default": true},
+        "max_concurrency": {"description": "From the project tier it may only be lowered.", "type": "integer", "minimum": 1, "maximum": 64, "default": 8},
+        "timeout": {"description": "Greater than 0 and at most 5m. From the project tier it may only be raised.", "$ref": "#/$defs/duration", "default": "10s"}
+      }
+    },
+    "fail_on": {
+      "description": "What makes a run exit 1. From the project tier, only additions to the lists and a lower minimum are honoured.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "status": {"type": "array", "items": {"$ref": "#/$defs/status"}, "default": ["live"]},
+        "min_dollars_at_risk": {"type": "number", "minimum": 0, "default": 0},
+        "warnings": {"type": "array", "items": {"$ref": "#/$defs/warning_code"}, "default": []}
+      }
+    },
+    "ignore_file": {"$ref": "#/$defs/path"},
+    "baseline": {"$ref": "#/$defs/path"},
+    "import": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "gitleaks": {"$ref": "#/$defs/path"},
+        "trufflehog": {"$ref": "#/$defs/path"}
+      }
+    },
+    "custom_detectors": {"description": "A custom detector file or directory.", "$ref": "#/$defs/path"},
+    "alerts": {
+      "description": "User tier only.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "slack_webhook_env": {"$ref": "#/$defs/env_name"},
+        "teams_webhook_env": {"$ref": "#/$defs/env_name"},
+        "webhook": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "url_env": {"$ref": "#/$defs/env_name"}
+          }
+        },
+        "on": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "status": {"type": "array", "items": {"$ref": "#/$defs/status"}}
+          }
+        },
+        "timeout": {"description": "Greater than 0 and at most 5m.", "$ref": "#/$defs/duration"}
+      }
+    },
+    "network": {
+      "description": "User tier only.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "https_proxy": {"type": "string"},
+        "no_proxy": {"type": "string"},
+        "ca_bundle": {"$ref": "#/$defs/path"},
+        "allow_hosts": {"type": "array", "items": {"type": "string", "format": "hostname"}}
+      }
+    },
+    "grade": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "f_threshold_usd_per_day": {"type": "number", "exclusiveMinimum": 0, "default": 500}
+      }
+    },
+    "hook": {
+      "description": "User tier only.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": {"enum": ["block", "warn"], "default": "block"},
+        "on_error": {"enum": ["warn-allow", "block"], "default": "warn-allow"}
+      }
+    },
+    "ping": {"description": "User tier only.", "type": "boolean", "default": false},
+    "timeout": {"description": "Stop the scan after this long and return partial results; greater than 0; absent means no timeout. Ignored from the project tier.", "$ref": "#/$defs/duration"},
+    "limits": {
+      "description": "From the project tier a limit may only be raised, and to at most 4x its default.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "max_file_bytes": {"type": "integer", "minimum": 1, "maximum": 1073741824, "default": 10485760},
+        "archive_max_bytes": {"type": "integer", "minimum": 1, "maximum": 4294967296, "default": 268435456},
+        "archive_max_depth": {"type": "integer", "minimum": 1, "maximum": 20, "default": 5},
+        "archive_max_entries": {"type": "integer", "minimum": 1, "maximum": 1000000, "default": 10000},
+        "decode_max_depth": {"type": "integer", "minimum": 1, "maximum": 10, "default": 3}
+      }
+    }
+  },
+  "$defs": {
+    "status": {"enum": ["live", "dead", "unknown", "rate-limited", "not-verified"]},
+    "warning_code": {"enum": ["config_path_outside_root", "file_too_large", "file_unreadable", "internal_error", "read_failed", "registry_entry_skipped", "timeout", "untrusted_config_key"]},
+    "duration": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"},
+    "path": {"type": "string", "minLength": 1},
+    "env_name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}
+  }
+}

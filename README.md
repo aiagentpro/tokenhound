@@ -46,10 +46,128 @@ Every command accepts `--format`, `--log-format text|json` and `-v` for debug lo
 A usage error prints one line saying what is wrong and the correct form, and exits 2.
 
 `scan` exit codes: `0` no unsuppressed finding matched `fail_on` (by default, no live
-key), `1` at least one did, `2` a usage error, a path that cannot be scanned or a
-fatal error. Findings from generated test keys are suppressed unless
+key) and no warning matched `fail_on.warnings`, `1` at least one did, `2` a usage
+error, an invalid config, a path that cannot be scanned or a fatal error. Findings from generated test keys are suppressed unless
 `--include-test-keys` is given. The JSON Report follows
 [`docs/schema/report.v1.json`](docs/schema/report.v1.json).
+
+## Configuration
+
+Every command resolves its configuration once, from these layers (highest first):
+
+1. flags: `--no-verify` (`--no-verify=false` changes nothing), `--config`, and on
+   `scan` `--fail-on-status`, `--fail-on-warnings`, `--fail-on-min-dollars` and
+   `--timeout`;
+2. `TOKENHOUND_*` environment variables;
+3. the user file `<user config dir>/tokenhound/config.yaml` (for example
+   `~/.config/tokenhound/config.yaml` on Linux);
+4. the project file `tokenhound.yaml` at the scan root (`scan <dir>`, a scanned
+   file's directory, or the working directory for `scan -` and other commands);
+   `--config <file>` (relative to the working directory) replaces it, and relative
+   paths inside it resolve against the scan root;
+5. defaults.
+
+Each set value replaces the one below it; lists replace whole. The exceptions are
+the gate keys of the project file (see trust tiers below): a project `fail_on` is
+unioned on top of every other layer, flags included, so it can only add statuses or
+warning codes or lower the minimum; a project `limits.*` or `verify.timeout` value
+applies only when it is higher than the value from the other layers (a limit at most
+to 4x its default), and a project `grade.f_threshold_usd_per_day` or
+`verify.max_concurrency` only when it is lower. Config files must be regular
+files. The schema is [`docs/schema/config.v1.json`](docs/schema/config.v1.json); a
+missing `version` means 1. An invalid config fails every command with exit 2 and one line per problem, for
+example `tokenhound.yaml:7: fail_on.status[1]: value must be one of live, dead,
+unknown, rate-limited, not-verified`.
+
+```yaml
+version: 1
+verify: true                      # or {enabled, max_concurrency: 8, timeout: 10s}
+fail_on: { status: [live], min_dollars_at_risk: 0, warnings: [] }
+ignore_file: .tokenhound-ignore
+baseline: .tokenhound-baseline.json
+import: { gitleaks: .gitleaks.toml, trufflehog: .trufflehog-ignore }
+custom_detectors: detectors/
+timeout: 120s                     # absent: no timeout; not from tokenhound.yaml
+grade: { f_threshold_usd_per_day: 500 }
+limits: { max_file_bytes: 10485760, archive_max_bytes: 268435456, archive_max_depth: 5,
+          archive_max_entries: 10000, decode_max_depth: 3 }
+# User file only:
+alerts: { slack_webhook_env: SLACK_WEBHOOK }
+network:
+  https_proxy: ${HTTPS_PROXY}
+  no_proxy: internal.example
+  ca_bundle: /etc/ssl/corp.pem
+  allow_hosts: [llm.internal.example]
+hook: { mode: block, on_error: warn-allow }
+ping: false
+```
+
+This release resolves and validates every key, but only `fail_on`, `timeout` and
+`limits.max_file_bytes` change what a scan does today. `verify`, `grade`, `network`,
+`hook`, `alerts`, `ping`, `ignore_file`, `baseline`, `import` and `custom_detectors`
+are resolved now and used by later releases. Integer keys accept integral floats
+such as `8.0`. `${NAME}` may appear anywhere a string can, including inside a
+one-line `{ ... }` mapping such as
+`network: { https_proxy: ${HTTPS_PROXY}, ca_bundle: /etc/ssl/corp.pem }`.
+
+Durations are Go duration strings such as `90s` or `2m30s`. `timeout`,
+`verify.timeout` and `alerts.timeout` must be greater than 0, and `verify.timeout`
+and `alerts.timeout` at most `5m`. `verify.max_concurrency` is at most 64.
+
+Every tier, the project file included, is bounded by the schema maxima:
+`limits.max_file_bytes` at most 1073741824 (1 GiB), `archive_max_bytes` at most
+4294967296 (4 GiB), `archive_max_depth` at most 20, `archive_max_entries` at most
+1000000 and `decode_max_depth` at most 10. A larger value is a config error. The
+project file may raise a limit only to 4x its default: `max_file_bytes` 41943040
+(40 MiB), `archive_max_bytes` 1073741824 (1 GiB), `archive_max_depth` 20,
+`archive_max_entries` 40000 and `decode_max_depth` 10; a higher project value is
+ignored with an `untrusted_config_key` warning (detail `project_limit_cap`).
+
+These are the only environment variables read; other `TOKENHOUND_*` names are
+ignored. A variable that is set but empty counts as unset, except
+`TOKENHOUND_FAIL_ON_WARNINGS`, where empty means no warning codes. An empty
+`--fail-on-status` is a usage error.
+
+| Variable | Key |
+| --- | --- |
+| `TOKENHOUND_VERIFY` | `verify` (`true`, `false`, `1`, `0`) |
+| `TOKENHOUND_VERIFY_MAX_CONCURRENCY` | `verify.max_concurrency` |
+| `TOKENHOUND_VERIFY_TIMEOUT` | `verify.timeout` |
+| `TOKENHOUND_FAIL_ON_STATUS` | `fail_on.status` (comma separated) |
+| `TOKENHOUND_FAIL_ON_MIN_DOLLARS_AT_RISK` | `fail_on.min_dollars_at_risk` |
+| `TOKENHOUND_FAIL_ON_WARNINGS` | `fail_on.warnings` (comma separated; empty means none) |
+| `TOKENHOUND_TIMEOUT` | `timeout` |
+| `TOKENHOUND_GRADE_F_THRESHOLD_USD_PER_DAY` | `grade.f_threshold_usd_per_day` |
+| `TOKENHOUND_HOOK_MODE` | `hook.mode` |
+| `TOKENHOUND_HOOK_ON_ERROR` | `hook.on_error` |
+| `TOKENHOUND_PING` | `ping` |
+| `TOKENHOUND_NETWORK_HTTPS_PROXY` | `network.https_proxy` |
+| `TOKENHOUND_NETWORK_NO_PROXY` | `network.no_proxy` |
+| `TOKENHOUND_NETWORK_CA_BUNDLE` | `network.ca_bundle` |
+| `TOKENHOUND_NETWORK_ALLOW_HOSTS` | `network.allow_hosts` (comma separated) |
+| `TOKENHOUND_LIMITS_MAX_FILE_BYTES` | `limits.max_file_bytes` |
+
+With `CI=true`, `fail_on.warnings` defaults to `[timeout]`, so a scan cut short by its
+timeout fails the build.
+
+Trust tiers: a repository can be hostile, so the project file cannot redirect network
+traffic or weaken your gate. From `tokenhound.yaml`, `network.*`, `alerts.*`, `hook.*`
+and `ping` are ignored; it cannot disable verification (`verify: false`), set
+`timeout`, lower a `limits.*` value or `verify.timeout` (higher values apply, a limit
+at most to 4x its default) or raise `grade.f_threshold_usd_per_day` or
+`verify.max_concurrency` (lower values apply);
+`fail_on` may only tighten (add statuses or warning codes, lower the minimum); and
+paths must stay inside the project root. Each ignored value becomes an
+`untrusted_config_key` warning (detail `project_tier`, `gate_loosening`,
+`project_limit_cap` or `fail_on_loosening`) or a `config_path_outside_root` warning,
+naming the key (never its value), logged and added to the Report. A `${NAME}`
+reference in the project file is not expanded: the value is kept as a literal, with
+an `untrusted_config_key` warning (detail `env_reference`). In the user file, `${NAME}` expands from the environment (an unset
+name expands to nothing).
+
+Files larger than `limits.max_file_bytes` (and stdin over it) are skipped with a
+`file_too_large` warning and do not fail the run by default; add `file_too_large`
+to `fail_on.warnings` to fail on it.
 
 ## Development
 

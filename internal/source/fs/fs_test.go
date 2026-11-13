@@ -259,3 +259,67 @@ func TestStopping(t *testing.T) {
 		t.Errorf("vanished file warnings = %v", warns)
 	}
 }
+
+// shrinkFS reports every file as 1 byte long, so the read-time check must catch a
+// file that grew after its size was taken.
+type shrinkFS struct{ iofs.FS }
+
+type shrinkFile struct{ iofs.File }
+
+type shrinkInfo struct{ iofs.FileInfo }
+
+func (shrinkInfo) Size() int64 { return 1 }
+
+func (f shrinkFile) Stat() (iofs.FileInfo, error) {
+	info, err := f.File.Stat()
+	if err != nil {
+		return nil, err
+	}
+	return shrinkInfo{info}, nil
+}
+
+func (s shrinkFS) Open(name string) (iofs.File, error) {
+	f, err := s.FS.Open(name)
+	if err != nil {
+		return nil, err
+	}
+	if info, err := f.Stat(); err == nil && info.IsDir() {
+		return f, nil // keep ReadDir for the walk
+	}
+	return shrinkFile{f}, nil
+}
+
+func TestMaxBytes(t *testing.T) {
+	files := fstest.MapFS{
+		"big.txt":   {Data: make([]byte, 100)},
+		"exact.txt": {Data: make([]byte, 64)},
+		"small.txt": {Data: []byte("x")},
+	}
+	tooLarge := model.Warning{Code: model.CodeFileTooLarge, Location: "big.txt", DetailCode: source.DetailSizeLimit}
+	for name, fsys := range map[string]iofs.FS{"stat": files, "grew": shrinkFS{files}} {
+		t.Run(name, func(t *testing.T) {
+			c := scan(t, newFS(t, source.Spec{Path: "repo", FS: fsys, MaxBytes: 64}))
+			if !slices.Equal(c.paths, []string{"exact.txt", "small.txt"}) || !slices.Equal(c.warns, []model.Warning{tooLarge}) {
+				t.Errorf("paths = %v warnings = %v", c.paths, c.warns)
+			}
+		})
+	}
+	// The default limit is 10 MiB.
+	if (source.Spec{}).Limit() != source.DefaultMaxBytes || (source.Spec{MaxBytes: -1}).Limit() != 10<<20 {
+		t.Error("default limit")
+	}
+	c := scan(t, newFS(t, source.Spec{Path: "repo", FS: files}))
+	if len(c.paths) != 3 || len(c.warns) != 0 {
+		t.Errorf("default limit: paths = %v warnings = %v", c.paths, c.warns)
+	}
+	// A single named file over the limit is skipped too.
+	dir := t.TempDir()
+	p := filepath.Join(dir, "one.txt")
+	if err := os.WriteFile(p, make([]byte, 10), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c = scan(t, newFS(t, source.Spec{Path: p, MaxBytes: 5}))
+	if len(c.paths) != 0 || len(c.warns) != 1 || c.warns[0].Code != model.CodeFileTooLarge || c.warns[0].Location != "one.txt" {
+		t.Errorf("single file: paths = %v warnings = %v", c.paths, c.warns)
+	}
+}

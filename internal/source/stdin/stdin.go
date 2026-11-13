@@ -30,8 +30,9 @@ var Target = model.Target{Kind: model.TargetStdin, ID: "stdin", Visibility: mode
 
 // Source reads one stream.
 type Source struct {
-	r    io.Reader
-	name string
+	r     io.Reader
+	name  string
+	limit int64
 }
 
 // New returns the stream source for spec.Reader, named spec.Name ("-" when empty).
@@ -43,7 +44,7 @@ func New(spec source.Spec) (source.Source, error) {
 	if name == "" {
 		name = DisplayName
 	}
-	return &Source{r: spec.Reader, name: name}, nil
+	return &Source{r: spec.Reader, name: name, limit: spec.Limit()}, nil
 }
 
 // Name returns the display name.
@@ -53,18 +54,25 @@ func (s *Source) Name() string { return s.name }
 func (s *Source) Target() model.Target { return Target }
 
 type result struct {
-	data []byte
-	err  error
+	data     []byte
+	tooLarge bool
+	err      error
 }
 
 // Scan reads the whole stream and emits it as one chunk. A read error becomes a
-// read_failed warning. A read that blocks past ctx is abandoned: Scan returns
+// read_failed warning; a stream over the size limit emits nothing and becomes a
+// file_too_large warning, and the rest of the stream is read and discarded. A read that blocks past ctx is abandoned: Scan returns
 // ctx.Err() and the reading goroutine ends when the stream does.
 func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn func(model.Warning)) error {
 	done := make(chan result, 1)
 	go func() {
-		data, err := io.ReadAll(s.r)
-		done <- result{data, err}
+		data, tooLarge, err := source.ReadLimited(s.r, s.limit)
+		if tooLarge {
+			// Drain the rest so the writer (for example `git diff | tokenhound scan -`)
+			// does not fail with a broken pipe. Still abandoned when ctx ends.
+			_, _ = io.Copy(io.Discard, s.r)
+		}
+		done <- result{data, tooLarge, err}
 	}()
 	var res result
 	select {
@@ -74,6 +82,10 @@ func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn
 	}
 	if res.err != nil {
 		warn(warnx.From(warnx.New(model.CodeReadFailed, s.name, res.err)))
+		return nil
+	}
+	if res.tooLarge {
+		warn(warnx.From(warnx.WithDetail(model.CodeFileTooLarge, s.name, source.DetailSizeLimit, nil)))
 		return nil
 	}
 	ok := emit(candidate.Chunk{

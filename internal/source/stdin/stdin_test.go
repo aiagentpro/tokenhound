@@ -90,3 +90,33 @@ func TestNoReader(t *testing.T) {
 		t.Errorf("New(no reader) = %v", err)
 	}
 }
+
+func TestMaxBytes(t *testing.T) {
+	for _, tc := range []struct {
+		data  string
+		chunk bool
+	}{
+		{strings.Repeat("a", 64), true},
+		{strings.Repeat("a", 65), false},
+	} {
+		r := strings.NewReader(tc.data + strings.Repeat("b", 4096))
+		if tc.chunk {
+			r = strings.NewReader(tc.data)
+		}
+		s := newStdin(t, source.Spec{Reader: r, MaxBytes: 64})
+		var chunks int
+		var warns []model.Warning
+		err := s.Scan(context.Background(), func(candidate.Chunk) bool { chunks++; return true }, func(w model.Warning) { warns = append(warns, w) })
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []model.Warning{{Code: model.CodeFileTooLarge, Location: "-", DetailCode: source.DetailSizeLimit}}
+		if tc.chunk && (chunks != 1 || len(warns) != 0) || !tc.chunk && (chunks != 0 || len(warns) != 1 || warns[0] != want[0]) {
+			t.Errorf("len %d: chunks = %d warnings = %v", len(tc.data), chunks, warns)
+		}
+		// An over-limit stream is consumed to the end so the writer never sees EPIPE.
+		if r.Len() != 0 {
+			t.Errorf("len %d: %d bytes left unread", len(tc.data), r.Len())
+		}
+	}
+}

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"time"
 
 	"github.com/aiagentpro/tokenhound/internal/engine"
@@ -38,6 +39,25 @@ type Options struct {
 	Deterministic bool
 	// ToolVersion is reported in Meta.ToolVersion ("dev" when empty).
 	ToolVersion string
+
+	// Verify configures verification.
+	Verify VerifyOptions
+	// FailOn is the policy that fails a run. Scan does not apply it; front doors do.
+	FailOn FailOn
+	// Grade configures grading.
+	Grade GradeOptions
+	// Limits bound what the scan reads.
+	Limits Limits
+	// Network configures outgoing HTTPS calls.
+	Network NetworkOptions
+	// Hook configures the git hook.
+	Hook HookOptions
+	// Alerts configures alerts.
+	Alerts AlertsOptions
+	// Ping allows the opt-in ping call.
+	Ping bool
+	// Warnings are added to the Report as they are (for example config warnings).
+	Warnings []Warning
 }
 
 // Source is one thing to scan. Build it with Path, Stdin or Reader; the zero value is
@@ -101,6 +121,8 @@ func Scan(ctx context.Context, opts Options) (*Results, error) {
 		Timeout:         opts.Timeout,
 		Deterministic:   opts.Deterministic,
 		ToolVersion:     opts.ToolVersion,
+		MaxFileBytes:    opts.Limits.MaxFileBytes,
+		ExtraWarnings:   slices.Clone(opts.Warnings),
 	}
 	for i, s := range opts.Sources {
 		spec, ok := s.spec()

@@ -184,3 +184,76 @@ func TestScanFilesScanned(t *testing.T) {
 		}
 	}
 }
+
+// TestScanNeverReadsConfig: the library uses only Options. With TOKENHOUND_* and CI
+// set and a tokenhound.yaml that would shrink the file limit to 1 byte in the scanned
+// directory, a Scan with zero policy still finds the key and reports no config
+// warnings.
+func TestScanNeverReadsConfig(t *testing.T) {
+	reg, _, err := registry.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := keygen.Expand(reg, `OPENAI_API_KEY={{key "openai"}}`+"\n", 91)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	files := map[string]string{
+		".env":            text,
+		"tokenhound.yaml": "limits: {max_file_bytes: 1}\nfail_on: {status: [dead]}\nping: true\n",
+	}
+	for name, body := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("CI", "true")
+	t.Setenv("TOKENHOUND_LIMITS_MAX_FILE_BYTES", "1")
+	t.Setenv("TOKENHOUND_VERIFY", "false")
+	t.Setenv("TOKENHOUND_TIMEOUT", "1ns")
+	results, err := tokenhound.Scan(context.Background(), tokenhound.Options{
+		Sources:         []tokenhound.Source{tokenhound.Path(dir)},
+		IncludeTestKeys: true,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := results.Wait()
+	if len(report.Findings) != 1 || report.Meta.FilesScanned != 2 {
+		t.Errorf("findings = %d, files = %d", len(report.Findings), report.Meta.FilesScanned)
+	}
+	if len(report.Warnings) != 0 {
+		t.Errorf("warnings = %v", report.Warnings)
+	}
+}
+
+// TestScanLimitsAndWarnings: Options.Limits.MaxFileBytes skips larger files and
+// streams with file_too_large, and Options.Warnings reach the Report.
+func TestScanLimitsAndWarnings(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, "big.txt"), []byte(strings.Repeat("x", 100)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "small.txt"), []byte("x"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	extra := tokenhound.Warning{Code: tokenhound.CodeUntrustedConfigKey, Location: "tokenhound.yaml:1:ping", DetailCode: "project_tier"}
+	results, err := tokenhound.Scan(context.Background(), tokenhound.Options{
+		Sources:  []tokenhound.Source{tokenhound.Path(dir), tokenhound.Reader("-", strings.NewReader(strings.Repeat("y", 65)))},
+		Limits:   tokenhound.Limits{MaxFileBytes: 64},
+		Warnings: []tokenhound.Warning{extra},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := results.Wait()
+	want := []tokenhound.Warning{
+		{Code: tokenhound.CodeFileTooLarge, Location: "-", DetailCode: "size_limit"},
+		{Code: tokenhound.CodeFileTooLarge, Location: "big.txt", DetailCode: "size_limit"},
+		extra,
+	}
+	if !slices.Equal(report.Warnings, want) || report.Meta.FilesScanned != 1 {
+		t.Errorf("warnings = %v files = %d", report.Warnings, report.Meta.FilesScanned)
+	}
+}

@@ -19,8 +19,12 @@ const stdinPath = "-"
 
 // scanFlags are the flags of `tokenhound scan`.
 type scanFlags struct {
-	includeTestKeys bool
-	output          string
+	includeTestKeys  bool
+	output           string
+	failOnStatus     string
+	failOnWarnings   string
+	failOnMinDollars string
+	timeout          string
 }
 
 func (a *app) scanCmd() *cobra.Command {
@@ -28,8 +32,13 @@ func (a *app) scanCmd() *cobra.Command {
 		Use:   "scan [path|-]",
 		Short: "Scan a directory, a file or standard input (-) for leaked AI keys",
 		Long: "Scan a directory, a file or standard input (-) for leaked AI keys.\n\n" +
-			"Exit codes: 0 nothing matched fail_on (default: live keys), 1 something did,\n" +
-			"2 usage or fatal error.",
+			"Config comes from flags, then TOKENHOUND_* environment variables, then the user\n" +
+			"file <user config dir>/tokenhound/config.yaml, then tokenhound.yaml at the scan\n" +
+			"root (or --config; paths in it resolve against the scan root), then defaults.\n" +
+			"A project fail_on is unioned on top of every layer including flags: it can only\n" +
+			"add statuses or warning codes, or lower the minimum.\n\n" +
+			"Exit codes: 0 nothing matched fail_on (default: live keys; with CI=true also a\n" +
+			"timeout warning), 1 something did, 2 usage, config or fatal error.",
 		Args:        maxOnePath,
 		Annotations: map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON},
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -43,6 +52,10 @@ func (a *app) scanCmd() *cobra.Command {
 	f := cmd.Flags()
 	f.BoolVar(&a.scan.includeTestKeys, "include-test-keys", false, "keep findings from generated test keys unsuppressed")
 	f.StringVarP(&a.scan.output, outputFlag, "o", "", "write to this file, or with several formats to this directory")
+	f.StringVar(&a.scan.failOnStatus, flagFailOnStatus, "", "fail on these statuses, comma separated (live, dead, unknown, rate-limited, not-verified)")
+	f.StringVar(&a.scan.failOnWarnings, flagFailOnWarnings, "", "fail on these warning codes, comma separated (for example timeout)")
+	f.StringVar(&a.scan.failOnMinDollars, flagFailOnMinDollars, "", "fail only on findings with at least this many dollars at risk per day")
+	f.StringVar(&a.scan.timeout, flagTimeout, "", "stop the scan after this long (for example 90s) and return partial results")
 	return cmd
 }
 
@@ -60,12 +73,11 @@ func (a *app) runScan(cmd *cobra.Command, path string) error {
 		src = tokenhound.Reader(stdinPath, a.deps.stdin)
 	}
 	version, _, _ := a.deps.buildInfo()
-	opts := tokenhound.Options{
-		Sources:         []tokenhound.Source{src},
-		IncludeTestKeys: a.scan.includeTestKeys,
-		Deterministic:   a.flags.deterministic,
-		ToolVersion:     version,
-	}
+	opts := a.opts
+	opts.Sources = []tokenhound.Source{src}
+	opts.IncludeTestKeys = a.scan.includeTestKeys
+	opts.Deterministic = a.flags.deterministic
+	opts.ToolVersion = version
 	a.log.Debug("scan started", slog.String("path", path), slog.Bool("include_test_keys", opts.IncludeTestKeys))
 	rep, err := a.deps.scan(cmd.Context(), opts)
 	switch {
@@ -84,7 +96,7 @@ func (a *app) runScan(cmd *cobra.Command, path string) error {
 	if err := a.writeReport(rep); err != nil {
 		return err
 	}
-	if code := exitCode(rep, defaultFailOn()); code != ExitOK {
+	if code := exitCode(rep, a.opts.FailOn); code != ExitOK {
 		return &exitError{code: code}
 	}
 	return nil

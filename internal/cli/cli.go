@@ -63,18 +63,24 @@ type deps struct {
 	stdin io.Reader
 	// scan runs a scan through the public API and returns its final Report.
 	scan func(ctx context.Context, opts tokenhound.Options) (*tokenhound.Report, error)
+	// lookupEnv and userConfigDir feed config resolution (TOKENHOUND_*, CI, ${NAME}
+	// and the user config file).
+	lookupEnv     func(string) (string, bool)
+	userConfigDir func() (string, error)
 }
 
 // defaultDeps returns the production dependencies.
 func defaultDeps() deps {
 	return deps{
-		buildInfo:    BuildInfo,
-		goVersion:    runtime.Version(),
-		goos:         runtime.GOOS,
-		goarch:       runtime.GOARCH,
-		loadRegistry: registry.Default,
-		stdin:        os.Stdin,
-		scan:         scanReport,
+		buildInfo:     BuildInfo,
+		goVersion:     runtime.Version(),
+		goos:          runtime.GOOS,
+		goarch:        runtime.GOARCH,
+		loadRegistry:  registry.Default,
+		stdin:         os.Stdin,
+		scan:          scanReport,
+		lookupEnv:     os.LookupEnv,
+		userConfigDir: os.UserConfigDir,
 	}
 }
 
@@ -87,9 +93,9 @@ func scanReport(ctx context.Context, opts tokenhound.Options) (*tokenhound.Repor
 	return res.Wait(), nil
 }
 
-// globals holds the persistent flags every verb accepts. --deterministic is used by
-// scan; --config, --no-verify, --no-color and --plain are parsed and stored only
-// until the stories that use them land.
+// globals holds the persistent flags every verb accepts. --config and --no-verify
+// feed config resolution; --deterministic is used by scan; --no-color and --plain
+// are parsed and stored only until the stories that use them land.
 type globals struct {
 	format        string
 	config        string
@@ -114,6 +120,8 @@ type app struct {
 	formats []string
 	scan    scanFlags
 	log     *slog.Logger
+	// opts is the resolved configuration of this run (set in preRun).
+	opts tokenhound.Options
 }
 
 // NewRoot returns the root command with production dependencies.
@@ -167,8 +175,9 @@ func (a *app) root() *cobra.Command {
 	return root
 }
 
-// preRun validates the global flags and builds the logger. It runs before every verb.
-func (a *app) preRun(cmd *cobra.Command, _ []string) error {
+// preRun validates the global flags, builds the logger and resolves the config. It
+// runs before every verb, so a bad config fails every verb (help excepted).
+func (a *app) preRun(cmd *cobra.Command, args []string) error {
 	fs, err := parseFormat(cmd, a.flags.format)
 	if err != nil {
 		return err
@@ -191,7 +200,17 @@ func (a *app) preRun(cmd *cobra.Command, _ []string) error {
 	default:
 		return usageErrorf("unknown log format %q (use text or json)", a.flags.logFormat)
 	}
-	return nil
+	// `tokenhound help` never loads config, so a broken config cannot block help.
+	// (--help never reaches preRun: cobra prints help before running hooks.)
+	if isHelpCmd(cmd) {
+		return nil
+	}
+	return a.loadConfig(cmd, args)
+}
+
+// isHelpCmd reports whether cmd is cobra's help command.
+func isHelpCmd(cmd *cobra.Command) bool {
+	return cmd.Name() == "help" && cmd.HasParent() && cmd.Parent() == cmd.Root()
 }
 
 // loadRegistry loads the registry through deps, logging warnings. A load failure is
@@ -257,6 +276,13 @@ func run(args []string, stdout, stderr io.Writer, d deps) int {
 	var exit *exitError
 	if errors.As(err, &exit) {
 		return exit.code
+	}
+	var cfgErr *configError
+	if errors.As(err, &cfgErr) {
+		for _, line := range cfgErr.lines {
+			writeLine(stderr, "Error: "+line)
+		}
+		return ExitUsage
 	}
 	var fatal *fatalError
 	if errors.As(err, &fatal) {

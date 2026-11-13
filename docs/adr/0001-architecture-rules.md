@@ -53,6 +53,38 @@ Outside `internal/netx`, forbidigo bans `http.DefaultClient`, `http.DefaultTrans
 `tls.DialWithDialer` and `tls.Dialer`, and `httputil.ReverseProxy` and
 `httputil.NewSingleHostReverseProxy`.
 
+### AD-12 and AD-24: Config is resolved once, in trust tiers
+
+Configuration is resolved once per run by `internal/config` (reached through the
+public `config.Load`), with precedence flags, `TOKENHOUND_*` environment, the user
+file, the project `tokenhound.yaml`, then defaults, into one `tokenhound.Options` that
+carries parsed values only (a CA bundle as bytes, never a path). The public
+`tokenhound.Scan` never reads config files or the environment; it uses only Options.
+
+The project file may come from a hostile repository, so `network.*`, `alerts.*`,
+`hook.*` and `ping` are honoured only from the user tier (detail `project_tier`); a
+project file cannot disable verification, set `timeout`, lower a `limits.*` value or
+`verify.timeout`, or raise `grade.f_threshold_usd_per_day` or
+`verify.max_concurrency` (detail `gate_loosening`); it may raise a limit only to 4x
+its default (detail `project_limit_cap`; the schema caps every `limits.*` key and
+`verify.max_concurrency` in every tier); a project `fail_on` may only tighten
+(unioned on top of every other layer, flags included; detail `fail_on_loosening`);
+and project paths must stay inside the project root. Every ignored value is an
+`untrusted_config_key` or `config_path_outside_root` warning naming the key, never
+the value. `${NAME}` expands only in the user tier: in the project tier the value is
+kept as a literal, with an `untrusted_config_key` warning (detail `env_reference`). Config errors and
+warnings carry no config values, environment values or foreign error text (AD-3).
+
+Enforced by tests: `internal/config` and `config` table tests for every layer, every
+untrusted key, `${NAME}`, path containment and fail_on loosening, a fuzz target over
+the loader, a root test that a zero-policy `Scan` ignores `TOKENHOUND_*`, `CI` and a
+`tokenhound.yaml` in the scanned tree, and an import test that keeps `internal/config`
+to the standard library, `model`, `internal/warnx`, `internal/yamlschema`, the
+embedded schema package and the JSON Schema library. depguard
+`internal-uses-model-not-root` keeps it off the root package, and
+`registry-imports-model-and-data` allows the registry only the shared
+`internal/yamlschema` machinery.
+
 ### AD-13: Front doors use the public API
 
 The CLI and every other entry point call the public `tokenhound` package (the root
@@ -69,8 +101,8 @@ root package re-exports it with type aliases, so `tokenhound.Finding` and
 `model.Finding` are the same type. Internal packages import `model`, never the root
 package (depguard `internal-uses-model-not-root`; `internal/cli`, `internal/hook` and
 `internal/mcpserver` are front doors and call the root package). `internal/warnx`
-imports only `model`; `internal/registry` imports only `model` and the embed-only
-`registry` data package; `internal/netx` and `internal/gitx` import only `model` and
+imports only `model`; `internal/registry` imports only `model`, the embed-only
+`registry` data package and `internal/yamlschema`; `internal/netx` and `internal/gitx` import only `model` and
 `internal/secret`; `report` imports only the root package, `model`, the standard
 library and `internal/netx`.
 

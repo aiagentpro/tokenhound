@@ -137,6 +137,12 @@ const (
 	CodeRegistryEntrySkipped = model.CodeRegistryEntrySkipped
 	// CodeTimeout is a scan stopped by its timeout with partial results.
 	CodeTimeout = model.CodeTimeout
+	// CodeUntrustedConfigKey is a config value ignored because of its tier.
+	CodeUntrustedConfigKey = model.CodeUntrustedConfigKey
+	// CodeConfigPathOutsideRoot is a project config path outside the project root.
+	CodeConfigPathOutsideRoot = model.CodeConfigPathOutsideRoot
+	// CodeFileTooLarge is a file or stream over limits.max_file_bytes, skipped.
+	CodeFileTooLarge = model.CodeFileTooLarge
 )
 
 // Event kinds.

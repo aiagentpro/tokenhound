@@ -1,437 +1,153 @@
 package tokenhound
 
-import (
-	"encoding/json"
-	"errors"
-	"math"
-	"math/big"
-	"slices"
-	"strconv"
-	"strings"
-	"time"
-)
+import "github.com/aiagentpro/tokenhound/model"
+
+// The Finding and Report model lives in package model, so internal packages can share
+// it without importing this package. Every exported model identifier is re-exported
+// here: the types are aliases, so tokenhound.Finding and model.Finding are the same
+// type.
 
 // SchemaVersion is the version of the JSON Report schema (docs/schema/report.v1.json)
 // that this model marshals to.
-const SchemaVersion = 1
+const SchemaVersion = model.SchemaVersion
 
-// Status is the verification status of a finding.
-type Status string
+// Model types. See package model for their documentation.
+type (
+	// Status is the verification status of a finding.
+	Status = model.Status
+	// StatusClass groups statuses for ranking, grading and fail_on.
+	StatusClass = model.StatusClass
+	// Confidence is how sure detection is that a match is a real key.
+	Confidence = model.Confidence
+	// Grade is an A to F exposure grade for a target or the whole report.
+	Grade = model.Grade
+	// LocationKind is where in a target a finding was seen.
+	LocationKind = model.LocationKind
+	// TargetKind is the kind of thing a scan target is.
+	TargetKind = model.TargetKind
+	// Visibility is whether a target is publicly readable.
+	Visibility = model.Visibility
+	// Target is one scanned thing: a repo, this machine, an image, an org repo or stdin.
+	Target = model.Target
+	// Location is one place a finding was seen. It never carries file content.
+	Location = model.Location
+	// VerifyEvidence is what a live verification response revealed.
+	VerifyEvidence = model.VerifyEvidence
+	// FirstSeen is the earliest commit that introduced a key.
+	FirstSeen = model.FirstSeen
+	// DollarsMethod lists the inputs behind a dollars-at-risk figure.
+	DollarsMethod = model.DollarsMethod
+	// FixPlan is the ordered list of steps to contain a finding.
+	FixPlan = model.FixPlan
+	// FixStep is one fix plan step.
+	FixStep = model.FixStep
+	// Finding is one unique credential with every place it was seen.
+	Finding = model.Finding
+	// TargetGrade is the grade of one target with the reasons that set it.
+	TargetGrade = model.TargetGrade
+	// ProviderInfo describes a provider referenced by a finding.
+	ProviderInfo = model.ProviderInfo
+	// DetectorInfo describes a detector referenced by a finding.
+	DetectorInfo = model.DetectorInfo
+	// Meta describes the run that produced a Report.
+	Meta = model.Meta
+	// Report is the canonical result of a scan.
+	Report = model.Report
+	// Warning is a non-fatal problem: a documented code, a location and a detail code.
+	Warning = model.Warning
+	// EventKind is the kind of a scan progress event.
+	EventKind = model.EventKind
+	// Event is a scan progress event. It carries the redacted form of a key only.
+	Event = model.Event
+	// USD is an amount in US dollars that marshals with exactly two decimals.
+	USD = model.USD
+	// Timestamp is a point in time that marshals as RFC 3339 in UTC.
+	Timestamp = model.Timestamp
+)
 
 // Verification statuses.
 const (
-	StatusLive        Status = "live"
-	StatusDead        Status = "dead"
-	StatusUnknown     Status = "unknown"
-	StatusRateLimited Status = "rate-limited"
-	StatusNotVerified Status = "not-verified"
+	StatusLive        = model.StatusLive
+	StatusDead        = model.StatusDead
+	StatusUnknown     = model.StatusUnknown
+	StatusRateLimited = model.StatusRateLimited
+	StatusNotVerified = model.StatusNotVerified
 )
-
-// StatusClass groups statuses for ranking, grading and fail_on.
-type StatusClass string
 
 // Status classes. Unverified covers not-verified, unknown and rate-limited.
 const (
-	ClassLive       StatusClass = "live"
-	ClassUnverified StatusClass = "unverified"
-	ClassDead       StatusClass = "dead"
+	ClassLive       = model.ClassLive
+	ClassUnverified = model.ClassUnverified
+	ClassDead       = model.ClassDead
 )
-
-// statusClasses is the single definition of which class each status belongs to.
-var statusClasses = map[Status]StatusClass{
-	StatusLive:        ClassLive,
-	StatusDead:        ClassDead,
-	StatusUnknown:     ClassUnverified,
-	StatusRateLimited: ClassUnverified,
-	StatusNotVerified: ClassUnverified,
-}
-
-// Class returns the class of s, or "" when s is not a known status.
-func (s Status) Class() StatusClass { return statusClasses[s] }
-
-// Valid reports whether s is a known status.
-func (s Status) Valid() bool { return s.Class() != "" }
-
-// statuses lists every status in schema order.
-var statuses = []Status{StatusLive, StatusDead, StatusUnknown, StatusRateLimited, StatusNotVerified}
-
-// Confidence is how sure detection is that a match is a real key.
-type Confidence string
 
 // Confidence levels.
 const (
-	ConfidenceHigh   Confidence = "high"
-	ConfidenceMedium Confidence = "medium"
-	ConfidenceLow    Confidence = "low"
+	ConfidenceHigh   = model.ConfidenceHigh
+	ConfidenceMedium = model.ConfidenceMedium
+	ConfidenceLow    = model.ConfidenceLow
 )
-
-var confidences = []Confidence{ConfidenceHigh, ConfidenceMedium, ConfidenceLow}
-
-// Valid reports whether c is a known confidence level.
-func (c Confidence) Valid() bool { return slices.Contains(confidences, c) }
-
-// Grade is an A to F exposure grade for a target or the whole report.
-type Grade string
 
 // Grades, best to worst.
 const (
-	GradeA Grade = "A"
-	GradeB Grade = "B"
-	GradeC Grade = "C"
-	GradeD Grade = "D"
-	GradeF Grade = "F"
+	GradeA = model.GradeA
+	GradeB = model.GradeB
+	GradeC = model.GradeC
+	GradeD = model.GradeD
+	GradeF = model.GradeF
 )
-
-var grades = []Grade{GradeA, GradeB, GradeC, GradeD, GradeF}
-
-// Valid reports whether g is a known grade.
-func (g Grade) Valid() bool { return slices.Contains(grades, g) }
-
-// LocationKind is where in a target a finding was seen.
-type LocationKind string
 
 // Location kinds.
 const (
-	LocationFile     LocationKind = "file"
-	LocationStaged   LocationKind = "staged"
-	LocationCommit   LocationKind = "commit"
-	LocationImage    LocationKind = "image"
-	LocationArchive  LocationKind = "archive"
-	LocationNotebook LocationKind = "notebook"
-	LocationSurface  LocationKind = "surface"
-	LocationStdin    LocationKind = "stdin"
+	LocationFile     = model.LocationFile
+	LocationStaged   = model.LocationStaged
+	LocationCommit   = model.LocationCommit
+	LocationImage    = model.LocationImage
+	LocationArchive  = model.LocationArchive
+	LocationNotebook = model.LocationNotebook
+	LocationSurface  = model.LocationSurface
+	LocationStdin    = model.LocationStdin
 )
-
-var locationKinds = []LocationKind{
-	LocationFile, LocationStaged, LocationCommit, LocationImage,
-	LocationArchive, LocationNotebook, LocationSurface, LocationStdin,
-}
-
-// Valid reports whether k is a known location kind.
-func (k LocationKind) Valid() bool { return slices.Contains(locationKinds, k) }
-
-// TargetKind is the kind of thing a scan target is.
-type TargetKind string
 
 // Target kinds.
 const (
-	TargetRepo    TargetKind = "repo"
-	TargetMachine TargetKind = "machine"
-	TargetImage   TargetKind = "image"
-	TargetOrgRepo TargetKind = "org-repo"
-	TargetStdin   TargetKind = "stdin"
+	TargetRepo    = model.TargetRepo
+	TargetMachine = model.TargetMachine
+	TargetImage   = model.TargetImage
+	TargetOrgRepo = model.TargetOrgRepo
+	TargetStdin   = model.TargetStdin
 )
-
-var targetKinds = []TargetKind{TargetRepo, TargetMachine, TargetImage, TargetOrgRepo, TargetStdin}
-
-// Valid reports whether k is a known target kind.
-func (k TargetKind) Valid() bool { return slices.Contains(targetKinds, k) }
-
-// Visibility is whether a target is publicly readable.
-type Visibility string
 
 // Visibilities.
 const (
-	VisibilityPublic  Visibility = "public"
-	VisibilityPrivate Visibility = "private"
-	VisibilityUnknown Visibility = "unknown"
+	VisibilityPublic  = model.VisibilityPublic
+	VisibilityPrivate = model.VisibilityPrivate
+	VisibilityUnknown = model.VisibilityUnknown
 )
-
-var visibilities = []Visibility{VisibilityPublic, VisibilityPrivate, VisibilityUnknown}
-
-// Valid reports whether v is a known visibility.
-func (v Visibility) Valid() bool { return slices.Contains(visibilities, v) }
-
-// Target is one scanned thing: a repo, this machine, an image, an org repo or stdin.
-type Target struct {
-	Kind       TargetKind `json:"kind"`
-	ID         string     `json:"id"`
-	Visibility Visibility `json:"visibility"`
-}
-
-// Location is one place a finding was seen. It never carries file content.
-// Line, Column and Cell are 1-based and omitted when 0.
-type Location struct {
-	Target Target       `json:"target"`
-	Kind   LocationKind `json:"kind"`
-	// Path uses forward slashes; machine paths start with "~/" and archive members
-	// are joined with "!/".
-	Path      string    `json:"path"`
-	Line      int       `json:"line,omitempty"`
-	Column    int       `json:"column,omitempty"`
-	Commit    string    `json:"commit,omitempty"`
-	Author    string    `json:"author,omitempty"`
-	Date      Timestamp `json:"date,omitzero"`
-	Branch    string    `json:"branch,omitempty"`
-	Layer     string    `json:"layer,omitempty"`
-	SurfaceID string    `json:"surface_id,omitempty"`
-	Field     string    `json:"field,omitempty"`
-	Cell      int       `json:"cell,omitempty"`
-}
-
-// VerifyEvidence is what a live verification response revealed.
-type VerifyEvidence struct {
-	Tier    string            `json:"tier,omitempty"`
-	Org     string            `json:"org,omitempty"`
-	Project string            `json:"project,omitempty"`
-	Scopes  []string          `json:"scopes,omitempty"`
-	Limits  map[string]string `json:"limits,omitempty"`
-}
-
-// FirstSeen is the earliest commit that introduced a key.
-type FirstSeen struct {
-	Commit string    `json:"commit"`
-	Author string    `json:"author"`
-	Date   Timestamp `json:"date"`
-}
-
-// DollarsMethod lists the inputs behind a dollars-at-risk figure.
-type DollarsMethod struct {
-	Tier string `json:"tier"`
-	// Assumed is true when the tier is the registry default, not one verification saw.
-	Assumed          bool   `json:"assumed"`
-	LimitPerMin      int64  `json:"limit_per_min"`
-	Unit             string `json:"unit"`
-	UnitPriceUSD     USD    `json:"unit_price_usd"`
-	KnownSpendCapUSD *USD   `json:"known_spend_cap_usd,omitempty"`
-}
-
-// FixPlan is the ordered list of steps to contain a finding.
-type FixPlan struct {
-	Steps []FixStep `json:"steps"`
-}
-
-// MarshalJSON marshals steps as [] when nil.
-func (p FixPlan) MarshalJSON() ([]byte, error) {
-	type plain FixPlan
-	if p.Steps == nil {
-		p.Steps = []FixStep{}
-	}
-	return json.Marshal(plain(p))
-}
-
-// FixStep is one fix plan step.
-type FixStep struct {
-	Kind    string `json:"kind"`
-	Text    string `json:"text"`
-	URL     string `json:"url,omitempty"`
-	Command string `json:"command,omitempty"`
-}
-
-// Finding is one unique credential with every place it was seen. It never holds key
-// material: only the redacted form.
-type Finding struct {
-	// ID is the fingerprint "th_" plus 16 lowercase hex characters.
-	ID            string     `json:"id"`
-	Provider      string     `json:"provider"`
-	Detector      string     `json:"detector"`
-	AlsoMatchedBy []string   `json:"also_matched_by,omitempty"`
-	Confidence    Confidence `json:"confidence"`
-	// Redacted is the display form, for example "sk-pro...a1b2 (51)".
-	Redacted          string          `json:"redacted"`
-	Locations         []Location      `json:"locations"`
-	Suppressed        bool            `json:"suppressed"`
-	SuppressionReason string          `json:"suppression_reason,omitempty"`
-	NewVsBaseline     *bool           `json:"new_vs_baseline,omitempty"`
-	Status            Status          `json:"status"`
-	StatusReason      string          `json:"status_reason,omitempty"`
-	Verified          bool            `json:"verified"`
-	VerifyEvidence    *VerifyEvidence `json:"verify_evidence,omitempty"`
-	Tier              string          `json:"tier,omitempty"`
-	Scopes            []string        `json:"scopes,omitempty"`
-	Org               string          `json:"org,omitempty"`
-	FirstSeen         *FirstSeen      `json:"first_seen,omitempty"`
-	AgeDays           *int            `json:"age_days,omitempty"`
-	// DollarsAtRiskPerDay is set for verified keys; dead keys carry 0.
-	DollarsAtRiskPerDay *USD `json:"dollars_at_risk_per_day,omitempty"`
-	// PotentialDollarsAtRiskPerDay is set for unverified keys and never graded.
-	PotentialDollarsAtRiskPerDay *USD           `json:"potential_dollars_at_risk_per_day,omitempty"`
-	DollarsMethod                *DollarsMethod `json:"dollars_method,omitempty"`
-	FixPlan                      *FixPlan       `json:"fix_plan,omitempty"`
-}
-
-// MarshalJSON marshals locations as [] when nil.
-func (f Finding) MarshalJSON() ([]byte, error) {
-	type plain Finding
-	if f.Locations == nil {
-		f.Locations = []Location{}
-	}
-	return json.Marshal(plain(f))
-}
-
-// TargetGrade is the grade of one target with the reasons that set it.
-type TargetGrade struct {
-	Target  Target   `json:"target"`
-	Grade   Grade    `json:"grade"`
-	Reasons []string `json:"reasons"`
-}
-
-// MarshalJSON marshals reasons as [] when nil.
-func (g TargetGrade) MarshalJSON() ([]byte, error) {
-	type plain TargetGrade
-	if g.Reasons == nil {
-		g.Reasons = []string{}
-	}
-	return json.Marshal(plain(g))
-}
-
-// ProviderInfo describes a provider referenced by a finding, so a Report is
-// self-sufficient.
-type ProviderInfo struct {
-	Name      string `json:"name"`
-	RevokeURL string `json:"revoke_url,omitempty"`
-	RotateDoc string `json:"rotate_doc,omitempty"`
-}
-
-// DetectorInfo describes a detector referenced by a finding.
-type DetectorInfo struct {
-	Provider string `json:"provider"`
-	Name     string `json:"name"`
-}
-
-// Meta describes the run that produced a Report.
-type Meta struct {
-	SchemaVersion    int       `json:"schema_version"`
-	ToolVersion      string    `json:"tool_version"`
-	RegistrySnapshot string    `json:"registry_snapshot"`
-	GeneratedAt      Timestamp `json:"generated_at"`
-	DurationMS       int64     `json:"duration_ms"`
-}
-
-// Report is the canonical result of a scan.
-type Report struct {
-	Meta    Meta     `json:"meta"`
-	Targets []Target `json:"targets"`
-	// Providers and Detectors are keyed by id and hold every id a finding references.
-	Providers    map[string]ProviderInfo `json:"providers"`
-	Detectors    map[string]DetectorInfo `json:"detectors"`
-	Findings     []Finding               `json:"findings"`
-	Warnings     []Warning               `json:"warnings"`
-	Grades       []TargetGrade           `json:"grades"`
-	Grade        Grade                   `json:"grade"`
-	GradeReasons []string                `json:"grade_reasons"`
-}
-
-// MarshalJSON marshals nil arrays as [] and nil maps as {}.
-func (r Report) MarshalJSON() ([]byte, error) {
-	type plain Report
-	if r.Targets == nil {
-		r.Targets = []Target{}
-	}
-	if r.Providers == nil {
-		r.Providers = map[string]ProviderInfo{}
-	}
-	if r.Detectors == nil {
-		r.Detectors = map[string]DetectorInfo{}
-	}
-	if r.Findings == nil {
-		r.Findings = []Finding{}
-	}
-	if r.Warnings == nil {
-		r.Warnings = []Warning{}
-	}
-	if r.Grades == nil {
-		r.Grades = []TargetGrade{}
-	}
-	if r.GradeReasons == nil {
-		r.GradeReasons = []string{}
-	}
-	return json.Marshal(plain(r))
-}
-
-// Warning is a non-fatal problem in the AD-3 shape: a documented code, a location and
-// a detail code. It never carries error text or file content. Build warnings from
-// errors with internal/warnx.
-type Warning struct {
-	Code       string `json:"code"`
-	Location   string `json:"location"`
-	DetailCode string `json:"detail_code"`
-}
 
 // Warning codes. Every code is listed in docs/schema/report.v1.json.
 const (
+	// CodeFileUnreadable is a file that could not be opened or read.
+	CodeFileUnreadable = model.CodeFileUnreadable
 	// CodeInternalError is an error no other code describes.
-	CodeInternalError = "internal_error"
+	CodeInternalError = model.CodeInternalError
 	// CodeReadFailed is a file, blob or stream that could not be read.
-	CodeReadFailed = "read_failed"
+	CodeReadFailed = model.CodeReadFailed
 	// CodeRegistryEntrySkipped is a registry file skipped while the rest loaded.
-	CodeRegistryEntrySkipped = "registry_entry_skipped"
+	CodeRegistryEntrySkipped = model.CodeRegistryEntrySkipped
 	// CodeTimeout is a scan stopped by its timeout with partial results.
-	CodeTimeout = "timeout"
+	CodeTimeout = model.CodeTimeout
+)
+
+// Event kinds.
+const (
+	// EventFindingDetected is sent the first time a credential is seen.
+	EventFindingDetected = model.EventFindingDetected
+	// EventLocationAdded is sent for every later sighting of a known credential.
+	EventLocationAdded = model.EventLocationAdded
+	// EventStatusUpdated is sent when verification changes a finding's status.
+	EventStatusUpdated = model.EventStatusUpdated
 )
 
 // WarningCodes returns every documented warning code, sorted.
-func WarningCodes() []string {
-	codes := []string{CodeInternalError, CodeReadFailed, CodeRegistryEntrySkipped, CodeTimeout}
-	slices.Sort(codes)
-	return codes
-}
-
-// USD is an amount in US dollars. It marshals as a JSON number with exactly two
-// decimals, rounded half away from zero.
-type USD float64
-
-var (
-	errUSDNotFinite = errors.New("tokenhound: USD value is not finite")
-	errUSDNegative  = errors.New("tokenhound: USD value is negative")
-)
-
-// MarshalJSON marshals u with exactly two decimals. Negative amounts are an error:
-// every money field in the report schema has minimum 0. Negative zero marshals as 0.00.
-func (u USD) MarshalJSON() ([]byte, error) {
-	f := float64(u)
-	if math.IsNaN(f) || math.IsInf(f, 0) {
-		return nil, errUSDNotFinite
-	}
-	if f < 0 {
-		return nil, errUSDNegative
-	}
-	// Round the shortest decimal form, so 1.005 rounds to 1.01 as written.
-	r, _ := new(big.Rat).SetString(strconv.FormatFloat(math.Abs(f), 'f', -1, 64)) // Abs folds -0
-	r.Mul(r, big.NewRat(100, 1))
-	r.Add(r, big.NewRat(1, 2))
-	cents := new(big.Int).Quo(r.Num(), r.Denom())
-	s := cents.String()
-	if len(s) < 3 {
-		s = strings.Repeat("0", 3-len(s)) + s
-	}
-	return []byte(s[:len(s)-2] + "." + s[len(s)-2:]), nil
-}
-
-// Timestamp is a point in time that marshals as RFC 3339 in UTC with whole seconds,
-// for example "2026-11-13T00:00:00Z".
-type Timestamp time.Time
-
-// timestampLayout is RFC 3339 in UTC with whole seconds.
-const timestampLayout = "2006-01-02T15:04:05Z"
-
-var errTimestampRange = errors.New("tokenhound: timestamp year outside [0,9999]")
-
-// Time returns t as a time.Time in UTC, truncated to whole seconds.
-func (t Timestamp) Time() time.Time { return time.Time(t).UTC().Truncate(time.Second) }
-
-// IsZero reports whether t is the zero time.
-func (t Timestamp) IsZero() bool { return time.Time(t).IsZero() }
-
-// MarshalJSON marshals t as an RFC 3339 UTC string with whole seconds.
-func (t Timestamp) MarshalJSON() ([]byte, error) {
-	u := t.Time()
-	if y := u.Year(); y < 0 || y > 9999 {
-		return nil, errTimestampRange
-	}
-	return []byte(`"` + u.Format(timestampLayout) + `"`), nil
-}
-
-// UnmarshalJSON reads any RFC 3339 string and keeps it in UTC with whole seconds.
-func (t *Timestamp) UnmarshalJSON(b []byte) error {
-	var s string
-	if err := json.Unmarshal(b, &s); err != nil {
-		return err
-	}
-	v, err := time.Parse(time.RFC3339, s)
-	if err != nil {
-		return err
-	}
-	*t = Timestamp(v.UTC().Truncate(time.Second))
-	return nil
-}
+func WarningCodes() []string { return model.WarningCodes() }

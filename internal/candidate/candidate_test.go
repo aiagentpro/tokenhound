@@ -8,10 +8,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/secret"
+	"github.com/aiagentpro/tokenhound/model"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
 
@@ -26,7 +26,7 @@ func TestCandidateShowsOnlyRedactedKey(t *testing.T) {
 	}
 	s := secret.New(key)
 	c := candidate.Candidate{
-		Finding: tokenhound.Finding{ID: "th_0123456789abcdef", Provider: "openai", Redacted: s.Redacted()},
+		Finding: model.Finding{ID: "th_0123456789abcdef", Provider: "openai", Redacted: s.Redacted()},
 		Key:     s,
 		Ctx:     candidate.SuppressCtx{TestMarker: true, AllowlistHits: []string{"rule-1"}},
 	}
@@ -55,5 +55,28 @@ func TestCandidateShowsOnlyRedactedKey(t *testing.T) {
 	}
 	if !strings.Contains(fmt.Sprintf("%+v", c), "Key:"+s.Redacted()) {
 		t.Errorf("%%+v lacks the redacted key: %+v", c)
+	}
+}
+
+func TestChunkShowsNoContent(t *testing.T) {
+	const content = "very-private-content-TOKENHOUNDTEST"
+	c := candidate.Chunk{Location: model.Location{Kind: model.LocationFile, Path: "a.env"}, Data: []byte(content)}
+	var logged bytes.Buffer
+	slog.New(slog.NewJSONHandler(&logged, nil)).Info("m", "c", c)
+	b, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outs := []string{logged.String(), string(b)}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x"} {
+		outs = append(outs, fmt.Sprintf(verb, c))
+	}
+	for _, out := range outs {
+		if strings.Contains(out, "private") || strings.Contains(out, "70726976") {
+			t.Errorf("output leaks chunk data: %s", out)
+		}
+		if !strings.Contains(out, "a.env") {
+			t.Errorf("output lacks the path: %s", out)
+		}
 	}
 }

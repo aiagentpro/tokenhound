@@ -13,7 +13,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/aiagentpro/tokenhound"
+	"github.com/aiagentpro/tokenhound/model"
 )
 
 // Detail codes. A detail code says why, in a fixed vocabulary, so no error text is
@@ -75,23 +75,23 @@ func WithDetail(code, location, detailCode string, err error) error {
 // anywhere in the chain gives its code and location; any other error gives
 // internal_error with no location. Unknown codes become internal_error. From(nil)
 // is the zero Warning.
-func From(err error) tokenhound.Warning {
+func From(err error) model.Warning {
 	if err == nil {
-		return tokenhound.Warning{}
+		return model.Warning{}
 	}
 	var we *Error
 	if !errors.As(err, &we) {
-		return tokenhound.Warning{Code: tokenhound.CodeInternalError, DetailCode: classify(err)}
+		return model.Warning{Code: model.CodeInternalError, DetailCode: classify(err)}
 	}
 	code := we.code
-	if !slices.Contains(tokenhound.WarningCodes(), code) {
-		code = tokenhound.CodeInternalError
+	if !slices.Contains(model.WarningCodes(), code) {
+		code = model.CodeInternalError
 	}
 	detail := we.detail
 	if !detailRE.MatchString(detail) {
 		detail = classify(we.err)
 	}
-	return tokenhound.Warning{Code: code, Location: we.location, DetailCode: detail}
+	return model.Warning{Code: code, Location: we.location, DetailCode: detail}
 }
 
 // classify maps an error chain to a detail code using errors.Is and errors.As only.

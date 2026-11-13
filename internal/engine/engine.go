@@ -1,0 +1,551 @@
+package engine
+
+import (
+	"cmp"
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"runtime"
+	"slices"
+	"sync"
+	"sync/atomic"
+	"time"
+
+	"github.com/aiagentpro/tokenhound/internal/candidate"
+	"github.com/aiagentpro/tokenhound/internal/decode"
+	"github.com/aiagentpro/tokenhound/internal/detect"
+	"github.com/aiagentpro/tokenhound/internal/enrich"
+	"github.com/aiagentpro/tokenhound/internal/fixplan"
+	"github.com/aiagentpro/tokenhound/internal/grade"
+	"github.com/aiagentpro/tokenhound/internal/registry"
+	"github.com/aiagentpro/tokenhound/internal/source"
+	"github.com/aiagentpro/tokenhound/internal/suppress"
+	"github.com/aiagentpro/tokenhound/internal/verify"
+	"github.com/aiagentpro/tokenhound/internal/warnx"
+	"github.com/aiagentpro/tokenhound/model"
+
+	// Source adapters register themselves at init().
+	_ "github.com/aiagentpro/tokenhound/internal/source/fs"
+	_ "github.com/aiagentpro/tokenhound/internal/source/stdin"
+)
+
+// Source adapter names.
+const (
+	// SourceFS reads a working tree directory or one file.
+	SourceFS = "fs"
+	// SourceStdin reads one stream.
+	SourceStdin = "stdin"
+)
+
+// DefaultToolVersion is Meta.ToolVersion when Config.ToolVersion is empty.
+const DefaultToolVersion = "dev"
+
+// SourceSpec is one source to scan: an adapter name and what it reads.
+type SourceSpec struct {
+	// Adapter is the source adapter name, for example SourceFS or SourceStdin.
+	Adapter string
+	// Path is the directory or file of an fs source.
+	Path string
+	// Name is the display name of a stream source ("-" when empty).
+	Name string
+	// Reader is the stream of a stream source.
+	Reader io.Reader
+	// FS replaces the operating system file system of an fs source (tests only).
+	FS fs.FS
+}
+
+// Adapters names the adapter of each stage. Empty fields select the defaults.
+type Adapters struct {
+	Decode, Detect, Suppress, Verify, Enrich, Grade, FixPlan string
+}
+
+// defaults are the adapters used for empty Adapters fields.
+var defaults = Adapters{
+	Decode:   decode.PassThrough,
+	Detect:   detect.Patterns,
+	Suppress: suppress.Default,
+	Verify:   verify.Off,
+	Enrich:   enrich.Noop,
+	Grade:    grade.Minimal,
+	FixPlan:  fixplan.Noop,
+}
+
+// Config configures one scan.
+type Config struct {
+	Sources []SourceSpec
+	// IncludeTestKeys keeps findings from generated test keys unsuppressed.
+	IncludeTestKeys bool
+	// Timeout stops the scan and returns partial results; 0 means no timeout.
+	Timeout time.Duration
+	// Deterministic pins Meta.GeneratedAt to the Unix epoch and DurationMS to 0.
+	Deterministic bool
+	// ToolVersion is Meta.ToolVersion (DefaultToolVersion when empty).
+	ToolVersion string
+	// Registry is the provider registry; nil means the embedded snapshot, whose load
+	// warnings are then added to the Report.
+	Registry *registry.Registry
+	// RegistryWarnings are added to the Report when Registry is set.
+	RegistryWarnings []model.Warning
+	// Adapters picks the stage adapters by name.
+	Adapters Adapters
+	// Workers is the number of workers per concurrent stage; 0 means GOMAXPROCS.
+	Workers int
+}
+
+// Errors returned by Start.
+var (
+	// ErrNoSources: the config names no source.
+	ErrNoSources = errors.New("engine: no sources")
+	// ErrSource: a source cannot be scanned at all.
+	ErrSource = errors.New("engine: invalid source")
+	// ErrUnknownAdapter: no adapter is registered under a configured name.
+	ErrUnknownAdapter = errors.New("engine: unknown adapter")
+)
+
+// stages holds one instance of each stage adapter.
+type stages struct {
+	decoder  decode.Decoder
+	detector detect.Detector
+	supp     suppress.Suppressor
+	verifier verify.Verifier
+	enricher enrich.Enricher
+	grader   grade.Grader
+	planner  fixplan.FixPlanner
+}
+
+// srcState tracks whether a source finished and whether anything of it was dropped.
+type srcState struct {
+	done       atomic.Bool
+	incomplete atomic.Bool
+}
+
+// Run is one running scan.
+type Run struct {
+	cfg      Config
+	reg      *registry.Registry
+	sources  []source.Source
+	st       stages
+	workers  int
+	started  time.Time
+	regWarns []model.Warning
+
+	report *model.Report
+	done   chan struct{}
+
+	evMu       sync.Mutex
+	evQueue    []model.Event
+	evClosed   bool
+	evNotify   chan struct{}
+	eventsOnce sync.Once
+	events     chan model.Event
+}
+
+// Start validates cfg, builds every stage and source, and starts the scan. The scan
+// stops at cfg.Timeout or when ctx is done, and then returns partial results.
+func Start(ctx context.Context, cfg Config) (*Run, error) {
+	if len(cfg.Sources) == 0 {
+		return nil, ErrNoSources
+	}
+	r := &Run{cfg: cfg, started: time.Now(), done: make(chan struct{}), evNotify: make(chan struct{}, 1)}
+	r.reg, r.regWarns = cfg.Registry, slices.Clone(cfg.RegistryWarnings)
+	if r.reg == nil {
+		reg, warns, err := registry.Default()
+		if err != nil {
+			return nil, fmt.Errorf("engine: load registry: %w", err)
+		}
+		r.reg, r.regWarns = reg, warns
+	}
+	if err := r.buildStages(); err != nil {
+		return nil, err
+	}
+	for i, spec := range cfg.Sources {
+		f, ok := source.Lookup(spec.Adapter)
+		if !ok {
+			return nil, fmt.Errorf("%w: source %d: %w", ErrSource, i, ErrUnknownAdapter)
+		}
+		s, err := f(source.Spec{Path: spec.Path, Name: spec.Name, Reader: spec.Reader, FS: spec.FS})
+		if err != nil {
+			return nil, fmt.Errorf("%w: source %d: %w", ErrSource, i, err)
+		}
+		r.sources = append(r.sources, s)
+	}
+	r.workers = cfg.Workers
+	if r.workers <= 0 {
+		r.workers = runtime.GOMAXPROCS(0)
+	}
+	go r.run(ctx)
+	return r, nil
+}
+
+func pick(name, def string) string {
+	if name == "" {
+		return def
+	}
+	return name
+}
+
+// lookup builds the adapter named name from a stage registry.
+func lookup[F any, T any](stage, name string, find func(string) (F, bool), build func(F) (T, error)) (T, error) {
+	var zero T
+	f, ok := find(name)
+	if !ok {
+		return zero, fmt.Errorf("%w: %s %q", ErrUnknownAdapter, stage, name)
+	}
+	v, err := build(f)
+	if err != nil {
+		return zero, fmt.Errorf("engine: %s adapter %q: %w", stage, name, err)
+	}
+	return v, nil
+}
+
+func (r *Run) buildStages() error {
+	a := r.cfg.Adapters
+	var err error
+	if r.st.decoder, err = lookup("decode", pick(a.Decode, defaults.Decode), decode.Lookup,
+		func(f decode.Factory) (decode.Decoder, error) { return f(decode.Options{}) }); err != nil {
+		return err
+	}
+	if r.st.detector, err = lookup("detect", pick(a.Detect, defaults.Detect), detect.Lookup,
+		func(f detect.Factory) (detect.Detector, error) { return f(detect.Options{Registry: r.reg}) }); err != nil {
+		return err
+	}
+	if r.st.supp, err = lookup("suppress", pick(a.Suppress, defaults.Suppress), suppress.Lookup,
+		func(f suppress.Factory) (suppress.Suppressor, error) {
+			return f(suppress.Options{IncludeTestKeys: r.cfg.IncludeTestKeys})
+		}); err != nil {
+		return err
+	}
+	if r.st.verifier, err = lookup("verify", pick(a.Verify, defaults.Verify), verify.Lookup,
+		func(f verify.Factory) (verify.Verifier, error) { return f(verify.Options{}) }); err != nil {
+		return err
+	}
+	if r.st.enricher, err = lookup("enrich", pick(a.Enrich, defaults.Enrich), enrich.Lookup,
+		func(f enrich.Factory) (enrich.Enricher, error) { return f(enrich.Options{}) }); err != nil {
+		return err
+	}
+	if r.st.grader, err = lookup("grade", pick(a.Grade, defaults.Grade), grade.Lookup,
+		func(f grade.Factory) (grade.Grader, error) { return f(grade.Options{}) }); err != nil {
+		return err
+	}
+	r.st.planner, err = lookup("fixplan", pick(a.FixPlan, defaults.FixPlan), fixplan.Lookup,
+		func(f fixplan.Factory) (fixplan.FixPlanner, error) { return f(fixplan.Options{}) })
+	return err
+}
+
+type chunkItem struct {
+	src   int
+	chunk candidate.Chunk
+}
+
+type candItem struct {
+	src  int
+	cand candidate.Candidate
+}
+
+// run streams every source through the stages, waits at the barrier and builds the
+// Report.
+func (r *Run) run(parent context.Context) {
+	var (
+		ctx    context.Context
+		cancel context.CancelFunc
+	)
+	if r.cfg.Timeout > 0 {
+		ctx, cancel = context.WithTimeout(parent, r.cfg.Timeout)
+	} else {
+		ctx, cancel = context.WithCancel(parent)
+	}
+	defer cancel()
+
+	states := make([]srcState, len(r.sources))
+	var (
+		mu       sync.Mutex
+		warnings []model.Warning
+		targets  = map[model.Target]bool{}
+	)
+	for _, s := range r.sources {
+		targets[s.Target()] = true
+	}
+	warn := func(w model.Warning) {
+		mu.Lock()
+		warnings = append(warnings, w)
+		mu.Unlock()
+	}
+
+	chunks := make(chan chunkItem, 2*r.workers)
+	cands := make(chan candItem, 2*r.workers)
+	finds := make(chan model.Finding, 2*r.workers)
+
+	// Sources: one goroutine each. chunks is never closed, because a source blocked
+	// past the timeout may still call emit later; workers stop on srcDone or ctx.
+	var srcWG sync.WaitGroup
+	for i, s := range r.sources {
+		srcWG.Go(func() {
+			emit := func(c candidate.Chunk) bool {
+				mu.Lock()
+				targets[c.Location.Target] = true
+				mu.Unlock()
+				select {
+				case chunks <- chunkItem{src: i, chunk: c}:
+					return true
+				case <-ctx.Done():
+					states[i].incomplete.Store(true)
+					return false
+				}
+			}
+			err := s.Scan(ctx, emit, warn)
+			switch {
+			case err != nil && ctx.Err() != nil:
+				states[i].incomplete.Store(true)
+			case err != nil:
+				warn(warnx.From(err))
+			}
+			states[i].done.Store(true)
+		})
+	}
+	srcDone := make(chan struct{})
+	go func() {
+		srcWG.Wait()
+		close(srcDone)
+	}()
+
+	// Decode and detect workers.
+	process := func(it chunkItem) {
+		r.st.decoder.Decode(ctx, it.chunk, func(c candidate.Chunk) bool {
+			r.st.detector.Detect(ctx, c, func(cand candidate.Candidate) bool {
+				select {
+				case cands <- candItem{src: it.src, cand: cand}:
+					return true
+				case <-ctx.Done():
+					states[it.src].incomplete.Store(true)
+					return false
+				}
+			}, r.event)
+			if ctx.Err() != nil {
+				states[it.src].incomplete.Store(true)
+				return false
+			}
+			return true
+		})
+	}
+	var detWG sync.WaitGroup
+	for range r.workers {
+		detWG.Go(func() {
+			for {
+				select {
+				case <-ctx.Done():
+					return
+				case it := <-chunks:
+					process(it)
+				case <-srcDone:
+					// Every source has returned: finish what is buffered.
+					for {
+						select {
+						case it := <-chunks:
+							process(it)
+						default:
+							return
+						}
+					}
+				}
+			}
+		})
+	}
+	go func() {
+		detWG.Wait()
+		// Chunks still buffered were dropped by the stop.
+	drain:
+		for {
+			select {
+			case it := <-chunks:
+				states[it.src].incomplete.Store(true)
+			default:
+				break drain
+			}
+		}
+		close(cands)
+	}()
+
+	// Suppress, verify and enrich workers.
+	var postWG sync.WaitGroup
+	for range r.workers {
+		postWG.Go(func() {
+			for it := range cands {
+				if ctx.Err() != nil {
+					states[it.src].incomplete.Store(true)
+					continue // drop and drain
+				}
+				c := it.cand
+				r.st.supp.Suppress(&c)
+				f := r.st.verifier.Verify(ctx, c)
+				r.st.enricher.Enrich(ctx, &f)
+				select {
+				case finds <- f:
+				case <-ctx.Done():
+					states[it.src].incomplete.Store(true)
+				}
+			}
+		})
+	}
+	go func() {
+		postWG.Wait()
+		close(finds)
+	}()
+
+	// The barrier: collect every finding that reached the end of the stream.
+	collected := map[string]model.Finding{}
+	for f := range finds {
+		collected[f.ID] = f
+	}
+
+	stopErr := ctx.Err()
+	mu.Lock()
+	rep := r.build(collected, targets, warnings)
+	mu.Unlock()
+	if stopErr != nil {
+		for i, s := range r.sources {
+			if !states[i].done.Load() || states[i].incomplete.Load() {
+				rep.Warnings = append(rep.Warnings, warnx.From(warnx.New(model.CodeTimeout, s.Name(), stopErr)))
+			}
+		}
+	}
+	sortWarnings(rep)
+	r.report = rep
+
+	r.evMu.Lock()
+	r.evClosed = true
+	r.evMu.Unlock()
+	r.notify()
+	close(r.done)
+}
+
+// build runs the post-barrier steps: overlay of detect-owned fields, fix plans,
+// targets, sorting, grades, providers, detectors, meta and warnings.
+func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Target]bool, srcWarnings []model.Warning) *model.Report {
+	findings := make([]model.Finding, 0, len(collected))
+	for id, f := range collected {
+		if m, ok := r.st.detector.Merged(id); ok {
+			f.ID, f.Provider, f.Detector = m.ID, m.Provider, m.Detector
+			f.AlsoMatchedBy, f.Confidence, f.Redacted, f.Locations = m.AlsoMatchedBy, m.Confidence, m.Redacted, m.Locations
+		}
+		slices.SortFunc(f.Locations, compareLocation)
+		r.st.planner.Plan(&f)
+		findings = append(findings, f)
+		for _, l := range f.Locations {
+			targetSet[l.Target] = true
+		}
+	}
+	slices.SortFunc(findings, compareFinding)
+
+	targets := make([]model.Target, 0, len(targetSet))
+	for t := range targetSet {
+		targets = append(targets, t)
+	}
+	slices.SortFunc(targets, compareTarget)
+
+	rep := &model.Report{
+		Targets:   targets,
+		Providers: map[string]model.ProviderInfo{},
+		Detectors: map[string]model.DetectorInfo{},
+		Findings:  findings,
+	}
+	// Every provider a finding or one of its detectors references, so the Report is
+	// self-sufficient.
+	addProvider := func(id string) {
+		if p, ok := r.reg.Provider(id); ok {
+			rep.Providers[id] = model.ProviderInfo{Name: p.Name, RevokeURL: p.RevokeURL, RotateDoc: p.RotateDoc}
+		}
+	}
+	for _, f := range findings {
+		addProvider(f.Provider)
+		for _, id := range append([]string{f.Detector}, f.AlsoMatchedBy...) {
+			if d, ok := r.reg.Detector(id); ok {
+				rep.Detectors[id] = model.DetectorInfo{Provider: d.Provider, Name: d.Pattern.Name}
+				addProvider(d.Provider)
+			}
+		}
+	}
+	rep.Grades, rep.Grade, rep.GradeReasons = r.st.grader.Grade(findings, targets)
+
+	rep.Warnings = append(slices.Clone(r.regWarns), srcWarnings...)
+
+	toolVersion := r.cfg.ToolVersion
+	if toolVersion == "" {
+		toolVersion = DefaultToolVersion
+	}
+	rep.Meta = model.Meta{
+		SchemaVersion:    model.SchemaVersion,
+		ToolVersion:      toolVersion,
+		RegistrySnapshot: r.reg.Snapshot().Version,
+		GeneratedAt:      model.Timestamp(time.Now().UTC()),
+		DurationMS:       time.Since(r.started).Milliseconds(),
+	}
+	if r.cfg.Deterministic {
+		rep.Meta.GeneratedAt = model.Timestamp(time.Unix(0, 0).UTC())
+		rep.Meta.DurationMS = 0
+	}
+	return rep
+}
+
+// sortWarnings sorts warnings by code, location and detail, dropping exact duplicates.
+func sortWarnings(rep *model.Report) {
+	slices.SortFunc(rep.Warnings, func(a, b model.Warning) int {
+		return cmp.Or(cmp.Compare(a.Code, b.Code), cmp.Compare(a.Location, b.Location), cmp.Compare(a.DetailCode, b.DetailCode))
+	})
+	rep.Warnings = slices.Compact(rep.Warnings)
+}
+
+// Wait blocks until the scan is done and returns the Report. Every call returns the
+// same Report.
+func (r *Run) Wait() *model.Report {
+	<-r.done
+	return r.report
+}
+
+// event queues a progress event. It never blocks the scan.
+func (r *Run) event(e model.Event) {
+	r.evMu.Lock()
+	r.evQueue = append(r.evQueue, e)
+	r.evMu.Unlock()
+	r.notify()
+}
+
+func (r *Run) notify() {
+	select {
+	case r.evNotify <- struct{}{}:
+	default:
+	}
+}
+
+// Events returns the progress event channel. The first call starts delivery; the
+// channel is closed after the barrier once every event has been delivered. A caller
+// that never calls Events, or stops reading, never blocks the scan.
+func (r *Run) Events() <-chan model.Event {
+	r.eventsOnce.Do(func() {
+		r.events = make(chan model.Event)
+		go r.forward()
+	})
+	return r.events
+}
+
+func (r *Run) forward() {
+	for {
+		r.evMu.Lock()
+		if len(r.evQueue) > 0 {
+			e := r.evQueue[0]
+			r.evQueue[0] = model.Event{}
+			r.evQueue = r.evQueue[1:]
+			r.evMu.Unlock()
+			r.events <- e
+			continue
+		}
+		closed := r.evClosed
+		r.evMu.Unlock()
+		if closed {
+			close(r.events)
+			return
+		}
+		<-r.evNotify
+	}
+}

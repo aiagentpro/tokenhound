@@ -1,0 +1,137 @@
+package tokenhound
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"github.com/aiagentpro/tokenhound/internal/engine"
+)
+
+// Errors returned by Scan.
+var (
+	// ErrNoSources: Options.Sources is empty.
+	ErrNoSources = errors.New("tokenhound: no sources to scan")
+	// ErrInvalidSource: a Source is the zero value, has no path or reader, or names a
+	// path that cannot be scanned at all.
+	ErrInvalidSource = errors.New("tokenhound: invalid source")
+)
+
+// Options configures a scan.
+type Options struct {
+	// Sources lists what to scan, for example Path(".") and Stdin().
+	Sources []Source
+	// IncludeTestKeys keeps findings from generated test keys (those carrying the
+	// TOKENHOUNDTEST marker) unsuppressed.
+	IncludeTestKeys bool
+	// Timeout stops the scan and returns partial results with a timeout warning per
+	// incomplete source; 0 means no timeout.
+	Timeout time.Duration
+	// Deterministic pins Meta.GeneratedAt to the Unix epoch and Meta.DurationMS to 0,
+	// so the same input gives byte-identical Reports.
+	Deterministic bool
+	// ToolVersion is reported in Meta.ToolVersion ("dev" when empty).
+	ToolVersion string
+}
+
+// Source is one thing to scan. Build it with Path, Stdin or Reader; the zero value is
+// invalid.
+type Source struct {
+	adapter string
+	path    string
+	name    string
+	r       io.Reader
+}
+
+// Path scans the directory p as a working tree, or the single file p. The walk skips
+// .git, never follows symlinks inside the tree and reads plain files only (no archive
+// expansion); p itself is followed if it is a symlink.
+func Path(p string) Source { return Source{adapter: engine.SourceFS, path: p} }
+
+// Stdin scans standard input. Its locations have path "-".
+func Stdin() Source { return Reader("-", os.Stdin) }
+
+// Reader scans the stream r, reported under name (path "-" when name is empty) with
+// target stdin.
+func Reader(name string, r io.Reader) Source {
+	if name == "" {
+		name = "-"
+	}
+	return Source{adapter: engine.SourceStdin, name: name, r: r}
+}
+
+// String returns the source's display name.
+func (s Source) String() string {
+	if s.adapter == engine.SourceFS {
+		return s.path
+	}
+	return s.name
+}
+
+func (s Source) spec() (engine.SourceSpec, bool) {
+	switch {
+	case s.adapter == engine.SourceFS && s.path != "":
+	case s.adapter == engine.SourceStdin && s.r != nil:
+	default:
+		return engine.SourceSpec{}, false
+	}
+	return engine.SourceSpec{Adapter: s.adapter, Path: s.path, Name: s.name, Reader: s.r}, true
+}
+
+// Results is a running scan.
+type Results struct {
+	run *engine.Run
+}
+
+// Scan starts a scan of opts.Sources and returns at once. Read progress from
+// Results.Events and the final Report from Results.Wait. The scan stops at
+// opts.Timeout or when ctx is done and then returns partial results.
+func Scan(ctx context.Context, opts Options) (*Results, error) {
+	if len(opts.Sources) == 0 {
+		return nil, ErrNoSources
+	}
+	cfg := engine.Config{
+		IncludeTestKeys: opts.IncludeTestKeys,
+		Timeout:         opts.Timeout,
+		Deterministic:   opts.Deterministic,
+		ToolVersion:     opts.ToolVersion,
+	}
+	for i, s := range opts.Sources {
+		spec, ok := s.spec()
+		if !ok {
+			return nil, fmt.Errorf("%w: source %d", ErrInvalidSource, i)
+		}
+		cfg.Sources = append(cfg.Sources, spec)
+	}
+	run, err := engine.Start(ctx, cfg)
+	if errors.Is(err, engine.ErrSource) {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidSource, err)
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &Results{run: run}, nil
+}
+
+// Events returns the progress events: finding-detected the first time a key is seen
+// and location-added for every later sighting. Events carry the redacted key only. The
+// channel closes after the final Report is built and every event was delivered. A
+// caller may ignore events without blocking the scan.
+func (r *Results) Events() <-chan Event { return r.run.Events() }
+
+// Wait blocks until the scan is done and returns the final Report, built once at the
+// barrier. Every call returns the same Report.
+func (r *Results) Wait() *Report { return r.run.Wait() }
+
+// Findings yields the findings of the final Report in final order, waiting for the
+// scan first. Use it as: for f := range results.Findings { ... }.
+func (r *Results) Findings(yield func(Finding) bool) {
+	for _, f := range r.Wait().Findings {
+		if !yield(f) {
+			return
+		}
+	}
+}

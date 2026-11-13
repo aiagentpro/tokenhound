@@ -254,6 +254,7 @@ linters:
             - "**/internal/netx/**"
             - "**/internal/registry/**"
             - "**/internal/gitx/**"
+            - "**/model/**"
           deny:
             - pkg: github.com/aiagentpro/tokenhound/internal/engine
               desc: "[AD-13] front doors call the public tokenhound API, never the engine"
@@ -265,30 +266,63 @@ linters:
           deny:
             - pkg: github.com/aiagentpro/tokenhound
               desc: "[AD-3] internal/secret imports nothing from TokenHound"
-        # Spine: warnx imports nothing from TokenHound except the root model package.
+        # Spine: the model package imports only the standard library, so every package
+        # can share it without an import cycle.
+        model-is-a-leaf:
+          files:
+            - "**/model/**"
+            - "!$test"
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound
+              desc: "[spine] model imports only the standard library"
+        # Spine: internal packages share the model package, never the public root
+        # package (which imports internal/engine). Only the front doors that call the
+        # public API may import the root package. The trailing $ makes the deny an
+        # exact match, so subpackages such as model stay allowed. Globs match absolute
+        # paths, so the front doors outside internal/ are excluded too: that keeps the
+        # rule right for a checkout (or the self-test fixture module) that itself sits
+        # under a directory named internal.
+        internal-uses-model-not-root:
+          files:
+            - "**/internal/**"
+            - "!**/internal/cli/**"
+            - "!**/internal/hook/**"
+            - "!**/internal/mcpserver/**"
+            - "!**/cmd/**"
+            - "!**/config/**"
+            - "!**/report/**"
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound$
+              desc: "[spine] internal packages import the model package, not the root package"
+        # Spine: warnx imports nothing from TokenHound except the model package.
+        # In lax mode the longest match wins, so the model allow beats the module deny.
         infra-imports-only-model:
+          list-mode: lax
           files:
             - "**/internal/warnx/**"
             - "!$test"
+          allow:
+            - github.com/aiagentpro/tokenhound/model
           deny:
-            - pkg: github.com/aiagentpro/tokenhound/
-              desc: "[spine] warnx imports only the root model package"
-        # Spine: registry imports only the root model package and the embed-only
-        # registry data package (go:embed cannot reach ../../registry).
-        # In lax mode the longest match wins, so the data allow beats the module deny.
+            - pkg: github.com/aiagentpro/tokenhound
+              desc: "[spine] warnx imports only the model package"
+        # Spine: registry imports only the model package and the embed-only registry
+        # data package (go:embed cannot reach ../../registry).
+        # In lax mode the longest match wins, so the allows beat the module deny.
         registry-imports-model-and-data:
           list-mode: lax
           files:
             - "**/internal/registry/**"
             - "!$test"
           allow:
+            - github.com/aiagentpro/tokenhound/model
             - github.com/aiagentpro/tokenhound/registry
           deny:
-            - pkg: github.com/aiagentpro/tokenhound/
-              desc: "[spine] registry imports only the root model package and the registry data package"
-        # Spine plus AD-3: netx and gitx import only the root model package and
+            - pkg: github.com/aiagentpro/tokenhound
+              desc: "[spine] registry imports only the model package and the registry data package"
+        # Spine plus AD-3: netx and gitx import only the model package and
         # internal/secret (to hand held credentials to requests and to git).
-        # In lax mode the longest match wins, so the secret allow beats the module deny.
+        # In lax mode the longest match wins, so the allows beat the module deny.
         netx-gitx-imports-model-and-secret:
           list-mode: lax
           files:
@@ -296,12 +330,13 @@ linters:
             - "**/internal/gitx/**"
             - "!$test"
           allow:
+            - github.com/aiagentpro/tokenhound/model
             - github.com/aiagentpro/tokenhound/internal/secret
           deny:
-            - pkg: github.com/aiagentpro/tokenhound/
-              desc: "[spine] netx and gitx import only the root model package and internal/secret"
-        # Spine: report imports only the root package, the standard library and
-        # internal/netx (for alert reporters).
+            - pkg: github.com/aiagentpro/tokenhound
+              desc: "[spine] netx and gitx import only the model package and internal/secret"
+        # Spine: report imports only the root package, the model package, the
+        # standard library and internal/netx (for alert reporters).
         report-imports:
           list-mode: strict
           files:
@@ -310,10 +345,11 @@ linters:
           allow:
             - $gostd
             - github.com/aiagentpro/tokenhound
+            - github.com/aiagentpro/tokenhound/model
             - github.com/aiagentpro/tokenhound/internal/netx
           deny:
             - pkg: github.com/aiagentpro/tokenhound/
-              desc: "[spine] report imports only the root package, stdlib and internal/netx"
+              desc: "[spine] report imports only the root package, the model package, stdlib and internal/netx"
 
   exclusions:
     generated: lax

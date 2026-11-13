@@ -63,10 +63,15 @@ packages) never import the engine, so the library and the CLI cannot drift apart
 Enforced by depguard rule `front-doors-use-public-api`; stage imports from these
 packages are already blocked by `only-engine-imports-stages`.
 
-Related import limits: `internal/warnx` imports only the root model package;
-`internal/registry` imports only the root model package and the embed-only
-`registry` data package; `internal/netx` and `internal/gitx` import only the root model
-package and `internal/secret`; `report` imports only the root package, the standard
+Related import limits: the Finding and Report model lives in the public `model`
+package, which imports only the standard library (depguard `model-is-a-leaf`); the
+root package re-exports it with type aliases, so `tokenhound.Finding` and
+`model.Finding` are the same type. Internal packages import `model`, never the root
+package (depguard `internal-uses-model-not-root`; `internal/cli`, `internal/hook` and
+`internal/mcpserver` are front doors and call the root package). `internal/warnx`
+imports only `model`; `internal/registry` imports only `model` and the embed-only
+`registry` data package; `internal/netx` and `internal/gitx` import only `model` and
+`internal/secret`; `report` imports only the root package, `model`, the standard
 library and `internal/netx`.
 
 ### AD-16: Test fixtures never contain realistic keys

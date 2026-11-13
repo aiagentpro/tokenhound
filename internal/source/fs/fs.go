@@ -1,0 +1,264 @@
+// Package fs is the working tree source adapter ("fs"): it walks a directory, or reads
+// one file, and emits each regular file as one chunk. It reads plain files only (no
+// archive expansion), skips .git at any depth and never follows symlinks inside the
+// tree; an explicitly named root path is followed.
+package fs
+
+import (
+	"context"
+	"errors"
+	iofs "io/fs"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"strings"
+
+	"github.com/aiagentpro/tokenhound/internal/candidate"
+	"github.com/aiagentpro/tokenhound/internal/source"
+	"github.com/aiagentpro/tokenhound/internal/warnx"
+	"github.com/aiagentpro/tokenhound/model"
+)
+
+// Name is the adapter name.
+const Name = "fs"
+
+func init() { source.Register(Name, New) }
+
+// ErrNoPath is returned for a spec without a path.
+var ErrNoPath = errors.New("fs source: no path")
+
+// Source walks one directory tree, or reads one file, under a target root.
+type Source struct {
+	fsys   iofs.FS
+	only   string // when set, the single slash path to read instead of walking
+	name   string
+	target model.Target
+}
+
+// New returns the fs source for spec.Path. With spec.FS set, that file system is the
+// target root and spec.Path is only the display name. Otherwise a directory path is
+// the root, and a file path is read alone with its parent directory as the root.
+func New(spec source.Spec) (source.Source, error) {
+	if spec.Path == "" {
+		return nil, ErrNoPath
+	}
+	s := &Source{name: filepath.ToSlash(spec.Path)}
+	var (
+		root string
+		read func(string) ([]byte, error)
+	)
+	if spec.FS != nil {
+		s.fsys = spec.FS
+		root = spec.Path
+		read = func(p string) ([]byte, error) {
+			if filepath.IsAbs(p) || !iofs.ValidPath(p) {
+				return nil, iofs.ErrNotExist
+			}
+			return iofs.ReadFile(spec.FS, p)
+		}
+	} else {
+		abs, err := filepath.Abs(spec.Path)
+		if err != nil {
+			return nil, err
+		}
+		info, err := os.Stat(abs)
+		if err != nil {
+			return nil, err
+		}
+		root = abs
+		if !info.IsDir() {
+			root = filepath.Dir(abs)
+			s.only = filepath.Base(abs)
+		}
+		s.fsys = os.DirFS(root)
+		read = func(p string) ([]byte, error) {
+			if !filepath.IsAbs(p) {
+				p = filepath.Join(root, filepath.FromSlash(p))
+			}
+			return os.ReadFile(p)
+		}
+	}
+	id := originID(read)
+	if id == "" {
+		id = filepath.Base(root)
+	}
+	s.target = model.Target{Kind: model.TargetRepo, ID: id, Visibility: model.VisibilityUnknown}
+	return s, nil
+}
+
+// Name returns the path as given, with forward slashes.
+func (s *Source) Name() string { return s.name }
+
+// Target returns the repo target.
+func (s *Source) Target() model.Target { return s.target }
+
+// Scan emits every regular file under the root as one chunk.
+func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn func(model.Warning)) error {
+	if s.only != "" {
+		if !s.file(s.only, emit, warn) {
+			return source.Stopped(ctx)
+		}
+		return nil
+	}
+	err := iofs.WalkDir(s.fsys, ".", func(p string, d iofs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if err != nil {
+			// The directory (or the root) could not be read; skip it and go on.
+			warn(warnx.From(warnx.New(model.CodeFileUnreadable, p, err)))
+			if d != nil && d.IsDir() && p != "." {
+				return iofs.SkipDir
+			}
+			return nil
+		}
+		if d.Name() == ".git" && p != "." {
+			if d.IsDir() {
+				return iofs.SkipDir
+			}
+			return nil
+		}
+		if !d.Type().IsRegular() {
+			return nil // directories, symlinks, devices, sockets and pipes
+		}
+		if !s.file(p, emit, warn) {
+			return source.Stopped(ctx)
+		}
+		return nil
+	})
+	return err
+}
+
+// file reads one file and emits it. It returns false when the scan is stopping.
+func (s *Source) file(p string, emit func(candidate.Chunk) bool, warn func(model.Warning)) bool {
+	data, err := iofs.ReadFile(s.fsys, p)
+	if err != nil {
+		warn(warnx.From(warnx.New(model.CodeFileUnreadable, p, err)))
+		return true
+	}
+	return emit(candidate.Chunk{
+		Location: model.Location{Target: s.target, Kind: model.LocationFile, Path: p},
+		Data:     data,
+	})
+}
+
+// originID returns the normalised origin remote of the repository at the root, or ""
+// when there is none. read takes a slash path relative to the root or an absolute OS
+// path.
+func originID(read func(string) ([]byte, error)) string {
+	gitdir := ".git"
+	if data, err := read(".git"); err == nil {
+		// A .git file (worktree or submodule) names the real git directory.
+		line, _, _ := strings.Cut(string(data), "\n")
+		dir, ok := strings.CutPrefix(strings.TrimSpace(line), "gitdir:")
+		if !ok {
+			return ""
+		}
+		gitdir = filepath.ToSlash(strings.TrimSpace(dir))
+	}
+	if id := normalizeRemote(originURL(read, join(gitdir, "config"))); id != "" {
+		return id
+	}
+	common, err := read(join(gitdir, "commondir"))
+	if err != nil {
+		return ""
+	}
+	dir := join(gitdir, filepath.ToSlash(strings.TrimSpace(string(common))))
+	return normalizeRemote(originURL(read, join(dir, "config")))
+}
+
+// join joins rel to base unless rel is absolute.
+func join(base, rel string) string {
+	if filepath.IsAbs(rel) || path.IsAbs(rel) {
+		return rel
+	}
+	if filepath.IsAbs(base) {
+		return filepath.Join(base, filepath.FromSlash(rel))
+	}
+	return path.Join(base, rel)
+}
+
+// originURL returns the url of [remote "origin"] in the git config at p, or "".
+func originURL(read func(string) ([]byte, error), p string) string {
+	data, err := read(p)
+	if err != nil {
+		return ""
+	}
+	inOrigin := false
+	for line := range strings.Lines(string(data)) {
+		line = strings.TrimSpace(line)
+		if line == "" || line[0] == '#' || line[0] == ';' {
+			continue
+		}
+		if line[0] == '[' {
+			inOrigin = isOriginSection(line)
+			continue
+		}
+		if !inOrigin {
+			continue
+		}
+		key, val, ok := strings.Cut(line, "=")
+		if !ok || !strings.EqualFold(strings.TrimSpace(key), "url") {
+			continue
+		}
+		val = strings.TrimSpace(val)
+		if len(val) >= 2 && val[0] == '"' && val[len(val)-1] == '"' {
+			val = val[1 : len(val)-1]
+		}
+		return val
+	}
+	return ""
+}
+
+// isOriginSection reports whether line is the section header [remote "origin"].
+func isOriginSection(line string) bool {
+	inner, ok := strings.CutPrefix(line, "[")
+	if !ok {
+		return false
+	}
+	inner, _, ok = strings.Cut(inner, "]")
+	if !ok {
+		return false
+	}
+	name, sub, ok := strings.Cut(strings.TrimSpace(inner), " ")
+	return ok && strings.EqualFold(name, "remote") && strings.TrimSpace(sub) == `"origin"`
+}
+
+// normalizeRemote turns a git remote URL into "host/owner/repo": lowercase, no scheme,
+// userinfo, port, query, fragment or ".git" suffix. scp-style "user@host:path" is
+// handled. Local paths and file URLs give "".
+func normalizeRemote(raw string) string {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return ""
+	}
+	var host, p string
+	if strings.Contains(raw, "://") {
+		u, err := url.Parse(raw)
+		if err != nil {
+			return ""
+		}
+		host, p = u.Hostname(), u.Path
+	} else {
+		// scp-style: [user@]host:path, where the host part has no slash. A single
+		// letter before the colon is a Windows drive, as git treats it.
+		h, rest, ok := strings.Cut(raw, ":")
+		if !ok || len(h) < 2 || strings.ContainsAny(h, `/\`) || strings.Contains(rest, `\`) {
+			return ""
+		}
+		if i := strings.LastIndex(h, "@"); i >= 0 {
+			h = h[i+1:]
+		}
+		rest, _, _ = strings.Cut(rest, "?")
+		rest, _, _ = strings.Cut(rest, "#")
+		host, p = h, rest
+	}
+	p = strings.Trim(p, "/")
+	p = strings.TrimSuffix(p, ".git")
+	p = strings.Trim(p, "/")
+	if host == "" || p == "" {
+		return ""
+	}
+	return strings.ToLower(host + "/" + p)
+}

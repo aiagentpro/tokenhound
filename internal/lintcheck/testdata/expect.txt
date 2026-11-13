@@ -25,8 +25,14 @@ internal/fixplan/lintbad/imports.go 1 import 'github.com/aiagentpro/tokenhound/i
 internal/candidate/imports_engine.go 1 list 'front-doors-use-public-api'
 # depguard: AD-3 and spine, infrastructure import limits
 internal/secret/imports_root.go 1 list 'secret-is-a-leaf'
+internal/secret/imports_root.go 1 list 'internal-uses-model-not-root'
 internal/warnx/imports_secret.go 1 list 'infra-imports-only-model'
+internal/warnx/imports_root.go 1 list 'infra-imports-only-model'
+internal/warnx/imports_root.go 1 list 'internal-uses-model-not-root'
 internal/registry/imports_warnx.go 1 list 'registry-imports-model-and-data'
 internal/netx/lintbad/imports.go 1 list 'netx-gitx-imports-model-and-secret'
 internal/gitx/imports_cli.go 1 list 'netx-gitx-imports-model-and-secret'
 report/report.go 1 list 'report-imports'
+# depguard: spine, the model package is a leaf and internal packages use it, not root
+model/imports_data.go 1 list 'model-is-a-leaf'
+internal/source/imports_root.go 1 list 'internal-uses-model-not-root'

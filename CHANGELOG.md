@@ -34,5 +34,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   path shows only the redacted form (`sk-pro...a1b2 (51)`), never more than half of
   a key; the `th_` fingerprint id; `internal/warnx` warnings built from error codes
   without error text; and the internal detect-to-verify candidate envelope.
+- Library scan API: `tokenhound.Scan(ctx, Options)` with `Path`, `Stdin` and `Reader`
+  sources, `Results.Events()` progress events (`finding-detected`, `location-added`),
+  `Results.Wait()` for the final Report and `Results.Findings` for range loops;
+  `Options.Timeout` returns partial results with a `timeout` warning per incomplete
+  source, and `Options.Deterministic` pins the generated time and duration.
+- Scan engine: source, decode (pass-through for now), detect, suppress, verify
+  (verification off for now), enrich, grade and fix plan stages over bounded
+  channels with `GOMAXPROCS` workers; each stage has one interface and an adapter
+  registry. The working tree source skips `.git`, never follows symlinks inside the
+  tree, reads plain files only (no archive expansion) and names the target after the normalised `origin` remote;
+  unreadable files become `file_unreadable` warnings. Detect matches every registry
+  pattern, dedupes each key into one finding with every location, picks one winning
+  detector (keyword context, then confidence, then id) and lists the others in
+  `also_matched_by`. Generated test keys are suppressed as `test_key` unless
+  `IncludeTestKeys` is set. Findings, locations, targets and warnings are sorted
+  deterministically.
+
+### Changed
+
+- The Finding and Report model moved to the public `model` package; the root
+  package re-exports every identifier with type aliases, so existing code compiles
+  unchanged. New lint rules keep `model` a leaf and keep internal packages off the
+  root package.
 
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

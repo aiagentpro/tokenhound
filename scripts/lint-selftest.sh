@@ -34,8 +34,12 @@ status=0
 		--output.text.print-issued-lines=false \
 		--output.text.colors=false \
 		--show-stats=false \
+		--uniq-by-line=false \
 		./...
 ) >"$out" 2>&1 || status=$?
+
+# --uniq-by-line=false keeps every hit, so a fixture line that breaks two rules
+# proves both.
 
 # Normalize Windows path separators and CRLF line endings.
 tr '\\' '/' <"$out" | tr -d '\r' >"$norm" && mv "$norm" "$out"

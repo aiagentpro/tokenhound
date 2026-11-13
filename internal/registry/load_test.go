@@ -13,7 +13,7 @@ import (
 	"testing"
 	"testing/fstest"
 
-	"github.com/aiagentpro/tokenhound"
+	"github.com/aiagentpro/tokenhound/model"
 	regdata "github.com/aiagentpro/tokenhound/registry"
 )
 
@@ -172,11 +172,11 @@ func TestLoaderWarningIsReportWarning(t *testing.T) {
 		t.Fatalf("warnings = %+v, want 1", warns)
 	}
 	w := warns[0]
-	if reflect.TypeOf(w) != reflect.TypeFor[tokenhound.Warning]() {
-		t.Errorf("Warning is %T, want tokenhound.Warning", w)
+	if reflect.TypeOf(w) != reflect.TypeFor[model.Warning]() {
+		t.Errorf("Warning is %T, want model.Warning", w)
 	}
-	if !slices.Contains(tokenhound.WarningCodes(), w.Code) {
-		t.Errorf("loader code %q is not in tokenhound.WarningCodes() %v", w.Code, tokenhound.WarningCodes())
+	if !slices.Contains(model.WarningCodes(), w.Code) {
+		t.Errorf("loader code %q is not in model.WarningCodes() %v", w.Code, model.WarningCodes())
 	}
 	if CodeEntrySkipped != "registry_entry_skipped" {
 		t.Errorf("CodeEntrySkipped = %q", CodeEntrySkipped)

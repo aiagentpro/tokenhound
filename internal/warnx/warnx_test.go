@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/warnx"
+	"github.com/aiagentpro/tokenhound/model"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
 
@@ -40,9 +40,9 @@ func (e timeoutErr) Temporary() bool { return false }
 
 func TestFromTyped(t *testing.T) {
 	inner := &fs.PathError{Op: "open", Path: "src/a.go", Err: fs.ErrPermission}
-	err := fmt.Errorf("scan: %w", fmt.Errorf("source: %w", warnx.New(tokenhound.CodeReadFailed, "src/a.go", inner)))
+	err := fmt.Errorf("scan: %w", fmt.Errorf("source: %w", warnx.New(model.CodeReadFailed, "src/a.go", inner)))
 	got := warnx.From(err)
-	want := tokenhound.Warning{Code: tokenhound.CodeReadFailed, Location: "src/a.go", DetailCode: warnx.DetailPermissionDenied}
+	want := model.Warning{Code: model.CodeReadFailed, Location: "src/a.go", DetailCode: warnx.DetailPermissionDenied}
 	if got != want {
 		t.Errorf("From = %+v, want %+v", got, want)
 	}
@@ -52,7 +52,7 @@ func TestFromTyped(t *testing.T) {
 }
 
 func TestFromNil(t *testing.T) {
-	if got := warnx.From(nil); got != (tokenhound.Warning{}) {
+	if got := warnx.From(nil); got != (model.Warning{}) {
 		t.Errorf("From(nil) = %+v", got)
 	}
 }
@@ -81,11 +81,11 @@ func TestClassification(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			got := warnx.From(tc.err)
-			if got.Code != tokenhound.CodeInternalError || got.Location != "" || got.DetailCode != tc.want {
+			if got.Code != model.CodeInternalError || got.Location != "" || got.DetailCode != tc.want {
 				t.Errorf("From(foreign) = %+v, want detail %s", got, tc.want)
 			}
-			got = warnx.From(warnx.New(tokenhound.CodeReadFailed, "a", tc.err))
-			if got.Code != tokenhound.CodeReadFailed || got.DetailCode != tc.want {
+			got = warnx.From(warnx.New(model.CodeReadFailed, "a", tc.err))
+			if got.Code != model.CodeReadFailed || got.DetailCode != tc.want {
 				t.Errorf("From(typed) = %+v, want detail %s", got, tc.want)
 			}
 		})
@@ -103,19 +103,19 @@ func strconvErr(s string) error {
 }
 
 func TestWithDetailAndCodes(t *testing.T) {
-	got := warnx.From(warnx.WithDetail(tokenhound.CodeTimeout, "stdin", "source_incomplete", context.DeadlineExceeded))
-	if got != (tokenhound.Warning{Code: tokenhound.CodeTimeout, Location: "stdin", DetailCode: "source_incomplete"}) {
+	got := warnx.From(warnx.WithDetail(model.CodeTimeout, "stdin", "source_incomplete", context.DeadlineExceeded))
+	if got != (model.Warning{Code: model.CodeTimeout, Location: "stdin", DetailCode: "source_incomplete"}) {
 		t.Errorf("WithDetail = %+v", got)
 	}
-	got = warnx.From(warnx.WithDetail(tokenhound.CodeTimeout, "", "Bad Detail: text", context.Canceled))
+	got = warnx.From(warnx.WithDetail(model.CodeTimeout, "", "Bad Detail: text", context.Canceled))
 	if got.DetailCode != warnx.DetailCanceled {
 		t.Errorf("invalid detail kept: %+v", got)
 	}
 	got = warnx.From(warnx.New("not_a_documented_code", "a", nil))
-	if got != (tokenhound.Warning{Code: tokenhound.CodeInternalError, Location: "a"}) {
+	if got != (model.Warning{Code: model.CodeInternalError, Location: "a"}) {
 		t.Errorf("unknown code = %+v", got)
 	}
-	for _, c := range tokenhound.WarningCodes() {
+	for _, c := range model.WarningCodes() {
 		if got := warnx.From(warnx.New(c, "", nil)); got.Code != c {
 			t.Errorf("code %s became %s", c, got.Code)
 		}
@@ -124,11 +124,11 @@ func TestWithDetailAndCodes(t *testing.T) {
 
 func TestErrorText(t *testing.T) {
 	inner := errors.New("secret text from a foreign error")
-	err := warnx.New(tokenhound.CodeReadFailed, "https://u:p@h.example/x?q=1", inner)
+	err := warnx.New(model.CodeReadFailed, "https://u:p@h.example/x?q=1", inner)
 	if got := err.Error(); got != "warning read_failed at https://h.example" {
 		t.Errorf("Error() = %q", got)
 	}
-	if got := warnx.New(tokenhound.CodeTimeout, "", inner).Error(); got != "warning timeout" {
+	if got := warnx.New(model.CodeTimeout, "", inner).Error(); got != "warning timeout" {
 		t.Errorf("Error() = %q", got)
 	}
 }
@@ -147,7 +147,7 @@ func TestLocationSanitised(t *testing.T) {
 		"https://host.example:bad port/x?key=v":   "",
 	}
 	for in, want := range cases {
-		got := warnx.From(warnx.New(tokenhound.CodeReadFailed, in, nil)).Location
+		got := warnx.From(warnx.New(model.CodeReadFailed, in, nil)).Location
 		if got != want {
 			t.Errorf("location %q -> %q, want %q", in, got, want)
 		}
@@ -174,10 +174,10 @@ func TestNoLeak(t *testing.T) {
 	var all []error
 	for _, e := range foreign {
 		all = append(all, e,
-			warnx.New(tokenhound.CodeReadFailed, target, e),
-			warnx.New(tokenhound.CodeReadFailed, proxy+"/x?"+query+key, e),
-			warnx.New(tokenhound.CodeReadFailed, webhook, e),
-			fmt.Errorf("wrapped: %w", warnx.WithDetail(tokenhound.CodeTimeout, target, "", e)))
+			warnx.New(model.CodeReadFailed, target, e),
+			warnx.New(model.CodeReadFailed, proxy+"/x?"+query+key, e),
+			warnx.New(model.CodeReadFailed, webhook, e),
+			fmt.Errorf("wrapped: %w", warnx.WithDetail(model.CodeTimeout, target, "", e)))
 	}
 	bad := []string{key, password, query, "proxyuser", keygen.Marker, pathToken, "/services/"}
 	for i, e := range all {
@@ -200,11 +200,11 @@ func TestNoLeak(t *testing.T) {
 			}
 		}
 	}
-	if got := warnx.From(warnx.New(tokenhound.CodeReadFailed, webhook, nil)).Location; got != "https://hooks.example" {
+	if got := warnx.From(warnx.New(model.CodeReadFailed, webhook, nil)).Location; got != "https://hooks.example" {
 		t.Errorf("webhook location = %q", got)
 	}
 	got := warnx.From(foreign[1])
-	if got != (tokenhound.Warning{Code: tokenhound.CodeInternalError, DetailCode: warnx.DetailNetworkError}) {
+	if got != (model.Warning{Code: model.CodeInternalError, DetailCode: warnx.DetailNetworkError}) {
 		t.Errorf("bare url.Error = %+v", got)
 	}
 }

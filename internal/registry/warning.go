@@ -1,13 +1,13 @@
 package registry
 
-import "github.com/aiagentpro/tokenhound"
+import "github.com/aiagentpro/tokenhound/model"
 
 // Warning codes and detail codes. Warnings carry codes and a location only (AD-3): no
 // error text and no file content.
 const (
 	// CodeEntrySkipped marks a registry file that was skipped while the rest of the
 	// snapshot loaded.
-	CodeEntrySkipped = tokenhound.CodeRegistryEntrySkipped
+	CodeEntrySkipped = model.CodeRegistryEntrySkipped
 
 	// DetailUnknownAuthScheme: the file names a verify auth scheme this binary does
 	// not implement.
@@ -16,7 +16,7 @@ const (
 
 // Warning is a non-fatal loader finding in the AD-3 shape {code, location,
 // detail_code}: the report model's warning.
-type Warning = tokenhound.Warning
+type Warning = model.Warning
 
 // AuthSchemes are the verify auth schemes this binary implements. A provider file
 // naming any other scheme is skipped with a warning instead of failing the load, so

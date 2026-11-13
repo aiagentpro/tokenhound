@@ -1,0 +1,162 @@
+package tokenhound_test
+
+import (
+	"context"
+	"errors"
+	"io"
+	"iter"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/aiagentpro/tokenhound"
+	"github.com/aiagentpro/tokenhound/internal/registry"
+	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
+)
+
+// The Findings method has the iter.Seq shape, so callers can range over it.
+var _ iter.Seq[tokenhound.Finding] = (&tokenhound.Results{}).Findings
+
+func TestScanExample(t *testing.T) {
+	reg, _, err := registry.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	text, err := keygen.Expand(reg, `OPENAI_API_KEY={{key "openai"}}`+"\n"+`ANTHROPIC_API_KEY={{key "anthropic"}}`+"\n", 77)
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, ".env"), []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	results, err := tokenhound.Scan(context.Background(), tokenhound.Options{
+		Sources:         []tokenhound.Source{tokenhound.Path(dir), tokenhound.Reader("-", strings.NewReader(text))},
+		IncludeTestKeys: true,
+		Deterministic:   true,
+		ToolVersion:     "0.0.0-test",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var events []tokenhound.Event
+	for e := range results.Events() {
+		events = append(events, e)
+	}
+	report := results.Wait()
+
+	var ids []string
+	for f := range results.Findings {
+		ids = append(ids, f.ID)
+		if len(f.Locations) != 2 || f.Locations[1].Kind != tokenhound.LocationStdin || f.Locations[1].Path != "-" {
+			t.Errorf("locations = %+v", f.Locations)
+		}
+		if f.Status != tokenhound.StatusNotVerified || f.StatusReason != "verification_off" || f.Suppressed {
+			t.Errorf("finding = %+v", f)
+		}
+	}
+	if len(ids) != 2 || !slices.IsSorted(ids) {
+		t.Errorf("finding ids = %v", ids)
+	}
+	for i, f := range report.Findings {
+		if f.ID != ids[i] {
+			t.Errorf("Findings and Wait disagree at %d", i)
+		}
+	}
+	for f := range results.Findings {
+		_ = f
+		break // stopping early must be safe
+	}
+	if len(events) != 4 {
+		t.Errorf("got %d events, want 4", len(events))
+	}
+	if report.Meta.ToolVersion != "0.0.0-test" || report.Grade != tokenhound.GradeC ||
+		!report.Meta.GeneratedAt.Time().Equal(time.Unix(0, 0)) || report.Meta.DurationMS != 0 {
+		t.Errorf("meta %+v grade %s", report.Meta, report.Grade)
+	}
+}
+
+func TestScanSuppressesTestKeys(t *testing.T) {
+	reg, _, err := registry.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := keygen.Key(reg, "openai", 78)
+	if err != nil {
+		t.Fatal(err)
+	}
+	results, err := tokenhound.Scan(context.Background(), tokenhound.Options{
+		Sources: []tokenhound.Source{tokenhound.Reader("-", strings.NewReader("k="+key))},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := results.Wait()
+	if len(report.Findings) != 1 {
+		t.Fatalf("got %d findings", len(report.Findings))
+	}
+	f := report.Findings[0]
+	if !f.Suppressed || f.SuppressionReason != "test_key" || f.StatusReason != "suppressed" || report.Grade != tokenhound.GradeA {
+		t.Errorf("finding %+v grade %s", f, report.Grade)
+	}
+}
+
+func TestScanTimeout(t *testing.T) {
+	pr, pw := io.Pipe() // never written: the read blocks until the timeout
+	t.Cleanup(func() { _ = pw.Close() })
+	const timeout = 100 * time.Millisecond
+	start := time.Now()
+	results, err := tokenhound.Scan(context.Background(), tokenhound.Options{
+		Sources: []tokenhound.Source{tokenhound.Reader("-", pr)},
+		Timeout: timeout,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	report := results.Wait()
+	if elapsed := time.Since(start); elapsed > timeout+3*time.Second {
+		t.Fatalf("Wait took %v", elapsed)
+	}
+	want := []tokenhound.Warning{{Code: tokenhound.CodeTimeout, Location: "-", DetailCode: "deadline_exceeded"}}
+	if !slices.Equal(report.Warnings, want) {
+		t.Errorf("warnings = %v, want %v", report.Warnings, want)
+	}
+}
+
+func TestScanErrors(t *testing.T) {
+	ctx := context.Background()
+	if _, err := tokenhound.Scan(ctx, tokenhound.Options{}); !errors.Is(err, tokenhound.ErrNoSources) {
+		t.Errorf("no sources: %v", err)
+	}
+	bad := []tokenhound.Source{
+		{},
+		tokenhound.Path(""),
+		tokenhound.Reader("x", nil),
+		tokenhound.Path(filepath.Join(t.TempDir(), "missing")),
+	}
+	for i, s := range bad {
+		if _, err := tokenhound.Scan(ctx, tokenhound.Options{Sources: []tokenhound.Source{s}}); !errors.Is(err, tokenhound.ErrInvalidSource) {
+			t.Errorf("bad source %d: %v", i, err)
+		}
+	}
+}
+
+func TestSourceNames(t *testing.T) {
+	for _, tc := range []struct {
+		s    tokenhound.Source
+		want string
+	}{
+		{tokenhound.Path("a/b"), "a/b"},
+		{tokenhound.Stdin(), "-"},
+		{tokenhound.Reader("", strings.NewReader("")), "-"},
+		{tokenhound.Reader("pasted", strings.NewReader("")), "pasted"},
+	} {
+		if got := tc.s.String(); got != tc.want {
+			t.Errorf("String() = %q, want %q", got, tc.want)
+		}
+	}
+}

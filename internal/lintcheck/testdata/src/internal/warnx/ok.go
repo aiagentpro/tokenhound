@@ -1,9 +1,9 @@
 // Package warnx is the fixture package that may read error text.
 package warnx
 
-import tokenhound "github.com/aiagentpro/tokenhound"
+import "github.com/aiagentpro/tokenhound/model"
 
-// From is allowed to inspect error text.
-func From(err error) tokenhound.Warning {
-	return tokenhound.Warning{Code: "x", DetailCode: err.Error()[:0]}
+// From is allowed to inspect error text and to import the model package.
+func From(err error) model.Warning {
+	return model.Warning{Code: "x", DetailCode: err.Error()[:0]}
 }

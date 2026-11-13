@@ -47,6 +47,12 @@ connections or builds proxies. It accepts HTTPS only, tags every call with a fix
 purpose, sends verification requests only to hosts declared in the registry, and
 never follows redirects for verification.
 
+Purposes: `verify, registry, forge, alert, image, git, ping`. Allowlists hold literal
+hosts or one-label `*` templates with two or more literal labels after it, checked in the
+RoundTripper before any dial. Errors are `*netx.Error` codes (`dns, tls, timeout, refused,
+redirect, host_not_allowed, http_scheme, canceled, network, purpose, config`); `netx.Dials()`
+counts dials for NFR7 tests; `internal/netx/netxtest` has a test CA, TLS server and proxy.
+
 Outside `internal/netx`, forbidigo bans `http.DefaultClient`, `http.DefaultTransport`,
 `http.Get`, `http.Head`, `http.Post`, `http.PostForm`, the `http.Client` and
 `http.Transport` types, `net.Dial*` and `net.Dialer`, `tls.Dial`,

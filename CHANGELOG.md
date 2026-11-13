@@ -98,6 +98,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `limits.*` key (for example `max_file_bytes` at 1 GiB) and
   `verify.max_concurrency` (64) in every tier. `tokenhound help` and `--help` never load config, so a broken config cannot
   block help.
+- `internal/netx`, the one HTTP client factory: a closed purpose enum (`verify`,
+  `registry`, `forge`, `alert`, `image`, `git`, `ping`), host allowlists (literal
+  hosts and one-label `*` templates under a fixed suffix) checked before any dial,
+  HTTPS and TLS 1.2+ only, no redirects for `verify`, an HTTPS proxy over CONNECT
+  with `no_proxy` and credentials held as a secret, a CA bundle added to the system
+  pool, typed errors with codes and no URL, query or credential text, a process-wide
+  dial counter, and `internal/netx/netxtest` (test CA, TLS server, CONNECT proxy).
 
 - Decoding: the default decode stage now unwraps base64 (standard and URL-safe,
   padded or not), percent-encoding, JSON escapes and env-file values in memory,

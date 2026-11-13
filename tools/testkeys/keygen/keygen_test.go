@@ -255,3 +255,38 @@ func TestExpand(t *testing.T) {
 		t.Error("anthropic key does not match")
 	}
 }
+
+func TestEncodingFuncs(t *testing.T) {
+	if got := keygen.B64("ab/c"); got != "YWIvYw==" {
+		t.Errorf("B64 = %q", got)
+	}
+	if got := keygen.B64URL("\xfb\xff\xbf"); got != "-_-_" {
+		t.Errorf("B64URL = %q", got)
+	}
+	if got := keygen.Pct("a-1"); got != "%61%2D%31" {
+		t.Errorf("Pct = %q", got)
+	}
+	if got := keygen.JSONEsc("a-b_c/d"); got != "a"+`\`+"u002db"+`\`+"u005fc"+`\/d` {
+		t.Errorf("JSONEsc = %q", got)
+	}
+	r := embedded(t)
+	key, err := keygen.Key(r, "openai", 3)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for tmpl, want := range map[string]string{
+		`{{b64 (key "openai")}}`:         keygen.B64(key),
+		`{{b64 (b64 (key "openai"))}}`:   keygen.B64(keygen.B64(key)),
+		`{{b64url (key "openai")}}`:      keygen.B64URL(key),
+		`{{pct (key "openai")}}`:         keygen.Pct(key),
+		`x {{jsonesc (key "openai")}} y`: "x " + keygen.JSONEsc(key) + " y",
+	} {
+		got, err := keygen.Expand(r, tmpl, 3)
+		if err != nil || got != want {
+			t.Errorf("Expand(%s): err %v, output differs", tmpl, err)
+		}
+		if strings.Contains(got, "=") && strings.Contains(tmpl, "b64url") {
+			t.Errorf("b64url output is padded")
+		}
+	}
+}

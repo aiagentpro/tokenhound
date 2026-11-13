@@ -1,0 +1,2 @@
+error
+registry/providers/requires-keywords.yaml:11: patterns[0].requires_keywords: requires at least one keyword

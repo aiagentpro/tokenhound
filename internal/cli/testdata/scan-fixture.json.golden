@@ -5,7 +5,7 @@
     "registry_snapshot": "2026.11.13",
     "generated_at": "1970-01-01T00:00:00Z",
     "duration_ms": 0,
-    "files_scanned": 3
+    "files_scanned": 4
   },
   "targets": [
     {
@@ -20,6 +20,9 @@
       "revoke_url": "https://console.anthropic.com/settings/keys",
       "rotate_doc": "https://support.anthropic.com/en/articles/9767949-api-key-best-practices-keeping-your-keys-safe-and-secure"
     },
+    "generic": {
+      "name": "Generic"
+    },
     "openai": {
       "name": "OpenAI",
       "revoke_url": "https://platform.openai.com/api-keys",
@@ -30,6 +33,10 @@
     "anthropic.api-key": {
       "provider": "anthropic",
       "name": "api-key"
+    },
+    "generic.high-entropy": {
+      "provider": "generic",
+      "name": "high-entropy"
     },
     "openai.admin-key": {
       "provider": "openai",
@@ -45,6 +52,9 @@
       "id": "th_04b7d1270e800758",
       "provider": "anthropic",
       "detector": "anthropic.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
       "confidence": "high",
       "redacted": "sk-ant...BTAA (108)",
       "locations": [
@@ -66,9 +76,135 @@
       "verified": false
     },
     {
+      "id": "th_0a598097ddc0aad9",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "encoded.txt",
+          "line": 4,
+          "column": 35
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_24c2481a545dbf23",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "encoded.txt",
+          "line": 2,
+          "column": 9
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_6ec942e3c7daeb7f",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "encoded.txt",
+          "line": 6,
+          "column": 24
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_8ab3fa89c39296e1",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "encoded.txt",
+          "line": 7,
+          "column": 9
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_961e59bf7d97d992",
+      "provider": "anthropic",
+      "detector": "anthropic.api-key",
+      "confidence": "high",
+      "redacted": "sk-ant...AvAA (108)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "encoded.txt",
+          "line": 3,
+          "column": 12
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
       "id": "th_9991a544ddaa6738",
       "provider": "openai",
       "detector": "openai.project-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
       "confidence": "high",
       "redacted": "sk-pro...TEST (56)",
       "locations": [
@@ -117,6 +253,30 @@
           "path": "config/settings.json",
           "line": 3,
           "column": 13
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false
+    },
+    {
+      "id": "th_b0342f50bdb96104",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "encoded.txt",
+          "line": 5,
+          "column": 14
         }
       ],
       "suppressed": false,

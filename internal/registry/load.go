@@ -236,8 +236,8 @@ func decodeStrict(doc yamlDoc, out any, file string, iss *issues) bool {
 }
 
 // checkProvider runs the checks JSON Schema cannot express: regexes compile as RE2
-// with bounded repeats, capture groups exist, pattern names are unique and
-// credential parts name real patterns.
+// with bounded repeats, capture groups exist, pattern names are unique,
+// requires_keywords comes with keywords and credential parts name real patterns.
 func checkProvider(lp *loadedProvider, iss *issues) bool {
 	before := len(*iss)
 	add := func(loc []string, msg string) {
@@ -259,6 +259,9 @@ func checkProvider(lp *loadedProvider, iss *issues) bool {
 		lp.res[i] = re
 		if pt.Prefix != "" && !strings.HasPrefix(literalPrefix(pt.Regex), pt.Prefix) {
 			add([]string{"patterns", idx, "prefix"}, "prefix is not a literal prefix of regex")
+		}
+		if pt.RequiresKeywords && len(pt.Keywords) == 0 {
+			add([]string{"patterns", idx, "requires_keywords"}, "requires at least one keyword")
 		}
 		if pt.SecretGroup > re.NumSubexp() {
 			add([]string{"patterns", idx, "secret_group"}, "regex has no capture group "+strconv.Itoa(pt.SecretGroup))

@@ -11,6 +11,7 @@ package keygen
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/hex"
 	"errors"
 	"hash/fnv"
@@ -65,8 +66,17 @@ func Key(reg *registry.Registry, id string, seed uint64) (string, error) {
 // {{key "<id>" N}} yields a different key for each variant N, so one fixture can hold
 // two distinct keys of the same detector. The same id and variant always expand to
 // the same key within one seed.
+//
+// Encoding functions wrap a key for decode fixtures: {{b64 (key "openai")}} is
+// standard padded base64, b64url URL-safe base64 without padding, pct
+// percent-encodes every byte as %XX, and jsonesc writes every - and _ as a \u00XX
+// JSON escape and every / as \/. They nest: {{b64 (b64 (key "openai"))}}.
 func Expand(reg *registry.Registry, tmpl string, seed uint64) (string, error) {
 	t, err := template.New("fixture").Option("missingkey=error").Funcs(template.FuncMap{
+		"b64":     B64,
+		"b64url":  B64URL,
+		"pct":     Pct,
+		"jsonesc": JSONEsc,
 		"key": func(id string, n ...int) (string, error) {
 			v := 0
 			if len(n) > 0 {
@@ -95,6 +105,27 @@ func Expand(reg *registry.Registry, tmpl string, seed uint64) (string, error) {
 		return "", ErrTemplate
 	}
 	return out.String(), nil
+}
+
+// B64 is standard base64 with padding.
+func B64(s string) string { return base64.StdEncoding.EncodeToString([]byte(s)) }
+
+// B64URL is URL-safe base64 without padding.
+func B64URL(s string) string { return base64.RawURLEncoding.EncodeToString([]byte(s)) }
+
+// Pct percent-encodes every byte of s as %XX (uppercase hex).
+func Pct(s string) string {
+	const digits = "0123456789ABCDEF"
+	b := make([]byte, 0, 3*len(s))
+	for i := range len(s) {
+		b = append(b, '%', digits[s[i]>>4], digits[s[i]&15])
+	}
+	return string(b)
+}
+
+// JSONEsc writes every - and _ of s as a \u00XX JSON escape and every / as \/.
+func JSONEsc(s string) string {
+	return strings.NewReplacer("-", `\u002d`, "_", `\u005f`, "/", `\/`).Replace(s)
 }
 
 func variant(reg *registry.Registry, id string, seed, v uint64) (string, error) {

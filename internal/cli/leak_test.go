@@ -4,6 +4,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"testing"
@@ -46,8 +47,39 @@ func leakCorpus(t *testing.T) (dir, stream string, keys []string) {
 		for _, text := range expandTemplates(t, sub, seed) {
 			keys = append(keys, fixtureKeys(t, text)...)
 		}
+		// Encoded fixtures hold keys only in encoded form; add the raw keys too, so
+		// decoded content reaching any output is caught.
+		keys = append(keys, templateKeys(t, seed)...)
 	}
 	return dir, all.String(), keys
+}
+
+// keyCall matches a {{key "<id>"}} or {{key "<id>" N}} call inside a template.
+var keyCall = regexp.MustCompile(`key "[^"]+"( [0-9]+)?`)
+
+// templateKeys returns the raw key of every key call in the scan templates.
+func templateKeys(t *testing.T, seed uint64) []string {
+	t.Helper()
+	reg := embeddedRegistry(t)
+	paths, err := filepath.Glob(filepath.Join("testdata", "scan", "*.tmpl"))
+	if err != nil || len(paths) == 0 {
+		t.Fatalf("no scan templates: %v", err)
+	}
+	var out []string
+	for _, p := range paths {
+		tmpl, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, call := range keyCall.FindAllString(string(tmpl), -1) {
+			k, err := keygen.Expand(reg, "{{"+call+"}}", seed)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out = append(out, k)
+		}
+	}
+	return out
 }
 
 // fixtureKeys returns the generated keys in expanded fixture text: every
@@ -167,5 +199,9 @@ func TestLeakDetectorSelfCheck(t *testing.T) {
 	}
 	if got := fixtureKeys(t, `A="`+keys[0]+`", B=plain`); len(got) != 1 || got[0] != keys[0] {
 		t.Errorf("fixtureKeys = %v", got)
+	}
+	enc := templateKeys(t, fixtureSeed)
+	if len(enc) < 6 {
+		t.Errorf("templateKeys found %d keys, want every key call of the scan templates", len(enc))
 	}
 }

@@ -58,11 +58,14 @@ type CredentialPart struct {
 
 // Pattern is one key shape of a provider.
 type Pattern struct {
-	Name             string      `json:"name"`
-	Regex            string      `json:"regex"`
-	Confidence       string      `json:"confidence"`
-	Prefix           string      `json:"prefix,omitempty"`
-	Keywords         []string    `json:"keywords,omitempty"`
+	Name       string   `json:"name"`
+	Regex      string   `json:"regex"`
+	Confidence string   `json:"confidence"`
+	Prefix     string   `json:"prefix,omitempty"`
+	Keywords   []string `json:"keywords,omitempty"`
+	// RequiresKeywords drops a match that has no keyword context (a keyword on the
+	// match line or an adjacent line). For prefix-less formats.
+	RequiresKeywords bool        `json:"requires_keywords,omitempty"`
 	Entropy          *Entropy    `json:"entropy,omitempty"`
 	SecretGroup      int         `json:"secret_group,omitempty"`
 	TestMarker       *TestMarker `json:"test_marker,omitempty"`

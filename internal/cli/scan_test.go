@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -148,19 +149,32 @@ func TestScanJSON(t *testing.T) {
 		t.Fatalf("code=%d stderr=%q", r.code, r.stderr)
 	}
 	rep := decodeReport(t, r.stdout)
-	if rep.Meta.SchemaVersion != 1 || rep.Meta.RegistrySnapshot == "" || rep.Meta.FilesScanned != 3 || rep.Meta.ToolVersion != "1.2.3" {
+	if rep.Meta.SchemaVersion != 1 || rep.Meta.RegistrySnapshot == "" || rep.Meta.FilesScanned != 4 || rep.Meta.ToolVersion != "1.2.3" {
 		t.Errorf("meta = %+v", rep.Meta)
 	}
-	if len(rep.Findings) != 3 {
-		t.Errorf("got %d findings, want 3", len(rep.Findings))
+	if len(rep.Findings) != 9 {
+		t.Errorf("got %d findings, want 9", len(rep.Findings))
+	}
+	// Every encoding in encoded.txt yields a finding at the start of its encoded span.
+	var encoded []string
+	for _, f := range rep.Findings {
+		for _, l := range f.Locations {
+			if l.Path == "encoded.txt" {
+				encoded = append(encoded, strconv.Itoa(l.Line)+":"+strconv.Itoa(l.Column))
+			}
+		}
+	}
+	slices.Sort(encoded)
+	if want := []string{"2:9", "3:12", "4:35", "5:14", "6:24", "7:9"}; !slices.Equal(encoded, want) {
+		t.Errorf("encoded.txt locations = %v, want %v", encoded, want)
 	}
 	for _, f := range rep.Findings {
 		if f.Suppressed {
 			t.Errorf("finding suppressed with --include-test-keys: %+v", f)
 		}
 	}
-	if !strings.HasPrefix(r.stderr, "TokenHound 1.2.3  registry "+rep.Meta.RegistrySnapshot+"  scanned fixture-repo (3 files) in ") ||
-		!strings.Contains(r.stderr, "\nFound 3 AI keys: 0 live, 3 not verified, 0 dead, 0 suppressed.\n") {
+	if !strings.HasPrefix(r.stderr, "TokenHound 1.2.3  registry "+rep.Meta.RegistrySnapshot+"  scanned fixture-repo (4 files) in ") ||
+		!strings.Contains(r.stderr, "\nFound 9 AI keys: 0 live, 9 not verified, 0 dead, 0 suppressed.\n") {
 		t.Errorf("stderr is not the terminal summary: %q", r.stderr)
 	}
 	// Without --include-test-keys every finding is suppressed.
@@ -363,7 +377,7 @@ func TestScanOutput(t *testing.T) {
 	})
 	t.Run("verbose", func(t *testing.T) {
 		r := runWith(t, d, append(base, "--format", "json", "-v")...)
-		if r.stdout != jsonOut || !strings.Contains(r.stderr, `msg="scan started"`) || !strings.Contains(r.stderr, "files_scanned=3") {
+		if r.stdout != jsonOut || !strings.Contains(r.stderr, `msg="scan started"`) || !strings.Contains(r.stderr, "files_scanned=4") {
 			t.Errorf("stderr = %q", r.stderr)
 		}
 	})

@@ -48,6 +48,9 @@ patterns:
     prefix: example_
     # Optional: words that raise confidence when they appear near a match.
     keywords: [example]
+    # Optional: true drops a match with no keyword on its line or an adjacent line.
+    # Use it for prefix-less formats (with confidence: medium); it needs keywords.
+    # requires_keywords: false
     # Optional: minimum Shannon entropy (bits per character) of the secret.
     entropy: {min: 3.0}
     # Optional: capture group holding the secret (0 means the whole match).

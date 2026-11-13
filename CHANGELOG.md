@@ -99,8 +99,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `verify.max_concurrency` (64) in every tier. `tokenhound help` and `--help` never load config, so a broken config cannot
   block help.
 
+- Decoding: the default decode stage now unwraps base64 (standard and URL-safe,
+  padded or not), percent-encoding, JSON escapes and env-file values in memory,
+  recursively up to `limits.decode_max_depth` (default 3). A key found in decoded
+  content is located at the line and column where its encoded form starts in the
+  original file. Deeper nesting, or decoded output past 4 times the file size, stops
+  with a new `decode_depth_limit` warning (details `max_depth`, `size_budget`).
+  Corrupt input is skipped silently and decoded content is never logged or printed.
+- Confidence: computed per finding from one documented rule table
+  ([`docs/detection.md`](docs/detection.md)): declared pattern confidence, +1 with
+  keyword context on the match line or an adjacent line, -1 for prefix-less
+  patterns found in decoded content. Patterns with `entropy.min` drop matches below
+  it. New registry field `requires_keywords` drops prefix-less matches without
+  keyword context.
+- Generic detector `generic.high-entropy` (provider `generic`): high-entropy values
+  assigned to `api_key`, `token` or `secret` names, confidence `low` or `medium`,
+  always losing to a provider detector on the same secret (listed in
+  `also_matched_by`).
+- `tools/testkeys` templates gain `b64`, `b64url`, `pct` and `jsonesc` so fixtures
+  can hold generated keys in every encoding.
+
 ### Changed
 
+- The detect winner rule now ranks provider detectors before the generic detector,
+  then keyword context, computed confidence and id. Keyword context also counts on
+  the line before and after a match.
 - The registry's YAML parsing, schema validation and `file:line: field: message`
   issues moved to `internal/yamlschema`, shared with the config loader; registry
   output is unchanged.

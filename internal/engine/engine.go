@@ -63,7 +63,7 @@ type Adapters struct {
 
 // defaults are the adapters used for empty Adapters fields.
 var defaults = Adapters{
-	Decode:   decode.PassThrough,
+	Decode:   decode.Standard,
 	Detect:   detect.Patterns,
 	Suppress: suppress.Default,
 	Verify:   verify.Off,
@@ -97,6 +97,9 @@ type Config struct {
 	MaxFileBytes int64
 	// ExtraWarnings are added to the Report as they are (config warnings).
 	ExtraWarnings []model.Warning
+	// DecodeMaxDepth bounds nested decoding (limits.decode_max_depth); 0 or less
+	// means the decoder default (3).
+	DecodeMaxDepth int
 }
 
 // Errors returned by Start.
@@ -220,7 +223,9 @@ func (r *Run) buildStages() error {
 	a := r.cfg.Adapters
 	var err error
 	if r.st.decoder, err = lookup("decode", pick(a.Decode, defaults.Decode), decode.Lookup,
-		func(f decode.Factory) (decode.Decoder, error) { return f(decode.Options{}) }); err != nil {
+		func(f decode.Factory) (decode.Decoder, error) {
+			return f(decode.Options{MaxDepth: r.cfg.DecodeMaxDepth})
+		}); err != nil {
 		return err
 	}
 	if r.st.detector, err = lookup("detect", pick(a.Detect, defaults.Detect), detect.Lookup,
@@ -327,7 +332,7 @@ func (r *Run) run(parent context.Context) {
 		close(srcDone)
 	}()
 
-	// Decode and detect workers.
+	// Decode and detect workers. Decoded chunks are not counted in files_scanned.
 	process := func(it chunkItem) {
 		r.st.decoder.Decode(ctx, it.chunk, func(c candidate.Chunk) bool {
 			r.st.detector.Detect(ctx, c, func(cand candidate.Candidate) bool {
@@ -344,7 +349,7 @@ func (r *Run) run(parent context.Context) {
 				return false
 			}
 			return true
-		})
+		}, warn)
 	}
 	var detWG sync.WaitGroup
 	for range r.workers {
@@ -469,14 +474,28 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 	}
 	// Every provider a finding or one of its detectors references, so the Report is
 	// self-sufficient.
-	addProvider := func(id string) {
+	addRegistryProvider := func(id string) {
 		if p, ok := r.reg.Provider(id); ok {
 			rep.Providers[id] = model.ProviderInfo{Name: p.Name, RevokeURL: p.RevokeURL, RotateDoc: p.RotateDoc}
 		}
 	}
+	// The built-in generic detector has no registry entry, so its facts come from
+	// the model constants.
+	addProvider := func(id string) {
+		if id == model.ProviderGeneric {
+			rep.Providers[id] = model.ProviderInfo{Name: model.ProviderGenericName}
+			return
+		}
+		addRegistryProvider(id)
+	}
 	for _, f := range findings {
 		addProvider(f.Provider)
 		for _, id := range append([]string{f.Detector}, f.AlsoMatchedBy...) {
+			if id == model.DetectorGenericHighEntropy {
+				rep.Detectors[id] = model.DetectorInfo{Provider: model.ProviderGeneric, Name: model.DetectorGenericHighEntropyName}
+				addProvider(model.ProviderGeneric)
+				continue
+			}
 			if d, ok := r.reg.Detector(id); ok {
 				rep.Detectors[id] = model.DetectorInfo{Provider: d.Provider, Name: d.Pattern.Name}
 				addProvider(d.Provider)

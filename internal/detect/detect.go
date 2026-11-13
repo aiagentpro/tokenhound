@@ -70,33 +70,26 @@ func HasTestMarker(raw string) bool {
 	return strings.Contains(raw, testMarker) || strings.Contains(strings.ToLower(raw), testMarkerHex)
 }
 
-// rank orders detectors competing for the same raw secret: keyword context first,
-// then higher declared confidence, then the lexically smaller detector id.
+// rank orders detectors competing for the same raw secret: registry provider
+// detectors before the generic detector, then keyword context, then higher computed
+// confidence, then the lexically smaller detector id.
 type rank struct {
+	generic    bool
 	provider   string
 	keyword    bool
 	confidence model.Confidence
 	id         string
 }
 
-func confidenceRank(c model.Confidence) int {
-	switch c {
-	case model.ConfidenceHigh:
-		return 3
-	case model.ConfidenceMedium:
-		return 2
-	case model.ConfidenceLow:
-		return 1
-	}
-	return 0
-}
-
 // better reports whether a beats b.
 func (a rank) better(b rank) bool {
+	if a.generic != b.generic {
+		return !a.generic
+	}
 	if a.keyword != b.keyword {
 		return a.keyword
 	}
-	if ca, cb := confidenceRank(a.confidence), confidenceRank(b.confidence); ca != cb {
+	if ca, cb := level(a.confidence), level(b.confidence); ca != cb {
 		return ca > cb
 	}
 	return a.id < b.id
@@ -141,13 +134,39 @@ type group struct {
 	starts  map[int]bool // byte offsets of the secret in the chunk
 }
 
-// Detect runs every pattern over c and records what it finds.
+// Detect runs every pattern and the generic detector over c and records what they
+// find. For a decoded chunk, locations point at the line and column in the source
+// chunk where the encoded form of the secret starts.
 func (p *Pattern) Detect(ctx context.Context, c candidate.Chunk, emit func(candidate.Candidate) bool, event func(model.Event)) {
 	if ctx.Err() != nil || len(c.Data) == 0 {
 		return
 	}
+	v, ok := newView(c)
+	if !ok {
+		return
+	}
 	groups := map[string]*group{}
 	var order []string
+	// provSpans are the provider match spans of this chunk, so a generic value that
+	// overlaps one joins that provider's group instead of becoming its own finding.
+	type provSpan struct {
+		start, end int
+		raw        string
+	}
+	var provSpans []provSpan
+	add := func(start, end int, r rank) {
+		raw := string(c.Data[start:end])
+		g, ok := groups[raw]
+		if !ok {
+			g = &group{raw: raw, winner: r, matched: map[string]bool{}, starts: map[int]bool{}}
+			groups[raw] = g
+			order = append(order, raw)
+		} else if r.better(g.winner) {
+			g.winner = r
+		}
+		g.matched[r.id] = true
+		g.starts[v.rootStart(start)] = true
+	}
 	for _, d := range p.detectors {
 		if ctx.Err() != nil {
 			return
@@ -163,24 +182,38 @@ func (p *Pattern) Detect(ctx context.Context, c candidate.Chunk, emit func(candi
 			if start >= end {
 				continue
 			}
-			raw := string(c.Data[start:end])
-			r := rank{provider: d.Provider, keyword: hasKeyword(c.Data, start, end, d.Pattern.Keywords), confidence: model.Confidence(d.Pattern.Confidence), id: d.ID}
-			g, ok := groups[raw]
-			if !ok {
-				g = &group{raw: raw, winner: r, matched: map[string]bool{}, starts: map[int]bool{}}
-				groups[raw] = g
-				order = append(order, raw)
-			} else if r.better(g.winner) {
-				g.winner = r
+			if e := d.Pattern.Entropy; e != nil && shannon(c.Data[start:end]) < e.Min {
+				continue
 			}
-			g.matched[d.ID] = true
-			g.starts[start] = true
+			kw := v.keyword(start, end, d.Pattern.Keywords)
+			if d.Pattern.RequiresKeywords && !kw {
+				continue
+			}
+			conf := patternConfidence(model.Confidence(d.Pattern.Confidence), kw, v.decoded() && d.Pattern.Prefix == "")
+			add(start, end, rank{provider: d.Provider, keyword: kw, confidence: conf, id: d.ID})
+			provSpans = append(provSpans, provSpan{start, end, string(c.Data[start:end])})
 		}
+	}
+generic:
+	for _, g := range genericMatches(c.Data) {
+		for _, ps := range provSpans {
+			if g.start < ps.end && ps.start < g.end {
+				groups[ps.raw].matched[model.DetectorGenericHighEntropy] = true
+				continue generic
+			}
+		}
+		if p.decodesToProvider(c.Data[g.start:g.end]) {
+			continue // the provider finding arrives through the decode stage
+		}
+		add(g.start, g.end, rank{
+			generic: true, provider: model.ProviderGeneric,
+			confidence: genericConfidence(g.entropy, v.decoded()), id: model.DetectorGenericHighEntropy,
+		})
 	}
 	if len(groups) == 0 {
 		return
 	}
-	lines := newLineIndex(c.Data)
+	lines := v.lineIndex()
 	for _, raw := range order {
 		g := groups[raw]
 		starts := make([]int, 0, len(g.starts))
@@ -191,13 +224,75 @@ func (p *Pattern) Detect(ctx context.Context, c candidate.Chunk, emit func(candi
 		locs := make([]model.Location, len(starts))
 		for i, s := range starts {
 			loc := c.Location
-			loc.Line, loc.Column = lines.position(c.Data, s)
+			loc.Line, loc.Column = lines.position(v.root, s)
 			locs[i] = loc
 		}
 		if !p.record(g, locs, emit, event) {
 			return
 		}
 	}
+}
+
+// view is a chunk as detect sees it: its data and, for a decoded chunk, the source
+// chunk (root) its bytes map back to.
+type view struct {
+	data   []byte
+	root   []byte
+	origin *candidate.Origin
+}
+
+// newView checks a decoded chunk's offset map; a chunk whose map does not fit is
+// skipped rather than mislocated.
+func newView(c candidate.Chunk) (view, bool) {
+	o := c.Origin
+	if o == nil {
+		return view{data: c.Data, root: c.Data}, true
+	}
+	if len(o.Offsets) != len(c.Data) {
+		return view{}, false
+	}
+	for _, off := range o.Offsets {
+		if off < 0 || int(off) >= len(o.Root) {
+			return view{}, false
+		}
+	}
+	return view{data: c.Data, root: o.Root, origin: o}, true
+}
+
+// lineIndex returns the newline index of the root: shared per source chunk for a
+// decoded chunk that carries one, built here otherwise.
+func (v view) lineIndex() lineIndex {
+	if v.origin != nil && v.origin.Index != nil {
+		return lineIndex(v.origin.Index.Newlines())
+	}
+	return newLineIndex(v.root)
+}
+
+func (v view) decoded() bool { return v.origin != nil && v.origin.Depth >= 1 }
+
+// rootStart maps a data offset to its root offset.
+func (v view) rootStart(i int) int {
+	if v.origin == nil {
+		return i
+	}
+	return int(v.origin.Offsets[i])
+}
+
+// keyword reports keyword context for data[start:end]: in the data, and for a
+// decoded chunk also in the root around the mapped span.
+func (v view) keyword(start, end int, keywords []string) bool {
+	if len(keywords) == 0 {
+		return false
+	}
+	if hasKeyword(v.data, start, end, keywords) {
+		return true
+	}
+	if v.origin == nil {
+		return false
+	}
+	rs := int(v.origin.Offsets[start])
+	re := max(int(v.origin.Offsets[end-1])+1, rs+1)
+	return hasKeyword(v.root, rs, re, keywords)
 }
 
 // record merges one group into the dedupe map. It emits a candidate on first sight and
@@ -320,16 +415,25 @@ func compareLocation(a, b model.Location) int {
 	)
 }
 
-// hasKeyword reports whether any keyword appears, case-insensitively, on the line of
-// the match but outside the match itself.
+// hasKeyword reports whether any keyword appears, case-insensitively, on the line
+// of data[start:end], the previous line or the next line, but outside the match
+// itself.
 func hasKeyword(data []byte, start, end int, keywords []string) bool {
 	if len(keywords) == 0 {
 		return false
 	}
-	ls := bytes.LastIndexByte(data[:start], '\n') + 1
+	ls := bytes.LastIndexByte(data[:start], '\n') + 1 // match line start
+	if ls > 0 {
+		ls = bytes.LastIndexByte(data[:ls-1], '\n') + 1 // previous line start
+	}
 	le := len(data)
-	if i := bytes.IndexByte(data[end:], '\n'); i >= 0 {
+	if i := bytes.IndexByte(data[end:], '\n'); i >= 0 { // match line end
 		le = end + i
+		if j := bytes.IndexByte(data[le+1:], '\n'); j >= 0 { // next line end
+			le = le + 1 + j
+		} else {
+			le = len(data)
+		}
 	}
 	before := bytes.ToLower(data[ls:start])
 	after := bytes.ToLower(data[end:le])

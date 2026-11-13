@@ -30,7 +30,8 @@ func defaultRegistry(t *testing.T) *registry.Registry {
 }
 
 // acmeYAML declares three detectors that match the same raw secret, to exercise the
-// winner rule: alpha (medium, keyword "token"), beta (high, no keyword) and gamma
+// winner rule: alpha (low, keyword "token", so medium with keyword context), beta
+// (high, no keyword) and gamma
 // (high, no keyword), plus a secret_group pattern.
 const acmeYAML = `id: acme
 name: Acme AI
@@ -41,7 +42,7 @@ usage_url: https://acme.example.com/usage
 patterns:
   - name: alpha
     regex: '\bacme_[a-f0-9]{32}\b'
-    confidence: medium
+    confidence: low
     keywords: [token]
   - name: beta
     regex: '\bacme_[a-f0-9]{32}\b'
@@ -237,7 +238,9 @@ func TestWinnerRule(t *testing.T) {
 	}{
 		{"keyword context wins", "token " + raw, "acme.alpha", []string{"acme.beta", "acme.gamma"}, model.ConfidenceMedium},
 		{"keyword after the match", raw + " # TOKEN", "acme.alpha", []string{"acme.beta", "acme.gamma"}, model.ConfidenceMedium},
-		{"keyword on another line does not count", "token\n" + raw, "acme.beta", []string{"acme.alpha", "acme.gamma"}, model.ConfidenceHigh},
+		{"keyword on the previous line", "token\n" + raw, "acme.alpha", []string{"acme.beta", "acme.gamma"}, model.ConfidenceMedium},
+		{"keyword on the next line", raw + "\nTOKEN", "acme.alpha", []string{"acme.beta", "acme.gamma"}, model.ConfidenceMedium},
+		{"keyword two lines away does not count", "token\n\n" + raw + "\n\ntoken", "acme.beta", []string{"acme.alpha", "acme.gamma"}, model.ConfidenceHigh},
 		{"confidence then smaller id", "x=" + raw, "acme.beta", []string{"acme.alpha", "acme.gamma"}, model.ConfidenceHigh},
 	}
 	for _, tc := range cases {
@@ -422,7 +425,7 @@ func TestFieldOwnership(t *testing.T) {
 }
 
 func TestRankAndConfidence(t *testing.T) {
-	if confidenceRank("bogus") != 0 {
+	if level("bogus") != 0 {
 		t.Error("unknown confidence ranks above zero")
 	}
 	a := rank{confidence: model.ConfidenceLow, id: "a"}

@@ -275,7 +275,7 @@ func strs[T ~string](in []T) []string {
 
 func TestWarningCodesSortedAndSnake(t *testing.T) {
 	codes := WarningCodes()
-	if !slices.IsSorted(codes) || len(codes) != 8 {
+	if !slices.IsSorted(codes) || len(codes) != 9 || !slices.Contains(codes, CodeDecodeDepthLimit) {
 		t.Errorf("WarningCodes() = %v", codes)
 	}
 	for _, c := range codes {
@@ -286,6 +286,12 @@ func TestWarningCodesSortedAndSnake(t *testing.T) {
 	codes[0] = "mutated"
 	if WarningCodes()[0] == "mutated" {
 		t.Error("WarningCodes returns shared storage")
+	}
+}
+
+func TestGenericDetectorIDs(t *testing.T) {
+	if DetectorGenericHighEntropy != ProviderGeneric+"."+DetectorGenericHighEntropyName {
+		t.Errorf("generic detector id %q is not <provider>.<name>", DetectorGenericHighEntropy)
 	}
 }
 

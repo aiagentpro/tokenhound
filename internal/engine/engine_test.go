@@ -174,10 +174,12 @@ func TestDedupeThreeFilesAndStdin(t *testing.T) {
 	if !slices.Equal(rep.Targets, wantTargets) {
 		t.Errorf("targets = %v", rep.Targets)
 	}
-	if rep.Providers["openai"].Name != "OpenAI" || len(rep.Providers) != 1 {
+	if rep.Providers["openai"].Name != "OpenAI" || rep.Providers[model.ProviderGeneric].Name != "Generic" || len(rep.Providers) != 2 {
 		t.Errorf("providers = %v", rep.Providers)
 	}
-	if rep.Detectors["openai.project-key"] != (model.DetectorInfo{Provider: "openai", Name: "project-key"}) || len(rep.Detectors) != 1 {
+	// OPENAI_API_KEY=<key> also matches the generic detector, listed as a loser.
+	if rep.Detectors["openai.project-key"] != (model.DetectorInfo{Provider: "openai", Name: "project-key"}) || len(rep.Detectors) != 2 ||
+		!slices.Equal(f.AlsoMatchedBy, []string{model.DetectorGenericHighEntropy}) {
 		t.Errorf("detectors = %v", rep.Detectors)
 	}
 	if rep.Grade != model.GradeA || len(rep.Grades) != 2 {
@@ -592,7 +594,7 @@ usage_url: https://acme.example.com/usage
 patterns:
   - name: alpha
     regex: '\bacme_[a-f0-9]{32}\b'
-    confidence: medium
+    confidence: low
     keywords: [token]
   - name: beta
     regex: '\bacme_[a-f0-9]{32}\b'
@@ -654,10 +656,13 @@ func TestTwoDetectorsOneSecret(t *testing.T) {
 			t.Fatalf("got %d findings", len(rep.Findings))
 		}
 		f := rep.Findings[0]
-		if f.Detector != "acme.alpha" || !slices.Equal(f.AlsoMatchedBy, []string{"acme.beta"}) || f.Confidence != model.ConfidenceMedium {
+		// "token: <raw>" also matches the generic detector, which loses to every
+		// provider detector.
+		if f.Detector != "acme.alpha" || !slices.Equal(f.AlsoMatchedBy, []string{"acme.beta", model.DetectorGenericHighEntropy}) || f.Confidence != model.ConfidenceMedium {
 			t.Errorf("order %q: winner = %s also %v conf %s", order, f.Detector, f.AlsoMatchedBy, f.Confidence)
 		}
-		if len(rep.Detectors) != 2 || rep.Detectors["acme.beta"].Name != "beta" {
+		if len(rep.Detectors) != 3 || rep.Detectors["acme.beta"].Name != "beta" ||
+			rep.Detectors[model.DetectorGenericHighEntropy] != (model.DetectorInfo{Provider: model.ProviderGeneric, Name: "high-entropy"}) {
 			t.Errorf("detectors = %v", rep.Detectors)
 		}
 		if f.Suppressed || rep.Grades[0].Grade != model.GradeB || len(f.Locations) != 2 {
@@ -680,10 +685,11 @@ func TestTwoProvidersOneSecret(t *testing.T) {
 			t.Fatalf("order %q: got %d findings, want 1", order, len(rep.Findings))
 		}
 		f := rep.Findings[0]
-		if f.Provider != "zeta" || f.Detector != "zeta.any" || !slices.Equal(f.AlsoMatchedBy, []string{"acme.alpha", "acme.beta"}) {
+		if f.Provider != "zeta" || f.Detector != "zeta.any" || !slices.Equal(f.AlsoMatchedBy, []string{"acme.alpha", "acme.beta", model.DetectorGenericHighEntropy}) {
 			t.Errorf("order %q: finding %s %s also %v", order, f.Provider, f.Detector, f.AlsoMatchedBy)
 		}
-		if len(rep.Providers) != 2 || rep.Providers["zeta"].Name != "Zeta AI" || rep.Providers["acme"].Name != "Acme AI" || len(rep.Detectors) != 3 {
+		if len(rep.Providers) != 3 || rep.Providers["zeta"].Name != "Zeta AI" || rep.Providers["acme"].Name != "Acme AI" ||
+			rep.Providers[model.ProviderGeneric].Name != "Generic" || len(rep.Detectors) != 4 {
 			t.Errorf("order %q: providers %v detectors %v", order, rep.Providers, rep.Detectors)
 		}
 		got = append(got, f)

@@ -1,5 +1,11 @@
-TokenHound 1.2.3  registry 2026.11.13  scanned fixture-repo (3 files) in 0.0s
-Found 3 AI keys: 0 live, 3 not verified, 0 dead, 0 suppressed.
+TokenHound 1.2.3  registry 2026.11.13  scanned fixture-repo (4 files) in 0.0s
+Found 9 AI keys: 0 live, 9 not verified, 0 dead, 0 suppressed.
 UNVER     Anthropic  sk-ant...BTAA (108)  app.env:4
+UNVER     OpenAI     sk-pro...TEST (56)   encoded.txt:4
+UNVER     OpenAI     sk-pro...TEST (56)   encoded.txt:2
+UNVER     OpenAI     sk-pro...TEST (56)   encoded.txt:6
+UNVER     OpenAI     sk-pro...TEST (56)   encoded.txt:7
+UNVER     Anthropic  sk-ant...AvAA (108)  encoded.txt:3
 UNVER     OpenAI     sk-pro...TEST (56)   app.env:3 +1 more
 UNVER     OpenAI     sk-adm...TEST (57)   config/settings.json:3
+UNVER     OpenAI     sk-pro...TEST (56)   encoded.txt:5

@@ -80,3 +80,40 @@ func TestChunkShowsNoContent(t *testing.T) {
 		}
 	}
 }
+
+func TestDecodedChunkShowsNoRoot(t *testing.T) {
+	const root = "root-only-secret-TOKENHOUNDTEST"
+	const data = "decoded-secret-TOKENHOUNDTEST"
+	o := &candidate.Origin{Root: []byte(root), Offsets: make([]int32, len(data)), Depth: 2}
+	c := candidate.Chunk{Location: model.Location{Kind: model.LocationFile, Path: "b.txt"}, Data: []byte(data), Origin: o}
+	var logged bytes.Buffer
+	slog.New(slog.NewJSONHandler(&logged, nil)).Info("m", "c", c, "o", o)
+	slog.New(slog.NewTextHandler(&logged, nil)).Info("m", "c", c, "o", *o)
+	b, err := json.Marshal(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ob, err := json.Marshal(o)
+	if err != nil {
+		t.Fatal(err)
+	}
+	outs := []string{logged.String(), string(b), string(ob)}
+	for _, verb := range []string{"%v", "%+v", "%#v", "%s", "%q", "%x"} {
+		outs = append(outs, fmt.Sprintf(verb, c), fmt.Sprintf(verb, o), fmt.Sprintf(verb, *o))
+	}
+	for _, out := range outs {
+		if strings.Contains(out, "secret") || strings.Contains(out, keygen.Marker) || strings.Contains(out, "736563726574") {
+			t.Errorf("output leaks decoded or root content: %s", out)
+		}
+	}
+	if !strings.Contains(string(ob), `"depth":2`) || !strings.Contains(fmt.Sprint(o), "depth 2") {
+		t.Errorf("origin output lacks the depth: %s %v", ob, o)
+	}
+}
+
+func TestRootIndex(t *testing.T) {
+	x := candidate.NewRootIndex([]byte("a\nbc\n\nd"))
+	if got := x.Newlines(); fmt.Sprint(got) != "[1 4 5]" || &x.Newlines()[0] != &got[0] {
+		t.Errorf("Newlines = %v, or not computed once", got)
+	}
+}

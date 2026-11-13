@@ -51,6 +51,15 @@ error, an invalid config, a path that cannot be scanned or a fatal error. Findin
 `--include-test-keys` is given. The JSON Report follows
 [`docs/schema/report.v1.json`](docs/schema/report.v1.json).
 
+`scan` also finds keys hidden in base64 (standard and URL-safe), percent-encoding,
+JSON escapes and env-file values, nested up to `limits.decode_max_depth` levels, and
+reports them at the line and column where the encoded form starts. Every finding has
+a `confidence` (`high`, `medium` or `low`) computed from the pattern, entropy,
+keyword context and decoding; a built-in `generic.high-entropy` detector catches
+high-entropy values assigned to `api_key`, `token` or `secret` names. The encodings,
+the generic detector and the confidence rule table are documented in
+[`docs/detection.md`](docs/detection.md).
+
 ## Configuration
 
 Every command resolves its configuration once, from these layers (highest first):

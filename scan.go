@@ -122,6 +122,7 @@ func Scan(ctx context.Context, opts Options) (*Results, error) {
 		Deterministic:   opts.Deterministic,
 		ToolVersion:     opts.ToolVersion,
 		MaxFileBytes:    opts.Limits.MaxFileBytes,
+		DecodeMaxDepth:  opts.Limits.DecodeMaxDepth,
 		ExtraWarnings:   slices.Clone(opts.Warnings),
 	}
 	for i, s := range opts.Sources {

@@ -1,0 +1,16 @@
+id: foo
+name: Foo AI
+docs_url: https://foo.example.com/docs
+revoke_url: https://foo.example.com/keys
+rotate_doc: https://foo.example.com/rotate
+usage_url: https://foo.example.com/usage
+patterns:
+  - name: bare-key
+    regex: '\b[a-z0-9]{32}\b'
+    confidence: medium
+    requires_keywords: true
+  - name: keyed-key
+    regex: '\bfoo[a-z0-9]{32}\b'
+    confidence: medium
+    keywords: [foo]
+    requires_keywords: true

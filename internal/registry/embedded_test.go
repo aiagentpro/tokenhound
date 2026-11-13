@@ -73,7 +73,13 @@ func TestGeneratedKeysAndNegatives(t *testing.T) {
 			if err != nil {
 				t.Fatalf("%s seed %d: cannot generate a test key: %v", d.ID, seed, err)
 			}
-			if !d.MatchString(key) {
+			// A pattern that requires keywords is tested the way it is found: with its
+			// first keyword on the line.
+			subject := key
+			if d.Pattern.RequiresKeywords && len(d.Pattern.Keywords) > 0 {
+				subject = d.Pattern.Keywords[0] + "=" + key
+			}
+			if !d.MatchString(subject) {
 				t.Errorf("%s seed %d: generated key does not match its own regex", d.ID, seed)
 			}
 			if !keygen.HasMarker(key) {
@@ -84,7 +90,7 @@ func TestGeneratedKeysAndNegatives(t *testing.T) {
 			}
 			var matched []string
 			for _, o := range dets {
-				if o.MatchString(key) {
+				if o.MatchString(subject) {
 					matched = append(matched, o.ID)
 				}
 			}

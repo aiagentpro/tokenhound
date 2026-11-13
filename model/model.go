@@ -422,6 +422,11 @@ const (
 	// means the decoded bytes of one chunk reached their budget. The rest of the scan
 	// continues.
 	CodeDecodeDepthLimit = "decode_depth_limit"
+	// CodeSurfaceParseFailed is an agent surface file that could not be parsed: the
+	// detail parse_error means the file is corrupt or malformed, unsupported_format
+	// means the surface names a parse format this binary has no parser for yet. The
+	// file is skipped and the scan continues.
+	CodeSurfaceParseFailed = "surface_parse_failed"
 )
 
 // The built-in generic entropy detector. It has no registry entry; the engine adds
@@ -441,7 +446,7 @@ const (
 func WarningCodes() []string {
 	codes := []string{
 		CodeConfigPathOutsideRoot, CodeDecodeDepthLimit, CodeFileTooLarge, CodeFileUnreadable, CodeInternalError,
-		CodeReadFailed, CodeRegistryEntrySkipped, CodeTimeout, CodeUntrustedConfigKey,
+		CodeReadFailed, CodeRegistryEntrySkipped, CodeTimeout, CodeUntrustedConfigKey, CodeSurfaceParseFailed,
 	}
 	slices.Sort(codes)
 	return codes

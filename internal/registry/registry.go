@@ -165,14 +165,16 @@ func (d Detector) FindAllSubmatchIndex(b []byte, n int) [][]int {
 // Registry is a loaded, validated registry snapshot. It is immutable and safe for
 // concurrent use; every lookup returns a copy.
 type Registry struct {
-	snapshot  Snapshot
-	providers []Provider        // sorted by id
-	byID      map[string]int    // provider id and aliases -> index in providers
-	detectors []Detector        // sorted by id
-	detByID   map[string]int    // detector id -> index in detectors
-	aliasOf   map[string]string // alias -> provider id
-	spend     []Spend           // sorted by provider id
-	spendByID map[string]int
+	snapshot    Snapshot
+	providers   []Provider        // sorted by id
+	byID        map[string]int    // provider id and aliases -> index in providers
+	detectors   []Detector        // sorted by id
+	detByID     map[string]int    // detector id -> index in detectors
+	aliasOf     map[string]string // alias -> provider id
+	spend       []Spend           // sorted by provider id
+	spendByID   map[string]int
+	surfaces    []Surface // sorted by id
+	surfaceByID map[string]int
 }
 
 // Snapshot returns the snapshot stamp.

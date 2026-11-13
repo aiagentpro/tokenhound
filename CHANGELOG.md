@@ -214,5 +214,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Report `meta` gains the optional `verification` (`on` or `off`), `history_scanned`
   and `commits_scanned` fields (additive, in `docs/schema/report.v1.json`);
   `Results.Progress()` returns the files and commits scanned so far.
+- Surface registry and source (snapshot `2026.11.13.4`): `registry/schema/surface.json`,
+  `registry/surfaces/` with `claude-code` and `claude-code-transcripts`,
+  `Registry.Surfaces()` and `Registry.Surface(id)`, structure-aware parsers for `json`,
+  `jsonc`, `jsonl`, `toml`, `yaml`, `ini` and `dotenv` with field selectors
+  (`permissions.allow[]`, `env.*`, `mcpServers.*.env.*`, `**` leaves) and real line
+  numbers, and the `surface` source adapter (`engine.SourceSurface`, scopes `machine`
+  and `project`): per-OS path resolution, root-confined project files, streamed jsonl
+  transcripts and one chunk per entry with a `surface` Location (`surface_id`, `path`,
+  `line`, `field`) so two-part credentials in one MCP `env` block pair. New warning code
+  `surface_parse_failed` (details `parse_error`, `unsupported_format`). No CLI flag or
+  command uses it yet; see `docs/surfaces.md`. `make leak-test` now also covers a surface
+  scan.
 
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

@@ -89,10 +89,18 @@ func Load(fsys fs.FS) (*Registry, []Warning, error) {
 		ids[p.ID] = true
 	}
 	spend := loadSpend(fsys, ids, &iss)
+	surfaces, surfaceWarns := loadSurfaces(fsys, &iss)
+	warns = append(warns, surfaceWarns...)
 	if err := iss.err(); err != nil || !snapOK {
 		return nil, nil, err
 	}
-	return build(snap, provs, spend), warns, nil
+	r := build(snap, provs, spend)
+	r.surfaces = surfaces
+	r.surfaceByID = make(map[string]int, len(surfaces))
+	for i, s := range surfaces {
+		r.surfaceByID[s.ID] = i
+	}
+	return r, warns, nil
 }
 
 // loadedProvider is a provider plus what later checks need to report issues.

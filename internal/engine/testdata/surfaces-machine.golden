@@ -1,0 +1,10 @@
+anthropic anthropic.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.claude/settings.json line=11 surface=claude-code field=env
+aws aws.access-key-id conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.claude.json line=8 surface=claude-code field=mcpServers.bedrock.env
+deepseek deepseek.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.claude.json line=19 surface=claude-code field=projects./work/app.mcpServers.p.env
+groq groq.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.claude/settings.json line=13 surface=claude-code field=apiKeyHelper
+huggingface huggingface.user-token conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.claude.json line=13 surface=claude-code field=mcpServers.remote.headers
+openai openai.project-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.claude/settings.json line=6 surface=claude-code field=permissions.allow[2]
+openrouter openrouter.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.claude/settings.local.json line=3 surface=claude-code field=env
+perplexity perplexity.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.claude/projects/-work-app/session.jsonl line=3 surface=claude-code-transcripts field=message.content[0].content
+warning surface_parse_failed ~/.claude/projects/-work-app/session.jsonl parse_error
+xai xai.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.claude.json line=6 surface=claude-code field=mcpServers.bedrock.args[3]

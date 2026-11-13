@@ -80,12 +80,33 @@ func New(spec source.Spec) (source.Source, error) {
 			return os.ReadFile(p)
 		}
 	}
+	s.target = repoTarget(read, root)
+	return s, nil
+}
+
+// repoTarget names the repo target of the tree at root: the normalised origin remote,
+// else the root directory name.
+func repoTarget(read func(string) ([]byte, error), root string) model.Target {
 	id := originID(read)
 	if id == "" {
 		id = filepath.Base(root)
 	}
-	s.target = model.Target{Kind: model.TargetRepo, ID: id, Visibility: model.VisibilityUnknown}
-	return s, nil
+	return model.Target{Kind: model.TargetRepo, ID: id, Visibility: model.VisibilityUnknown}
+}
+
+// RepoTarget returns the target the fs source gives the working tree at the directory
+// root, so other sources that read project files report the same repo.
+func RepoTarget(root string) (model.Target, error) {
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return model.Target{}, err
+	}
+	return repoTarget(func(p string) ([]byte, error) {
+		if !filepath.IsAbs(p) {
+			p = filepath.Join(abs, filepath.FromSlash(p))
+		}
+		return os.ReadFile(p)
+	}, abs), nil
 }
 
 // Name returns the path as given, with forward slashes.

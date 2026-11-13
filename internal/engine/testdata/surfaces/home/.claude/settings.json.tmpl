@@ -1,0 +1,14 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(ls)",
+      "Read(./src/**)",
+      "Bash(curl -s -H \"Authorization: Bearer {{key "openai"}}\" https://example.invalid/v1)",
+      "Bash(echo done)"
+    ]
+  },
+  "env": {
+    "ANTHROPIC_API_KEY": "{{key "anthropic"}}"
+  },
+  "apiKeyHelper": "echo {{key "groq"}}"
+}

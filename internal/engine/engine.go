@@ -30,6 +30,7 @@ import (
 	// Source adapters register themselves at init().
 	_ "github.com/aiagentpro/tokenhound/internal/source/fs"
 	_ "github.com/aiagentpro/tokenhound/internal/source/stdin"
+	_ "github.com/aiagentpro/tokenhound/internal/source/surface"
 )
 
 // Source adapter names.
@@ -38,6 +39,17 @@ const (
 	SourceFS = "fs"
 	// SourceStdin reads one stream.
 	SourceStdin = "stdin"
+	// SourceSurface reads agent surface files (settings, allowlists, MCP config,
+	// transcripts) of one scope.
+	SourceSurface = "surface"
+)
+
+// Surface source scopes (SourceSpec.Scope).
+const (
+	// ScopeMachine reads per-user agent files under the home directory.
+	ScopeMachine = source.ScopeMachine
+	// ScopeProject reads project-tier agent files below the scan root.
+	ScopeProject = source.ScopeProject
 )
 
 // DefaultToolVersion is Meta.ToolVersion when Config.ToolVersion is empty.
@@ -55,6 +67,12 @@ type SourceSpec struct {
 	Reader io.Reader
 	// FS replaces the operating system file system of an fs source (tests only).
 	FS fs.FS
+	// Scope is ScopeMachine or ScopeProject (surface source).
+	Scope string
+	// Home is the home directory of a machine surface scan; empty means the OS home.
+	Home string
+	// Root is the scan root of a project surface scan; empty means Path.
+	Root string
 }
 
 // Adapters names the adapter of each stage. Empty fields select the defaults.
@@ -206,7 +224,10 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 		if !ok {
 			return nil, fmt.Errorf("%w: source %d: %w", ErrSource, i, ErrUnknownAdapter)
 		}
-		s, err := f(source.Spec{Path: spec.Path, Name: spec.Name, Reader: spec.Reader, FS: spec.FS, MaxBytes: cfg.MaxFileBytes})
+		s, err := f(source.Spec{
+			Path: spec.Path, Name: spec.Name, Reader: spec.Reader, FS: spec.FS, MaxBytes: cfg.MaxFileBytes,
+			Scope: spec.Scope, Home: spec.Home, Root: spec.Root, Registry: r.reg,
+		})
 		if err != nil {
 			return nil, fmt.Errorf("%w: source %d: %w", ErrSource, i, err)
 		}

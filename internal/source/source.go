@@ -7,6 +7,7 @@ import (
 	"math"
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
+	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/stagereg"
 	"github.com/aiagentpro/tokenhound/model"
 )
@@ -37,7 +38,29 @@ type Spec struct {
 	// MaxBytes is the largest file or stream read; larger ones are skipped with a
 	// file_too_large warning. 0 or less means DefaultMaxBytes.
 	MaxBytes int64
+	// Scope is "machine" or "project" (surface adapter): machine surfaces read the
+	// per-user files under Home, project surfaces read files below Root.
+	Scope string
+	// Home is the home directory of a machine surface scan; empty means the OS home.
+	Home string
+	// Root is the scan root of a project surface scan; empty means Path.
+	Root string
+	// GOOS and Getenv replace runtime.GOOS and os.Getenv when resolving surface paths
+	// (tests only).
+	GOOS   string
+	Getenv func(string) string
+	// Registry supplies the surface entries (surface adapter); nil means the embedded
+	// snapshot.
+	Registry *registry.Registry
 }
+
+// Surface scopes.
+const (
+	// ScopeMachine reads the per-user files of agents under the home directory.
+	ScopeMachine = "machine"
+	// ScopeProject reads the project-tier files of agents below the scan root.
+	ScopeProject = "project"
+)
 
 // DefaultMaxBytes is the file size limit when Spec.MaxBytes is not set (10 MiB).
 const DefaultMaxBytes = 10 << 20

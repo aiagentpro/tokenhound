@@ -107,7 +107,7 @@
   },
   "$defs": {
     "status": {"enum": ["live", "dead", "unknown", "rate-limited", "not-verified"]},
-    "warning_code": {"enum": ["config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "internal_error", "read_failed", "registry_entry_skipped", "timeout", "untrusted_config_key"]},
+    "warning_code": {"enum": ["config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "internal_error", "read_failed", "registry_entry_skipped", "surface_parse_failed", "timeout", "untrusted_config_key"]},
     "duration": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"},
     "path": {"type": "string", "minLength": 1},
     "env_name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}

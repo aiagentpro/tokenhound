@@ -178,7 +178,7 @@
       "additionalProperties": false,
       "required": ["code", "location", "detail_code"],
       "properties": {
-        "code": {"enum": ["config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "internal_error", "read_failed", "registry_entry_skipped", "timeout", "untrusted_config_key"]},
+        "code": {"enum": ["config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "internal_error", "read_failed", "registry_entry_skipped", "surface_parse_failed", "timeout", "untrusted_config_key"]},
         "location": {"type": "string"},
         "detail_code": {"type": "string", "pattern": "^([a-z][a-z0-9_]*)?$"}
       }

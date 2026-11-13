@@ -148,3 +148,50 @@ func TestVerifyAdapterDefaults(t *testing.T) {
 		t.Errorf("enabled selects %q", r.verifyDefault())
 	}
 }
+
+func TestGradeThresholdAndMeta(t *testing.T) {
+	var calls atomic.Int32
+	live := func(thr float64) *model.Report {
+		cfg := liveConfig(t, &calls, func(*http.Request) int { return 200 })
+		dir := writeTree(t, map[string]string{"a.env": "OPENAI_API_KEY=" + genKey(t, "openai", 1) + "\n"})
+		cfg.Sources = []SourceSpec{{Adapter: SourceFS, Path: dir}}
+		cfg.GradeFThresholdUSDPerDay = thr
+		cfg.HistoryScanned, cfg.CommitsScanned = true, 12
+		rep, _ := run(t, cfg)
+		validate(t, rep)
+		return rep
+	}
+	high := live(1e9)
+	if high.Grade != model.GradeD || len(high.Grades) != 1 || !strings.HasPrefix(high.Grades[0].Reasons[0], "live_key: ") {
+		t.Errorf("threshold 1e9: grade %s, grades %+v", high.Grade, high.Grades)
+	}
+	low := live(0.01)
+	if low.Grade != model.GradeF || !strings.HasPrefix(low.GradeReasons[0], "live_over_threshold: ") {
+		t.Errorf("threshold 0.01: grade %s, reasons %q", low.Grade, low.GradeReasons)
+	}
+	if m := low.Meta; m.Verification != model.VerificationOn || !m.HistoryScanned || m.CommitsScanned != 12 {
+		t.Errorf("meta = %+v", m)
+	}
+
+	off, _ := run(t, Config{
+		Deterministic: true, IncludeTestKeys: true,
+		Sources: []SourceSpec{stdinSpec("-", "OPENAI_API_KEY="+genKey(t, "openai", 2)+"\n")},
+	})
+	if off.Meta.Verification != model.VerificationOff || off.Meta.HistoryScanned || off.Meta.CommitsScanned != 0 {
+		t.Errorf("offline meta = %+v", off.Meta)
+	}
+	if off.Grade != model.GradeC && off.Grade != model.GradeB {
+		t.Errorf("offline grade = %s", off.Grade)
+	}
+}
+
+func TestProgress(t *testing.T) {
+	r, err := Start(t.Context(), Config{Deterministic: true, CommitsScanned: 3, Sources: []SourceSpec{stdinSpec("-", "x")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Wait()
+	if files, commits := r.Progress(); files != 1 || commits != 3 {
+		t.Errorf("Progress = %d, %d", files, commits)
+	}
+}

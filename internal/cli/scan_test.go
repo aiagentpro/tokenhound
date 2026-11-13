@@ -200,7 +200,9 @@ func TestScanJSON(t *testing.T) {
 		}
 	}
 	if !strings.HasPrefix(r.stderr, "TokenHound 1.2.3  registry "+rep.Meta.RegistrySnapshot+"  scanned fixture-repo (5 files) in ") ||
-		!strings.Contains(r.stderr, "\nFound 36 AI keys: 0 live, 36 not verified, 0 dead, 0 suppressed.\n") {
+		!strings.Contains(r.stderr, "\nNo live keys confirmed. 36 keys not verified, potential $") ||
+		!strings.Contains(r.stderr, " a day at risk, grade C.\n") || !strings.Contains(r.stderr, "verification off") ||
+		strings.Count(r.stderr, "\nNext: ") != 1 {
 		t.Errorf("stderr is not the terminal summary: %q", r.stderr)
 	}
 	// Without --include-test-keys every finding is suppressed.
@@ -283,13 +285,14 @@ func TestScanClean(t *testing.T) {
 	if r.code != ExitOK || r.stderr != "" {
 		t.Fatalf("code=%d stderr=%q", r.code, r.stderr)
 	}
-	lines := strings.Split(r.stdout, "\n")
-	if len(lines) != 3 || !strings.HasPrefix(lines[0], "TokenHound 1.2.3  registry ") || lines[1] != "No AI keys found in 3 files." {
+	if !strings.HasPrefix(r.stdout, "TokenHound 1.2.3  registry ") ||
+		!strings.Contains(r.stdout, "\nNo AI keys found in 3 files and 0 commits. Grade A.\n") ||
+		strings.Contains(r.stdout, "\x1b") {
 		t.Errorf("stdout = %q", r.stdout)
 	}
 	d := scanDeps(t)
 	d.stdin = strings.NewReader("x")
-	if r := runWith(t, d, "scan", "-"); !strings.HasSuffix(r.stdout, "\nNo AI keys found in 1 file.\n") {
+	if r := runWith(t, d, "scan", "-"); !strings.Contains(r.stdout, "\nNo AI keys found in 1 file and 0 commits. Grade A.\n") {
 		t.Errorf("stdin clean = %q", r.stdout)
 	}
 }
@@ -377,7 +380,7 @@ func TestScanOutput(t *testing.T) {
 		if r.code != ExitOK || r.stdout != "" || r.stderr != "" {
 			t.Fatalf("code=%d stdout=%q stderr=%q", r.code, r.stdout, r.stderr)
 		}
-		checkFile(t, file, termOut)
+		checkFile(t, file, headlineOf(termOut)+"\n")
 	})
 	t.Run("quiet", func(t *testing.T) {
 		r := runWith(t, d, append(base, "--format", "json", "--quiet")...)
@@ -548,4 +551,15 @@ func TestCLIImports(t *testing.T) {
 	if !sawRoot {
 		t.Error("internal/cli does not import the public tokenhound package")
 	}
+}
+
+// headlineOf is the headline sentence of a terminal summary: the first line after
+// the meta lines (which start with TokenHound or two spaces).
+func headlineOf(summary string) string {
+	for _, l := range strings.Split(summary, "\n") {
+		if l != "" && !strings.HasPrefix(l, "TokenHound ") && !strings.HasPrefix(l, "  ") {
+			return l
+		}
+	}
+	return ""
 }

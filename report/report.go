@@ -11,7 +11,7 @@ import (
 
 // Output formats Render implements.
 const (
-	// FormatTerminal is the minimal plain-ASCII human summary.
+	// FormatTerminal is the plain-ASCII human summary.
 	FormatTerminal = "terminal"
 	// FormatJSON is the canonical JSON Report (docs/schema/report.v1.json).
 	FormatJSON = "json"
@@ -34,6 +34,12 @@ func Formats() []string { return []string{FormatTerminal, FormatJSON} }
 // reporter is a pure function of r: the same Report always renders the same bytes.
 // Output is ASCII only.
 func Render(w io.Writer, format string, r *tokenhound.Report) error {
+	return RenderWith(w, format, r, TerminalOptions{})
+}
+
+// RenderWith is Render with the options of the terminal format; the machine formats
+// ignore them. The output is a pure function of r and opts.
+func RenderWith(w io.Writer, format string, r *tokenhound.Report, opts TerminalOptions) error {
 	if r == nil {
 		return ErrNilReport
 	}
@@ -45,7 +51,7 @@ func Render(w io.Writer, format string, r *tokenhound.Report) error {
 	case FormatJSON:
 		b, err = renderJSON(r)
 	case FormatTerminal:
-		b = []byte(renderTerminal(r))
+		b = []byte(renderTerminal(r, opts))
 	default:
 		return fmt.Errorf("%w: %q", ErrUnknownFormat, ascii(format))
 	}

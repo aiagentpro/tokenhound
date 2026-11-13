@@ -195,6 +195,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   package re-exports every identifier with type aliases, so existing code compiles
   unchanged. New lint rules keep `model` a leaf and keep internal packages off the
   root package.
+- Grading (`internal/grade`, adapter `default`, replacing `minimal`): per target, first
+  match wins, F for a live key when the summed live `dollars_at_risk_per_day` (integer
+  cents) reaches `grade.f_threshold_usd_per_day` (default 500, from config through
+  `GradeOptions`) or the target is public, D for any live key, C for an unverified
+  high-confidence key, B for any other finding, A for none; suppressed findings and
+  `unknown` visibility never count as live or public. Every target grade and the
+  overall `grade_reasons` carry strings of the form `code: ASCII sentence` with the
+  codes `live_over_threshold`, `live_public`, `live_key`,
+  `unverified_high_confidence`, `other_finding` and `clean`.
+- Terminal summary rewritten as a pure function of the Report and
+  `report.TerminalOptions`: meta line, headline sentence (`2 live keys, $3,100 a day at
+  risk, grade D`), ranked rows with dollars, `Why <G>:` reasons, one `Next:` line from an
+  ordered rule table, and the clean, only-dead, offline, rate-limited, partial-results,
+  git-not-found and skipped-files wording. `scan` gains `--all`; `--plain` and `--quiet`
+  now shape the summary; colour, width and the stderr `scanning...` progress line are
+  decided in the CLI from the TTY, `NO_COLOR`, `TERM`, `COLUMNS`, `--no-color` and `CI`.
+- Report `meta` gains the optional `verification` (`on` or `off`), `history_scanned`
+  and `commits_scanned` fields (additive, in `docs/schema/report.v1.json`);
+  `Results.Progress()` returns the files and commits scanned so far.
 
 ### Added
 

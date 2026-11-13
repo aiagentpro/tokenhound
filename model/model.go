@@ -324,7 +324,20 @@ type Meta struct {
 	DurationMS       int64     `json:"duration_ms"`
 	// FilesScanned counts the files and streams whose content reached detection.
 	FilesScanned int `json:"files_scanned"`
+	// Verification is "on" when keys were verified with read-only calls and "off"
+	// when the run was offline (--no-verify); empty when unknown.
+	Verification string `json:"verification,omitempty"`
+	// HistoryScanned is true when git history was scanned.
+	HistoryScanned bool `json:"history_scanned,omitempty"`
+	// CommitsScanned counts the commits of the scanned history.
+	CommitsScanned int `json:"commits_scanned,omitempty"`
 }
+
+// Verification values of Meta.Verification.
+const (
+	VerificationOn  = "on"
+	VerificationOff = "off"
+)
 
 // Report is the canonical result of a scan.
 type Report struct {

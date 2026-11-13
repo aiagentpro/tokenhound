@@ -1,0 +1,8 @@
+TokenHound 1.2.3  registry 2026.11.13
+  scanned fixture-repo (12 files, 3 commits) in 1.3s
+No live keys confirmed. 2 keys not verified, potential $80 a day at risk, grade [33mC[0m.
+[35mRATE-LTD[0m  Groq  gsk_ab...cdef (56)  potential $40/day  a.env:1
+[35mRATE-LTD[0m  Groq  gsk_ab...cdef (56)  potential $40/day  b.env:2
+2 keys rate-limited by Groq; rerun later.
+Why [33mC[0m: In repo fixture-repo: 2 high-confidence keys not verified live or dead.
+Next: rerun later, or check the unverified keys at the provider

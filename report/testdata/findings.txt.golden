@@ -1,9 +1,0 @@
-TokenHound 1.2.3  registry 2026.11.13  scanned fixture-repo, stdin (3 files) in 1.3s
-Found 7 AI keys: 1 live, 4 not verified, 1 dead, 1 suppressed.
-LIVE      OpenAI                       sk-pro...zzzz (164)  a.env:1
-UNVER     Anthropic                    sk-ant...x9Qa (108)  .env:3
-UNKNOWN   A Very Long Provider Name ?  ln-k...yy (12)       stdin:7
-RATE-LTD  noname                       nn-abc...wxyz (40)   no-line.txt
-DEAD      OpenAI                       sk-pro...dead (164)  old/key.txt:4 +1 more
-WEIRD?[31M  OpenAI                       sk-pro...odd1 (164)  -
-UNVER     OpenAI                       sk-pro...a1b2 (164)  config/app.json:12 +2 more  (suppressed: test_key)

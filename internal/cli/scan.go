@@ -29,6 +29,7 @@ type scanFlags struct {
 	since            string
 	staged           bool
 	includeIgnored   bool
+	all              bool
 }
 
 func (a *app) scanCmd() *cobra.Command {
@@ -68,6 +69,7 @@ func (a *app) scanCmd() *cobra.Command {
 	f.StringVar(&a.scan.since, "since", "", "limit history to commits after this commit, branch or tag (implies --history)")
 	f.BoolVar(&a.scan.staged, "staged", false, "also scan the staged changes of the repository")
 	f.BoolVar(&a.scan.includeIgnored, "include-ignored", false, "scan files .gitignore excludes too (walk the whole tree)")
+	f.BoolVar(&a.scan.all, "all", false, "show every finding row (the terminal summary shows 20)")
 	f.StringVar(&a.scan.timeout, flagTimeout, "", "stop the scan after this long (for example 90s) and return partial results")
 	return cmd
 }
@@ -106,7 +108,16 @@ func (a *app) runScan(cmd *cobra.Command, path string) error {
 	opts.Deterministic = a.flags.deterministic
 	opts.ToolVersion = version
 	a.log.Debug("scan started", slog.String("path", path), slog.Bool("include_test_keys", opts.IncludeTestKeys))
-	rep, err := a.deps.scan(cmd.Context(), opts)
+	var (
+		rep *tokenhound.Report
+		err error
+	)
+	if prog := a.newProgress(); prog != nil {
+		rep, err = a.deps.scanProgress(cmd.Context(), opts, prog.update)
+		prog.clear()
+	} else {
+		rep, err = a.deps.scan(cmd.Context(), opts)
+	}
 	switch {
 	case errors.Is(err, tokenhound.ErrGitNotFound):
 		return &fatalError{msg: "git not found: install git or drop --history/--since/--staged"}
@@ -145,12 +156,12 @@ func (a *app) writeReport(rep *tokenhound.Report) error {
 	var stdout bytes.Buffer
 	switch {
 	case out == "":
-		if err := render(&stdout, a.format, rep); err != nil {
+		if err := render(&stdout, a.format, rep, a.termOpts(a.stdout)); err != nil {
 			return err
 		}
 		termOnStdout = a.format == formatTerminal
 	case len(a.formats) == 1:
-		if err := writeFile(out, a.format, rep); err != nil {
+		if err := writeFile(out, a.format, rep, a.termOpts(nil)); err != nil {
 			return err
 		}
 	default:
@@ -159,13 +170,13 @@ func (a *app) writeReport(rep *tokenhound.Report) error {
 		}
 		for _, f := range a.formats {
 			if f == formatTerminal {
-				if err := render(&stdout, f, rep); err != nil {
+				if err := render(&stdout, f, rep, a.termOpts(a.stdout)); err != nil {
 					return err
 				}
 				termOnStdout = true
 				continue
 			}
-			if err := writeFile(filepath.Join(out, "tokenhound."+f), f, rep); err != nil {
+			if err := writeFile(filepath.Join(out, "tokenhound."+f), f, rep, a.termOpts(nil)); err != nil {
 				return err
 			}
 		}
@@ -175,7 +186,7 @@ func (a *app) writeReport(rep *tokenhound.Report) error {
 	}
 	if !termOnStdout && !a.flags.quiet {
 		var summary bytes.Buffer
-		if err := render(&summary, formatTerminal, rep); err != nil {
+		if err := render(&summary, formatTerminal, rep, a.termOpts(a.stderr)); err != nil {
 			return err
 		}
 		_, _ = a.stderr.Write(summary.Bytes()) // stderr write errors cannot be reported
@@ -184,17 +195,17 @@ func (a *app) writeReport(rep *tokenhound.Report) error {
 }
 
 // render renders rep through report.Render into a buffer.
-func render(buf *bytes.Buffer, format string, rep *tokenhound.Report) error {
-	if err := report.Render(buf, format, rep); err != nil {
+func render(buf *bytes.Buffer, format string, rep *tokenhound.Report, opts report.TerminalOptions) error {
+	if err := report.RenderWith(buf, format, rep, opts); err != nil {
 		return &fatalError{msg: "could not render the " + format + " report"}
 	}
 	return nil
 }
 
 // writeFile renders rep in format and writes it to path with mode 0600.
-func writeFile(path, format string, rep *tokenhound.Report) error {
+func writeFile(path, format string, rep *tokenhound.Report, opts report.TerminalOptions) error {
 	var buf bytes.Buffer
-	if err := render(&buf, format, rep); err != nil {
+	if err := render(&buf, format, rep, opts); err != nil {
 		return err
 	}
 	fail := &fatalError{msg: "could not write " + strconv.Quote(filepath.ToSlash(path))}

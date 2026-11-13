@@ -1,6 +1,7 @@
 package fs
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	iofs "io/fs"
@@ -291,8 +292,8 @@ func (s shrinkFS) Open(name string) (iofs.File, error) {
 
 func TestMaxBytes(t *testing.T) {
 	files := fstest.MapFS{
-		"big.txt":   {Data: make([]byte, 100)},
-		"exact.txt": {Data: make([]byte, 64)},
+		"big.txt":   {Data: bytes.Repeat([]byte("a"), 100)},
+		"exact.txt": {Data: bytes.Repeat([]byte("a"), 64)},
 		"small.txt": {Data: []byte("x")},
 	}
 	tooLarge := model.Warning{Code: model.CodeFileTooLarge, Location: "big.txt", DetailCode: source.DetailSizeLimit}
@@ -315,11 +316,57 @@ func TestMaxBytes(t *testing.T) {
 	// A single named file over the limit is skipped too.
 	dir := t.TempDir()
 	p := filepath.Join(dir, "one.txt")
-	if err := os.WriteFile(p, make([]byte, 10), 0o600); err != nil {
+	if err := os.WriteFile(p, bytes.Repeat([]byte("a"), 10), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	c = scan(t, newFS(t, source.Spec{Path: p, MaxBytes: 5}))
 	if len(c.paths) != 0 || len(c.warns) != 1 || c.warns[0].Code != model.CodeFileTooLarge || c.warns[0].Location != "one.txt" {
 		t.Errorf("single file: paths = %v warnings = %v", c.paths, c.warns)
+	}
+}
+
+func TestBinaryFilesAreSkippedAndCounted(t *testing.T) {
+	text := bytes.Repeat([]byte("a"), 9000)
+	files := fstest.MapFS{
+		// NUL at byte 100, text with a key after byte 9000: skipped.
+		"early.bin": {Data: append(append(bytes.Repeat([]byte("a"), 100), 0), append(text, []byte("\nkey=late")...)...)},
+		// First NUL at byte 9000: scanned as text.
+		"late.txt": {Data: append(append([]byte{}, text...), 0, 'x')},
+		// A binary file over the limit is a quiet skip, not file_too_large.
+		"huge.bin":  {Data: append([]byte{0}, bytes.Repeat([]byte("a"), 200)...)},
+		"plain.txt": {Data: []byte("hello")},
+		// A notebook is parsed by the notebook reader, not sniffed.
+		"nb.ipynb": {Data: []byte("{\"cells\": [{\"source\": \"x = 1\\u0000\"}]}")},
+	}
+	src := newFS(t, source.Spec{Path: "repo", FS: files, MaxBytes: 100000})
+	c := scan(t, src)
+	if !slices.Equal(c.paths, []string{"late.txt", "nb.ipynb", "plain.txt"}) || len(c.warns) != 0 {
+		t.Errorf("paths = %v warnings = %v", c.paths, c.warns)
+	}
+	if n := src.(source.BinaryReporter).BinarySkipped(); n != 2 {
+		t.Errorf("BinarySkipped = %d, want 2", n)
+	}
+	// Over the limit and binary: skipped as binary, no warning.
+	src = newFS(t, source.Spec{Path: "repo", FS: files, MaxBytes: 64})
+	c = scan(t, src)
+	if len(c.warns) == 0 || src.(source.BinaryReporter).BinarySkipped() != 2 {
+		t.Errorf("limit 64: warnings = %v, binary = %d", c.warns, src.(source.BinaryReporter).BinarySkipped())
+	}
+	for _, w := range c.warns {
+		if w.Location == "huge.bin" || w.Location == "early.bin" {
+			t.Errorf("binary file warned: %+v", w)
+		}
+	}
+}
+
+func TestCorruptNotebookWithNULIsNotSniffed(t *testing.T) {
+	files := fstest.MapFS{"bad.ipynb": {Data: []byte("{\"cells\": [{\"source\": \"x\x00 broken")}}
+	src := newFS(t, source.Spec{Path: "repo", FS: files})
+	c := scan(t, src)
+	if !slices.Equal(c.paths, []string{"bad.ipynb"}) || len(c.warns) != 1 || c.warns[0].Code != model.CodeNotebookParseFailed {
+		t.Errorf("paths = %v warnings = %v", c.paths, c.warns)
+	}
+	if n := src.(source.BinaryReporter).BinarySkipped(); n != 0 {
+		t.Errorf("BinarySkipped = %d, want 0", n)
 	}
 }

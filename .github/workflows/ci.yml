@@ -73,7 +73,23 @@ jobs:
         with:
           go-version-file: go.mod
       - name: No key substring in any output (AD-3)
-        run: go test -count=1 -run '^TestLeak' ./internal/cli/
+        run: go test -count=1 -run '^TestLeak' ./internal/cli/ ./internal/engine/
+
+  coverage:
+    name: coverage (core packages)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      COVER_MIN: "85"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Per-package coverage of the core packages, at least COVER_MIN percent each
+        run: go run ./scripts/covercore -min "${COVER_MIN}"
 
   self-scan:
     name: self-scan

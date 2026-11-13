@@ -187,6 +187,9 @@ func metaParts(r *tokenhound.Report, o TerminalOptions) []string {
 		"registry " + ascii(r.Meta.RegistrySnapshot),
 		"scanned " + scanned + " (" + counts + ") in " + secs + "s",
 	}
+	if r.Meta.BinarySkipped > 0 {
+		parts = append(parts, plural(r.Meta.BinarySkipped, "binary file", "binary files")+" skipped")
+	}
 	if r.Meta.Verification == tokenhound.VerificationOff {
 		parts = append(parts, "verification off")
 	}

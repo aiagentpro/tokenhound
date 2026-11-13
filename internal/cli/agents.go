@@ -25,6 +25,7 @@ var agentStatusWords = map[string]string{
 	tokenhound.SurfaceFound:        "found",
 	tokenhound.SurfaceNotInstalled: "not installed",
 	tokenhound.SurfaceUnreadable:   "unreadable",
+	tokenhound.SurfaceNotVisited:   "not visited",
 }
 
 func (a *app) agentsCmd() *cobra.Command {

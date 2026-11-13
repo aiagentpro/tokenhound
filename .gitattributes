@@ -47,6 +47,10 @@ testdata/** text=auto eol=lf linguist-vendored
 *.docx binary
 *.xlsx binary
 
+# The determinism golden is compared byte for byte (LF) on every OS: never converted,
+# whatever core.autocrlf says.
+**/testdata/determinism/*.json -text !eol
+
 # Byte-exact fixtures (for example CRLF or mixed line endings under test): no
 # conversion at all.
 **/testdata/**/raw/** -text !eol

@@ -331,6 +331,9 @@ type Meta struct {
 	HistoryScanned bool `json:"history_scanned,omitempty"`
 	// CommitsScanned counts the commits of the scanned history.
 	CommitsScanned int `json:"commits_scanned,omitempty"`
+	// BinarySkipped counts the files skipped because a NUL byte appears in their first
+	// 8 KiB. They are not warnings and do not count in FilesScanned.
+	BinarySkipped int `json:"binary_skipped,omitempty"`
 }
 
 // Verification values of Meta.Verification.
@@ -361,7 +364,7 @@ type Report struct {
 type SurfaceStatus struct {
 	// SurfaceID is the registry id of the surface, for example "codex".
 	SurfaceID string `json:"surface_id"`
-	// Status is SurfaceFound, SurfaceNotInstalled or SurfaceUnreadable.
+	// Status is SurfaceFound, SurfaceNotInstalled, SurfaceUnreadable or SurfaceNotVisited.
 	Status string `json:"status"`
 }
 
@@ -374,7 +377,26 @@ const (
 	SurfaceNotInstalled = "not_installed"
 	// SurfaceUnreadable: a file of the surface exists but none could be read.
 	SurfaceUnreadable = "unreadable"
+	// SurfaceNotVisited: the scan stopped (timeout or cancel) before this surface was
+	// looked for, so nothing is known about it. It never appears on a completed scan.
+	SurfaceNotVisited = "not_visited"
 )
+
+// SurfaceRank orders surface statuses for merging: found beats unreadable beats
+// not_installed beats not_visited. An unknown status ranks lowest.
+func SurfaceRank(status string) int {
+	switch status {
+	case SurfaceFound:
+		return 4
+	case SurfaceUnreadable:
+		return 3
+	case SurfaceNotInstalled:
+		return 2
+	case SurfaceNotVisited:
+		return 1
+	}
+	return 0
+}
 
 // MarshalJSON marshals nil arrays as [] and nil maps as {}.
 func (r Report) MarshalJSON() ([]byte, error) {
@@ -453,8 +475,9 @@ const (
 	// full: the detail parse_error means the file is corrupt or malformed (it was
 	// skipped), unsupported_format means the surface names a parse format this binary
 	// has no parser for yet (skipped), partial_parse means a tolerant parser (dotenv)
-	// skipped some lines and read the rest, walk_limit means the search below the scan
-	// root stopped at its entry budget. The scan continues.
+	// skipped some lines and read the rest, walk_limit means the search for files stopped
+	// at its entry budget, budget means the surface files read so far reached the byte
+	// budget and the rest were not read. The scan continues.
 	CodeSurfaceParseFailed = "surface_parse_failed"
 	// CodeNotebookParseFailed is a .ipynb file in the working tree that is not a
 	// readable notebook (not JSON, not an object, no cells array, truncated): the file

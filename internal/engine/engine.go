@@ -232,6 +232,7 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 	if err := r.buildStages(); err != nil {
 		return nil, err
 	}
+	share := source.NewSurfaceShare()
 	for i, spec := range cfg.Sources {
 		f, ok := source.Lookup(spec.Adapter)
 		if !ok {
@@ -240,7 +241,7 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 		s, err := f(source.Spec{
 			Path: spec.Path, Name: spec.Name, Reader: spec.Reader, FS: spec.FS, MaxBytes: cfg.MaxFileBytes,
 			Scope: spec.Scope, Home: spec.Home, Root: spec.Root, Registry: r.reg,
-			IncludeIgnored: cfg.IncludeIgnored, Since: spec.Since, GitConfig: cfg.Git,
+			IncludeIgnored: cfg.IncludeIgnored, Since: spec.Since, GitConfig: cfg.Git, Share: share,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("%w: source %d: %w", ErrSource, i, err)
@@ -627,6 +628,7 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 		Verification:     verification,
 		HistoryScanned:   historyRan,
 		CommitsScanned:   commits,
+		BinarySkipped:    r.binarySkipped(),
 	}
 	if r.cfg.Deterministic {
 		rep.Meta.DurationMS = 0
@@ -655,15 +657,15 @@ func (r *Run) history() (ran bool, commits int) {
 	return ran, commits
 }
 
-// surfaceRank orders surface statuses: found beats unreadable beats not installed.
-func surfaceRank(status string) int {
-	switch status {
-	case model.SurfaceFound:
-		return 2
-	case model.SurfaceUnreadable:
-		return 1
+// binarySkipped sums the files every source skipped as binary.
+func (r *Run) binarySkipped() int {
+	n := 0
+	for _, s := range r.sources {
+		if b, ok := s.(source.BinaryReporter); ok {
+			n += b.BinarySkipped()
+		}
 	}
-	return 0
+	return n
 }
 
 // surfaces merges the statuses every surface source reports, per surface id across
@@ -676,7 +678,7 @@ func (r *Run) surfaces() []model.SurfaceStatus {
 			continue
 		}
 		for _, st := range rep.Surfaces() {
-			if cur, seen := best[st.SurfaceID]; !seen || surfaceRank(st.Status) > surfaceRank(cur) {
+			if cur, seen := best[st.SurfaceID]; !seen || model.SurfaceRank(st.Status) > model.SurfaceRank(cur) {
 				best[st.SurfaceID] = st.Status
 			}
 		}

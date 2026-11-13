@@ -56,7 +56,8 @@
         "files_scanned": {"type": "integer", "minimum": 0},
         "verification": {"enum": ["on", "off"], "description": "on when keys were verified with read-only calls, off for an offline run (--no-verify). Absent when unknown."},
         "history_scanned": {"type": "boolean", "description": "True when git history was scanned. Omitted when false."},
-        "commits_scanned": {"type": "integer", "minimum": 0, "description": "Commits of the scanned git history. Omitted when 0."}
+        "commits_scanned": {"type": "integer", "minimum": 0, "description": "Commits of the scanned git history. Omitted when 0."},
+        "binary_skipped": {"type": "integer", "minimum": 0, "description": "Files skipped as binary because a NUL byte appears in their first 8 KiB. They are not warnings and are not counted in files_scanned. Omitted when 0."}
       }
     },
     "target": {
@@ -185,7 +186,7 @@
       "properties": {
         "code": {"enum": ["config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "git_not_found", "internal_error", "notebook_parse_failed", "read_failed", "registry_entry_skipped", "surface_parse_failed", "timeout", "untrusted_config_key"]},
         "location": {"type": "string"},
-        "detail_code": {"type": "string", "pattern": "^([a-z][a-z0-9_]*)?$", "description": "Why, in a fixed vocabulary. surface_parse_failed uses parse_error (corrupt file, skipped), unsupported_format (no parser for the surface's format yet), partial_parse (a dotenv file had lines that are not KEY=value; they were skipped and the rest was read) and walk_limit (the search for files stopped at its entry budget). notebook_parse_failed uses parse_error (a .ipynb file in the working tree was not a readable notebook and was scanned as plain text). file_unreadable adds not_regular_file for a surface path that is a symlink or another non-regular file."}
+        "detail_code": {"type": "string", "pattern": "^([a-z][a-z0-9_]*)?$", "description": "Why, in a fixed vocabulary. surface_parse_failed uses parse_error (corrupt file, skipped), unsupported_format (no parser for the surface's format yet), partial_parse (a dotenv file had lines that are not KEY=value; they were skipped and the rest was read) and walk_limit (the search for files stopped at its entry budget) and budget (the surface files read reached the byte budget, 64 times limits.max_file_bytes per surface source; the rest were not read). notebook_parse_failed uses parse_error (a .ipynb file in the working tree was not a readable notebook and was scanned as plain text). file_unreadable adds not_regular_file for a surface path that is a symlink or another non-regular file."}
       }
     },
     "surface_status": {
@@ -194,7 +195,7 @@
       "required": ["surface_id", "status"],
       "properties": {
         "surface_id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "The registry id of the surface, for example codex or shell-history-zsh."},
-        "status": {"enum": ["found", "not_installed", "unreadable"], "description": "found: at least one file of the surface exists and was opened (a parse failure or an oversize file is still found). unreadable: a file exists but none could be read (permission, or a symlink or other non-regular file, which is never followed). not_installed: no file exists. Statuses of one surface in several scopes merge as found, then unreadable, then not_installed."}
+        "status": {"enum": ["found", "not_installed", "unreadable", "not_visited"], "description": "found: at least one file of the surface exists and was opened (a parse failure or an oversize file is still found). unreadable: a file exists but none could be read (permission, or a symlink or other non-regular file, which is never followed). not_installed: no file exists. not_visited: the scan stopped (timeout or cancel) before the surface was looked for; it never appears on a completed scan. Statuses of one surface in several scopes merge as found, then unreadable, then not_installed, then not_visited."}
       }
     },
     "target_grade": {

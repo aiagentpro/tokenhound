@@ -9,13 +9,15 @@ GOLANGCI_LINT_VERSION := v2.15.0
 GORELEASER            ?= goreleaser
 GORELEASER_VERSION    := v2.20.2
 FUZZTIME              ?= 30s
+# Minimum statement coverage (percent) of each core package, see cover-core.
+COVER_MIN             ?= 85
 # The race detector needs cgo: on by default only when cgo is enabled.
 RACE                  ?= $(if $(filter 1,$(shell $(GO) env CGO_ENABLED)),-race,)
 EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan fuzz cover snapshot tools release-tools
+.PHONY: help build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan fuzz cover cover-core snapshot tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -56,6 +58,9 @@ fuzz: ## Run each fuzz target for FUZZTIME (default 30s)
 
 cover: ## Print per-package test coverage
 	$(GO) test -cover -coverprofile=coverage.out ./...
+
+cover-core: ## Fail if a core package has less than COVER_MIN percent test coverage (default 85)
+	$(GO) run ./scripts/covercore -min $(COVER_MIN)
 
 snapshot: ## Build snapshot binaries for 6 targets into dist/ (no publish)
 	@command -v $(GORELEASER) >/dev/null 2>&1 || { echo "goreleaser not found; run 'make release-tools'"; exit 2; }

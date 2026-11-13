@@ -98,6 +98,18 @@ func TestCITimeoutFailsRun(t *testing.T) {
 	}
 }
 
+func TestCIFileTooLargeFailsRun(t *testing.T) {
+	rep := &tokenhound.Report{Warnings: []tokenhound.Warning{{Code: tokenhound.CodeFileTooLarge, Location: "big.bin.txt", DetailCode: "size_limit"}}}
+	var opts tokenhound.Options
+	d := capture(scanDeps(t), rep, &opts)
+	if r := runWith(t, d, "scan", "--format", "json"); r.code != ExitOK {
+		t.Errorf("without CI: code=%d", r.code)
+	}
+	if r := runWith(t, withEnv(d, map[string]string{"CI": "true"}), "scan", "--format", "json"); r.code != ExitFindings {
+		t.Errorf("CI=true: code=%d stderr=%q", r.code, r.stderr)
+	}
+}
+
 func TestEnvAndFlagsReachOptions(t *testing.T) {
 	unknown := &tokenhound.Report{Findings: []tokenhound.Finding{{ID: "th_1", Status: tokenhound.StatusUnknown}}}
 	var opts tokenhound.Options

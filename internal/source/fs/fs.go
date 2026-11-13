@@ -10,14 +10,17 @@
 package fs
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"io"
 	iofs "io/fs"
 	"net/url"
 	"os"
 	"path"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/gitx"
@@ -47,6 +50,8 @@ type Source struct {
 	dir            string
 	includeIgnored bool
 	git            *gitx.Git
+	// binary counts the files skipped because of a NUL byte in their first 8 KiB.
+	binary atomic.Int64
 }
 
 // New returns the fs source for spec.Path. With spec.FS set, that file system is the
@@ -128,6 +133,10 @@ func (s *Source) Name() string { return s.name }
 
 // Target returns the repo target.
 func (s *Source) Target() model.Target { return s.target }
+
+// BinarySkipped returns how many files were skipped as binary (a NUL byte in the first
+// 8 KiB). It is safe to call while Scan runs.
+func (s *Source) BinarySkipped() int { return int(s.binary.Load()) }
 
 // Scan emits every regular file under the root as one chunk (a notebook as chunks per
 // cell).
@@ -230,14 +239,21 @@ func (s *Source) file(p string, emit func(candidate.Chunk) bool, warn func(model
 	if strings.HasSuffix(strings.ToLower(p), ".ipynb") {
 		return s.notebook(p, emit, warn)
 	}
-	return s.rawFile(p, emit, warn)
+	return s.rawFile(p, emit, warn, false)
 }
 
 // rawFile reads one file and emits it whole as one file chunk.
-func (s *Source) rawFile(p string, emit func(candidate.Chunk) bool, warn func(model.Warning)) bool {
-	data, tooLarge, err := s.read(p)
+//
+// A notebook that failed to parse is read with skipSniff: a .ipynb is never NUL-sniffed,
+// so the raw scan and the notebook_parse_failed warning both happen.
+func (s *Source) rawFile(p string, emit func(candidate.Chunk) bool, warn func(model.Warning), skipSniff bool) bool {
+	data, tooLarge, binary, err := s.read(p, skipSniff)
 	if err != nil {
 		warn(warnx.From(warnx.New(model.CodeFileUnreadable, p, err)))
+		return true
+	}
+	if binary {
+		s.binary.Add(1)
 		return true
 	}
 	if tooLarge {
@@ -264,7 +280,7 @@ func (s *Source) notebook(p string, emit func(candidate.Chunk) bool, warn func(m
 		return true
 	case errors.Is(err, parse.ErrParse):
 		warn(warnx.From(warnx.WithDetail(model.CodeNotebookParseFailed, p, warnx.DetailParseError, nil)))
-		return s.rawFile(p, emit, warn)
+		return s.rawFile(p, emit, warn, true)
 	case err != nil:
 		warn(warnx.From(warnx.New(model.CodeFileUnreadable, p, err)))
 		return true
@@ -305,21 +321,31 @@ func (s *Source) readNotebook(p string) (parse.Notebook, error) {
 	return parse.ReadNotebook(f, s.limit, raw)
 }
 
-// read reads the file at slash path p, bounded by the limit.
-func (s *Source) read(p string) ([]byte, bool, error) {
+// read reads the file at slash path p, bounded by the limit. The first 8 KiB are
+// checked for a NUL byte before the size, so a huge binary file is a quiet skip
+// (binary) and not a file_too_large warning.
+func (s *Source) read(p string, skipSniff bool) (data []byte, tooLarge, binary bool, err error) {
 	f, err := s.fsys.Open(p)
 	if err != nil {
-		return nil, false, err
+		return nil, false, false, err
 	}
 	defer func() { _ = f.Close() }()
 	info, err := f.Stat()
 	if err != nil {
-		return nil, false, err
+		return nil, false, false, err
+	}
+	head, isBinary, err := source.SniffBinary(f)
+	if err != nil {
+		return nil, false, false, err
+	}
+	if isBinary && !skipSniff {
+		return nil, false, true, nil
 	}
 	if info.Size() > s.limit {
-		return nil, true, nil
+		return nil, true, false, nil
 	}
-	return source.ReadLimited(f, s.limit)
+	data, tooLarge, err = source.ReadLimited(io.MultiReader(bytes.NewReader(head), f), s.limit)
+	return data, tooLarge, false, err
 }
 
 // originID returns the normalised origin remote of the repository at the root, or ""

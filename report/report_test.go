@@ -651,3 +651,20 @@ func TestTerminalNotScanned(t *testing.T) {
 		t.Error("escape sequence reached the output")
 	}
 }
+
+func TestTerminalMetaCountsBinarySkipped(t *testing.T) {
+	st := terminalStates()
+	r := *st["clean"]
+	r.Meta.BinarySkipped = 1
+	if out := renderOpts(t, &r, TerminalOptions{}); !strings.Contains(out, "  1 binary file skipped") {
+		t.Errorf("singular:\n%s", out)
+	}
+	r.Meta.BinarySkipped = 3
+	if out := renderOpts(t, &r, TerminalOptions{}); !strings.Contains(out, "  3 binary files skipped") {
+		t.Errorf("plural:\n%s", out)
+	}
+	r.Meta.BinarySkipped = 0
+	if out := renderOpts(t, &r, TerminalOptions{}); strings.Contains(out, "binary") {
+		t.Errorf("zero count shown:\n%s", out)
+	}
+}

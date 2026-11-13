@@ -72,6 +72,7 @@ const (
 	SurfaceFound        = model.SurfaceFound
 	SurfaceNotInstalled = model.SurfaceNotInstalled
 	SurfaceUnreadable   = model.SurfaceUnreadable
+	SurfaceNotVisited   = model.SurfaceNotVisited
 )
 
 // Verification statuses.

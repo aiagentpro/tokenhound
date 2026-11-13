@@ -68,7 +68,7 @@ func TestLoadDefaults(t *testing.T) {
 		t.Errorf("options = %+v\nwant      %+v", opts, want)
 	}
 	opts, err = config.Load(setup(t, "", "", env{"CI": "true"}))
-	if err != nil || !slices.Equal(opts.FailOn.Warnings, []string{tokenhound.CodeTimeout}) {
+	if err != nil || !slices.Equal(opts.FailOn.Warnings, []string{tokenhound.CodeTimeout, tokenhound.CodeFileTooLarge}) {
 		t.Errorf("CI: %v %v", opts.FailOn.Warnings, err)
 	}
 }
@@ -133,7 +133,7 @@ baseline: ../escape.json
 		t.Errorf("untrusted values reached Options: %+v", opts)
 	}
 	if !slices.Equal(opts.FailOn.Statuses, []tokenhound.Status{"live", "dead"}) || opts.FailOn.MinDollarsAtRisk != 0 ||
-		!slices.Equal(opts.FailOn.Warnings, []string{"timeout"}) {
+		!slices.Equal(opts.FailOn.Warnings, []string{"timeout", "file_too_large"}) {
 		t.Errorf("fail_on = %+v", opts.FailOn)
 	}
 }

@@ -44,9 +44,14 @@ omitted when no surface was scanned. A surface is:
 - `unreadable` when a file exists but none could be read: a permission error, or a symlink or
   other non-regular file where a file is expected (never followed; one `file_unreadable`
   warning, detail `permission_denied` or `not_regular_file`);
-- `not_installed` otherwise.
+- `not_installed` otherwise (every pattern of the surface was listed and no file exists);
+- `not_visited` when the scan stopped (timeout or cancel) before the surface was looked for.
+  Every surface starts as `not_visited` and becomes one of the three above only once its
+  patterns were listed, so an early stop never reports an unvisited agent as not installed. A
+  completed scan has none. `tokenhound agents` prints it as `not visited`.
 
-Machine and project scopes merge per surface id: found beats unreadable beats not installed.
+Machine and project scopes merge per surface id: found beats unreadable beats not installed
+beats not visited.
 
 ## A surface entry
 
@@ -84,9 +89,15 @@ binary has never heard of skips that entry with a `registry_entry_skipped` warni
   the scan root.
 - Project-tier files are listed and opened through `os.OpenRoot(scanRoot)`, so a symlink or `..`
   cannot leave the root; the walk skips `.git`, `node_modules` and symlinks, and walks the tree
-  once for all surfaces. A walk (the project tree, or one machine `**` pattern) stops after
-  200000 entries with one `surface_parse_failed` warning, detail `walk_limit`. Machine-tier files are opened by
-  absolute path after an `Lstat` regular-file check.
+  once for all surfaces. All walks of a run (the project tree and every machine `**` pattern, of
+  the machine and project sources together) share one budget of 200000 directory entries; past it
+  the walks stop with one `surface_parse_failed` warning per source, detail `walk_limit`, and what
+  was found is kept. Machine-tier files are opened by absolute path after an `Lstat`
+  regular-file check.
+- Every surface file is read once per run: files are deduped by resolved path (symbolic links
+  evaluated; `os.SameFile` when a path cannot be resolved), across surfaces and across the machine
+  and project sources, and the first reader wins. A second path to the same file (a symlinked
+  scan root, a root inside a machine pattern) yields no duplicate chunks.
 
 ## Field selectors
 
@@ -125,6 +136,14 @@ leaves) are skipped, since no supported key is that short.
 
 ## Limits and warnings
 
+- One surface source reads at most 64 times `limits.max_file_bytes` of surface files in total
+  (a constant derived from that limit, not a setting; a file that is skipped for its size costs
+  nothing). Past it the remaining files are not read, and one `surface_parse_failed` warning with
+  detail `budget` is reported (location `~` for the machine source, `.` for the project source).
+  What was read stays; every surface is still listed, so statuses stay complete.
+- A file whose first 8 KiB contain a NUL byte is binary: it is skipped without a warning and
+  counted in `meta.binary_skipped`, not in `meta.files_scanned`. A notebook is parsed by the
+  notebook reader instead.
 - A file larger than `limits.max_file_bytes` is skipped with a `file_too_large` warning. jsonl is
   streamed one record at a time and never held whole; an overlong line is skipped and one
   `file_too_large` warning covers the file.

@@ -279,5 +279,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `jupyter` surface too. A notebook location and a surface location at the same cell and line
   collapse into the surface one. New fuzz target `FuzzReadNotebook`. A notebook with several
   non-empty cells counts as several files in `meta.files_scanned`. See `docs/surfaces.md`.
+- Binary, oversize, partial and deterministic scans (Story 1.23). Files with a NUL byte in
+  their first 8 KiB (working tree and surface files; not stdin, git history or staged lines, and
+  not `.ipynb`) are skipped without a warning and counted in the new optional Report field
+  `meta.binary_skipped` (additive, schema version 1; also shown in the terminal meta line). The
+  binary check runs before the size check, so a huge image is a quiet skip. Decision: a file over
+  `limits.max_file_bytes` is still skipped with `file_too_large` (no scan of a prefix, because a
+  key cut at the boundary would be wrong or missed silently); with `CI=true`, `fail_on.warnings`
+  now defaults to `[timeout, file_too_large]` and a project `tokenhound.yaml` cannot drop either
+  (ADR 0002). Surface statuses gain `not_visited`: a scan stopped by a timeout or cancel no longer
+  reports unvisited agents as `not_installed` (`agents` prints "not visited"). Surface walks of
+  one run share one 200000-entry budget, one source reads at most 64 times
+  `limits.max_file_bytes` of surface files (new `surface_parse_failed` detail `budget`), and each
+  surface file is read once per run, deduped by resolved path. A corpus test over a generated
+  repository (working tree, stdin, history, staged, machine and project surfaces, notebooks)
+  proves the `--deterministic` JSON Report is byte-identical across runs, worker counts, source
+  order and OSes, against `internal/engine/testdata/determinism/report.golden.json`
+  (`.gitattributes` never converts it). New `make cover-core` (`scripts/covercore`, `COVER_MIN`,
+  default 85) and a CI `coverage` job fail when a core package is below 85% statement coverage.
+  Library: `tokenhound.SurfaceNotVisited`, `Meta.BinarySkipped`. See `docs/adr/0002`, `README.md`
+  and `docs/surfaces.md`.
 
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

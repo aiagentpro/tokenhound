@@ -10,15 +10,18 @@
 package surface
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/registry"
@@ -44,14 +47,23 @@ const (
 	DetailPartialParse = "partial_parse"
 	// DetailWalkLimit: the search for files stopped at the entry budget.
 	DetailWalkLimit = "walk_limit"
+	// DetailBudget: the surface files read so far reached the byte budget
+	// (BytesBudgetFactor times the file size limit); the rest were not read.
+	DetailBudget = "budget"
 	// DetailNotRegularFile: a surface path exists but is a symlink or another file
 	// type, which is never followed.
 	DetailNotRegularFile = "not_regular_file"
 )
 
-// MaxWalkEntries is the most directory entries one walk (the project tier below the
-// scan root, or one machine glob) visits before it stops with a walk_limit warning.
+// MaxWalkEntries is the most directory entries the walks of one run (the project tier
+// below the scan root and every machine glob, all sharing one budget) visit before
+// they stop with a walk_limit warning.
 const MaxWalkEntries = 200000
+
+// BytesBudgetFactor times limits.max_file_bytes is the most bytes one surface source
+// reads in total (a derived constant, not a setting). Past it the remaining files are
+// not read and one surface_parse_failed warning, detail budget, is reported.
+const BytesBudgetFactor = 64
 
 func init() { source.Register(Name, New) }
 
@@ -78,19 +90,34 @@ type Source struct {
 	limit    int64
 	// walkLimit is the entry budget of one walk.
 	walkLimit int
+	// share is the walk budget and file dedupe state of the run.
+	share *source.SurfaceShare
+	// bytesBudget is the most bytes Scan reads in total.
+	bytesBudget int64
 	// skip is true for a project scope whose root is the home directory: the machine
 	// scope already reads it.
 	skip bool
 
+	binary atomic.Int64 // files skipped as binary
+
 	mu     sync.Mutex
 	status map[string]string // surface id -> model.Surface* status
+	// limitWarned is true once the walk_limit warning was given.
+	limitWarned bool
 }
 
 // New returns the surface source for spec.Scope. Surfaces come from spec.Registry (the
 // embedded snapshot when nil).
 func New(spec source.Spec) (source.Source, error) {
 	s := &Source{scope: spec.Scope, limit: spec.Limit(), env: Env{GOOS: spec.GOOS, Home: spec.Home, Getenv: spec.Getenv},
-		walkLimit: spec.MaxWalkEntries, status: map[string]string{}}
+		walkLimit: spec.MaxWalkEntries, status: map[string]string{}, share: spec.Share}
+	if s.share == nil {
+		s.share = source.NewSurfaceShare()
+	}
+	s.bytesBudget = BytesBudgetFactor * s.limit
+	if s.limit > math.MaxInt64/BytesBudgetFactor {
+		s.bytesBudget = math.MaxInt64
+	}
 	if s.walkLimit <= 0 {
 		s.walkLimit = MaxWalkEntries
 	}
@@ -149,7 +176,7 @@ func New(spec source.Spec) (source.Source, error) {
 	if !s.skip {
 		for _, surf := range s.surfaces {
 			if len(s.patterns(surf)) > 0 {
-				s.status[surf.ID] = model.SurfaceNotInstalled
+				s.status[surf.ID] = model.SurfaceNotVisited
 			}
 		}
 	}
@@ -172,22 +199,35 @@ func isHome(dir, home string) bool {
 	return err == nil && os.SameFile(h, d)
 }
 
-// mark records what was seen of a surface: found beats unreadable beats not installed.
+// mark records what was seen of a surface: found beats unreadable beats not installed
+// beats not visited (the seed).
 func (s *Source) mark(id, status string) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	rank := func(st string) int {
-		switch st {
-		case model.SurfaceFound:
-			return 2
-		case model.SurfaceUnreadable:
-			return 1
-		}
-		return 0
-	}
-	if cur, ok := s.status[id]; ok && rank(status) > rank(cur) {
+	if cur, ok := s.status[id]; ok && model.SurfaceRank(status) > model.SurfaceRank(cur) {
 		s.status[id] = status
 	}
+}
+
+// BinarySkipped returns how many files were skipped as binary (a NUL byte in the first
+// 8 KiB). It is safe to call while Scan runs.
+func (s *Source) BinarySkipped() int { return int(s.binary.Load()) }
+
+// walkCut reports whether a walk of this source stopped at the entry budget.
+func (s *Source) walkCut() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.limitWarned
+}
+
+// firstLimit reports whether this is the first walk_limit of the source: it gives one
+// warning, not one per walk.
+func (s *Source) firstLimit() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	first := !s.limitWarned
+	s.limitWarned = true
+	return first
 }
 
 // Surfaces returns the status of every surface this scope looks for, sorted by id.
@@ -240,12 +280,15 @@ func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn
 		r, err := os.OpenRoot(s.root)
 		if err != nil {
 			warn(warnx.From(warnx.New(model.CodeFileUnreadable, ".", err)))
+			for _, surf := range s.surfaces {
+				s.mark(surf.ID, model.SurfaceNotInstalled)
+			}
 			return nil
 		}
 		defer func() { _ = r.Close() }()
 		root = r
 	}
-	sc := &scan{Source: s, root: root, emit: emit, warn: warn, ck: &chunker{}}
+	sc := &scan{Source: s, root: root, emit: emit, warn: warn, ck: &chunker{}, cut: map[string]bool{}}
 	if root != nil {
 		sc.index = s.projectIndex(ctx, root, warn)
 	}
@@ -277,6 +320,13 @@ type scan struct {
 	emit func(candidate.Chunk) bool
 	warn func(model.Warning)
 	ck   *chunker
+	// spent is the bytes of surface files read so far; over is true once the budget
+	// was reached.
+	spent int64
+	over  bool
+	// cut marks surfaces whose machine listing stopped at the walk budget: they were
+	// not fully listed, so they are not reported as not installed.
+	cut map[string]bool
 	// index holds the project files of each surface (project scope).
 	index map[string][]file
 }
@@ -297,6 +347,7 @@ func (sc *scan) list(ctx context.Context, surf registry.Surface, p Pattern) []fi
 		sc.warn(warnx.From(warnx.New(model.CodeFileUnreadable, e.display, e.err)))
 	}
 	if lst.limited {
+		sc.cut[surf.ID] = true
 		if len(lst.files) == 0 {
 			sc.mark(surf.ID, model.SurfaceUnreadable)
 		}
@@ -304,7 +355,9 @@ func (sc *scan) list(ctx context.Context, surf registry.Surface, p Pattern) []fi
 		if disp, ok := DisplayPath(p.Prefix+"/x", sc.env.Home, sc.env.GOOS == "windows"); ok {
 			loc = strings.TrimSuffix(disp, "/x")
 		}
-		sc.warn(warnx.From(warnx.WithDetail(model.CodeSurfaceParseFailed, loc, DetailWalkLimit, nil)))
+		if sc.firstLimit() {
+			sc.warn(warnx.From(warnx.WithDetail(model.CodeSurfaceParseFailed, loc, DetailWalkLimit, nil)))
+		}
 	}
 	return lst.files
 }
@@ -321,7 +374,17 @@ func (sc *scan) anyFile(ctx context.Context, surf registry.Surface, pats []Patte
 	if found {
 		sc.mark(surf.ID, model.SurfaceFound)
 	}
+	sc.visited(ctx, surf)
 	return found
+}
+
+// visited records that the patterns of surf were listed, unless the scan was stopped
+// while listing: a surface with no file is then not installed, and one the scan never
+// reached stays not visited.
+func (sc *scan) visited(ctx context.Context, surf registry.Surface) {
+	if ctx.Err() == nil && !sc.cut[surf.ID] && (sc.Source.root == "" || !sc.walkCut()) {
+		sc.mark(surf.ID, model.SurfaceNotInstalled)
+	}
 }
 
 // surface scans every file of one surface. It returns false when the scan is stopping.
@@ -332,10 +395,14 @@ func (sc *scan) surface(ctx context.Context, surf registry.Surface, pats []Patte
 			sels = append(sels, sel)
 		}
 	}
+	lists := make([][]file, len(pats))
+	for i, p := range pats {
+		lists[i] = slices.Clone(sc.list(ctx, surf, p))
+		slices.SortFunc(lists[i], func(a, b file) int { return compareStr(a.display, b.display) })
+	}
+	sc.visited(ctx, surf)
 	seen := map[string]bool{}
-	for _, p := range pats {
-		files := slices.Clone(sc.list(ctx, surf, p))
-		slices.SortFunc(files, func(a, b file) int { return compareStr(a.display, b.display) })
+	for _, files := range lists {
 		for _, f := range files {
 			if ctx.Err() != nil {
 				return false
@@ -350,6 +417,60 @@ func (sc *scan) surface(ctx context.Context, surf registry.Surface, pats []Patte
 		}
 	}
 	return ctx.Err() == nil
+}
+
+// readCloser reads from r and closes c.
+type readCloser struct {
+	io.Reader
+	io.Closer
+}
+
+// claim reports whether this source is the first to read the file of f in the run,
+// across surfaces and across the machine and project scopes: files are deduped by
+// resolved path, so a symlinked second path or a root that reaches a machine file reads
+// it once. The file is open as rc.
+func (sc *scan) claim(f file, rc io.ReadCloser) bool {
+	abs := f.abs
+	if sc.root != nil {
+		abs = filepath.Join(sc.Source.root, filepath.FromSlash(f.rel))
+	}
+	fh, ok := rc.(*os.File)
+	if !ok {
+		return true
+	}
+	info, err := fh.Stat()
+	if err != nil {
+		return true
+	}
+	return sc.share.First(abs, info)
+}
+
+// exceeds reports whether reading a file of the given size would pass the byte budget
+// of the source. The first time it does, it gives one surface_parse_failed warning,
+// detail budget; every later file is skipped without a warning. A file that is skipped
+// for its size anyway costs nothing.
+func (sc *scan) exceeds(f file, format string, size int64) bool {
+	if sc.over {
+		return true
+	}
+	cost := size
+	switch {
+	case format == registry.ParseIPYNB && size > parse.NotebookRawLimit(sc.limit):
+		cost = 0
+	case format != registry.ParseIPYNB && format != registry.ParseJSONL && size > sc.limit:
+		cost = 0
+	}
+	if cost > sc.bytesBudget-sc.spent {
+		sc.over = true
+		loc := "~"
+		if sc.Source.root != "" {
+			loc = "."
+		}
+		sc.warn(warnx.From(warnx.WithDetail(model.CodeSurfaceParseFailed, loc, DetailBudget, nil)))
+		return true
+	}
+	sc.spent += cost
+	return false
 }
 
 func compareStr(a, b string) int {
@@ -376,6 +497,29 @@ func (sc *scan) file(surf registry.Surface, sels []parse.Selector, f file) bool 
 	defer func() { _ = rc.Close() }()
 	sc.mark(surf.ID, model.SurfaceFound)
 	loc := model.Location{Target: sc.target, Kind: model.LocationSurface, Path: f.display, SurfaceID: surf.ID}
+	var head []byte
+	if surf.Parse != registry.ParseIPYNB {
+		// A NUL byte in the first 8 KiB makes a file binary: skipped and counted, no
+		// warning, no dedupe claim and no budget charge. A notebook is parsed by the
+		// notebook reader instead.
+		var binary bool
+		var err error
+		head, binary, err = source.SniffBinary(rc)
+		if err != nil {
+			sc.warn(warnx.From(warnx.New(model.CodeReadFailed, f.display, err)))
+			return true
+		}
+		if binary {
+			sc.binary.Add(1)
+			return true
+		}
+	}
+	if sc.exceeds(f, surf.Parse, size) || !sc.claim(f, rc) {
+		return true
+	}
+	if surf.Parse != registry.ParseIPYNB {
+		rc = readCloser{io.MultiReader(bytes.NewReader(head), rc), rc}
+	}
 	if surf.Parse == registry.ParseJSONL {
 		return sc.jsonl(rc, loc, sels)
 	}

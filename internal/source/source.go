@@ -72,6 +72,9 @@ type Spec struct {
 	// Registry supplies the surface entries (surface adapter); nil means the embedded
 	// snapshot.
 	Registry *registry.Registry
+	// Share is the state the surface sources of one run share (walk budget and
+	// dedupe of files); nil gives the source its own.
+	Share *SurfaceShare
 	// IncludeIgnored makes the fs adapter walk every file instead of listing what git
 	// would commit when the root is inside a git work tree.
 	IncludeIgnored bool

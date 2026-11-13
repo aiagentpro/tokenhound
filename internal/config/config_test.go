@@ -139,7 +139,7 @@ func TestDefaults(t *testing.T) {
 func TestCIDefault(t *testing.T) {
 	for _, v := range []string{"true", "TRUE", "True"} {
 		o := fixture{env: env{"CI": v}}.run(t).mustOK(t)
-		if !slices.Equal(o.res.FailOn.Warnings, []string{model.CodeTimeout}) {
+		if !slices.Equal(o.res.FailOn.Warnings, []string{model.CodeTimeout, model.CodeFileTooLarge}) {
 			t.Errorf("CI=%s: warnings = %v", v, o.res.FailOn.Warnings)
 		}
 	}
@@ -438,7 +438,9 @@ func TestFailOnTightenAndLoosen(t *testing.T) {
 		{"remove warning", "fail_on: {warnings: []}\n", env{"TOKENHOUND_FAIL_ON_WARNINGS": "read_failed"},
 			[]model.Status{"live"}, []string{"read_failed"}, 0, []string{"untrusted_config_key tokenhound.yaml:1:fail_on.warnings fail_on_loosening"}, Flags{}},
 		{"CI default counts as trusted", "fail_on: {warnings: [read_failed]}\n", env{"CI": "true"},
-			[]model.Status{"live"}, []string{"timeout", "read_failed"}, 0, []string{"untrusted_config_key tokenhound.yaml:1:fail_on.warnings fail_on_loosening"}, Flags{}},
+			[]model.Status{"live"}, []string{"timeout", "file_too_large", "read_failed"}, 0, []string{"untrusted_config_key tokenhound.yaml:1:fail_on.warnings fail_on_loosening"}, Flags{}},
+		{"project cannot drop CI file_too_large", "fail_on: {warnings: []}\n", env{"CI": "true"},
+			[]model.Status{"live"}, []string{"timeout", "file_too_large"}, 0, []string{"untrusted_config_key tokenhound.yaml:1:fail_on.warnings fail_on_loosening"}, Flags{}},
 		{"project after flags", "fail_on: {status: [unknown, unknown]}\n", env{"TOKENHOUND_FAIL_ON_STATUS": "dead"},
 			[]model.Status{"dead", "unknown"}, []string{}, 0, []string{"untrusted_config_key tokenhound.yaml:1:fail_on.status fail_on_loosening"}, Flags{}},
 		{"project status on top of flag status", "fail_on: {status: [unknown]}\n", nil,

@@ -251,7 +251,10 @@ func (e *Error) Error() string {
 	return strings.Join(lines, "\n")
 }
 
-// Defaults returns the defaults, with fail_on.warnings [timeout] when ci is set.
+// Defaults returns the defaults, with fail_on.warnings [timeout, file_too_large] when
+// ci is set: a scan that was cut short, or that skipped a file because it is over
+// limits.max_file_bytes (a key in it would go unseen), must not pass a CI gate. The
+// project tier can only add to fail_on, never drop these (see docs/adr/0002).
 func Defaults(ci bool) Resolved {
 	r := Resolved{
 		Verify: Verify{Enabled: true, MaxConcurrency: DefaultVerifyConcurrency, Timeout: DefaultVerifyTimeout},
@@ -268,7 +271,7 @@ func Defaults(ci bool) Resolved {
 		Paths: map[string]Path{},
 	}
 	if ci {
-		r.FailOn.Warnings = []string{model.CodeTimeout}
+		r.FailOn.Warnings = []string{model.CodeTimeout, model.CodeFileTooLarge}
 	}
 	return r
 }

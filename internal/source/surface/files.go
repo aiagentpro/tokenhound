@@ -103,7 +103,6 @@ func (s *Source) machineFiles(ctx context.Context, p Pattern) (lst listing) {
 	if st, err := os.Stat(root); err != nil || !st.IsDir() {
 		return lst
 	}
-	entries := 0
 	maxDepth := -1 // no limit when the pattern has **
 	if !slices.Contains(p.Rest, "**") {
 		maxDepth = len(p.Rest)
@@ -122,7 +121,7 @@ func (s *Source) machineFiles(ctx context.Context, p Pattern) (lst listing) {
 		if rerr != nil || rel == "." {
 			return nil
 		}
-		if entries++; entries > s.walkLimit {
+		if !s.share.Entry(s.walkLimit) {
 			lst.limited = true
 			return filepath.SkipAll
 		}
@@ -150,7 +149,8 @@ var skipDirs = map[string]bool{".git": true, "node_modules": true, ".venv": true
 // projectIndex walks the scan root once, through root so that a symlink or ".." cannot
 // leave it, and returns the regular files that match a project pattern of each
 // surface, by surface id. The walk skips .git and node_modules and symlinks, and
-// stops after s.walkLimit entries with one walk_limit warning.
+// stops once the run's shared entry budget (s.walkLimit) is spent, with one walk_limit
+// warning.
 func (s *Source) projectIndex(ctx context.Context, root *os.Root, warn func(model.Warning)) map[string][]file {
 	type target struct {
 		id   string
@@ -167,14 +167,15 @@ func (s *Source) projectIndex(ctx context.Context, root *os.Root, warn func(mode
 		return index
 	}
 	windows := s.env.GOOS == "windows"
-	entries := 0
 	_ = fs.WalkDir(root.FS(), ".", func(path string, d fs.DirEntry, err error) error {
 		if ctx.Err() != nil {
 			return ctx.Err()
 		}
 		if path != "." {
-			if entries++; entries > s.walkLimit {
-				warn(warnx.From(warnx.WithDetail(model.CodeSurfaceParseFailed, ".", DetailWalkLimit, nil)))
+			if !s.share.Entry(s.walkLimit) {
+				if s.firstLimit() {
+					warn(warnx.From(warnx.WithDetail(model.CodeSurfaceParseFailed, ".", DetailWalkLimit, nil)))
+				}
 				return fs.SkipAll
 			}
 		}

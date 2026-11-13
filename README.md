@@ -194,8 +194,10 @@ ignored. A variable that is set but empty counts as unset, except
 | `TOKENHOUND_NETWORK_ALLOW_HOSTS` | `network.allow_hosts` (comma separated) |
 | `TOKENHOUND_LIMITS_MAX_FILE_BYTES` | `limits.max_file_bytes` |
 
-With `CI=true`, `fail_on.warnings` defaults to `[timeout]`, so a scan cut short by its
-timeout fails the build.
+With `CI=true`, `fail_on.warnings` defaults to `[timeout, file_too_large]`, so a scan
+cut short by its timeout, or one that skipped a file over `limits.max_file_bytes`
+(a key in it would go unseen), fails the build. A project `tokenhound.yaml` cannot drop
+either; set `TOKENHOUND_FAIL_ON_WARNINGS` or the flag in your own environment to change it.
 
 Trust tiers: a repository can be hostile, so the project file cannot redirect network
 traffic or weaken your gate. From `tokenhound.yaml`, `network.*`, `alerts.*`, `hook.*`
@@ -213,9 +215,20 @@ an `untrusted_config_key` warning (detail `env_reference`). In the user file, `$
 name expands to nothing).
 
 Files larger than `limits.max_file_bytes` (and stdin over it) are skipped with a
-`file_too_large` warning and do not fail the run by default; add `file_too_large`
-to `fail_on.warnings` to fail on it. For a `.ipynb` notebook the limit applies to the cell
+`file_too_large` warning and do not fail the run by default (they do under `CI=true`);
+add `file_too_large` to `fail_on.warnings` to fail on it elsewhere. Files with a NUL byte
+in their first 8 KiB are skipped as binary without a warning and counted in
+`meta.binary_skipped`. For a `.ipynb` notebook the limit applies to the cell
 text (image outputs do not count; the raw file may be up to 8 times larger).
+
+With `--deterministic` the JSON Report is byte-identical across runs and operating
+systems: paths use forward slashes (machine paths start with `~/`), output uses LF only,
+and every list and map is sorted with a total order (byte order of the full key, no
+locale, no file system order). A corpus test pins this against a golden on macOS, Linux
+and Windows. If `--timeout` expires, the Report holds what was found, one `timeout`
+warning per incomplete source and the terminal line "Partial results: scan stopped at Ns.
+N sources incomplete."; the exit code follows `fail_on` (`1` when `fail_on.warnings` lists
+`timeout`, the default under `CI=true`).
 
 ## Development
 
@@ -230,6 +243,7 @@ make dash-lint        # no em dashes, en dashes or ellipsis characters
 make leak-test        # no output ever shows more of a key than its redacted form
 make self-scan        # scan this repository; fails on any unsuppressed finding
 make cover            # per-package coverage
+make cover-core       # fails if a core package is below COVER_MIN (default 85) percent
 make snapshot         # local cross-builds into dist/, nothing is published
 ```
 

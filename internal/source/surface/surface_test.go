@@ -454,7 +454,7 @@ func TestPermissionDeniedIsUnreadable(t *testing.T) {
 func TestShellHistoryChunks(t *testing.T) {
 	unixOnly(t)
 	home := t.TempDir()
-	write(t, filepath.Join(home, ".zsh_history"), ": 1700000000:0;cd /tmp/work\n: 1700000001:0;export OPENAI_API_KEY=sk-test-abcdefgh\nBAD LINE\x00 x\n")
+	write(t, filepath.Join(home, ".zsh_history"), ": 1700000000:0;cd /tmp/work\n: 1700000001:0;export OPENAI_API_KEY=sk-test-abcdefgh\n")
 	out, st := runSource(t, source.Spec{Scope: source.ScopeMachine, Home: home})
 	if len(out.warns) != 0 || st["shell-history-zsh"] != model.SurfaceFound {
 		t.Fatalf("warnings = %+v, statuses = %v", out.warns, st)

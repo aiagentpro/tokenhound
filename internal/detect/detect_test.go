@@ -543,3 +543,42 @@ func TestSurfaceAndFileLocationsCollapse(t *testing.T) {
 		t.Errorf("staged and file: %+v", got)
 	}
 }
+
+// TestNotebookCellsStayDistinct: the same key on the same line number of two cells of
+// one notebook is two locations, in the same order whichever cell arrives first; a file
+// location (cell 0) never collapses into a surface location of a cell.
+func TestNotebookCellsStayDistinct(t *testing.T) {
+	reg := defaultRegistry(t)
+	key, err := keygen.Key(reg, "openai", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cell := func(n int) candidate.Chunk {
+		c := chunk("nb/.ipynb_checkpoints/a-checkpoint.ipynb", "k = '"+key+"'\n")
+		c.Location.Kind = model.LocationSurface
+		c.Location.SurfaceID = "jupyter"
+		c.Location.Field = "source[0]"
+		c.Location.Cell = n
+		return c
+	}
+	file := chunk("nb/.ipynb_checkpoints/a-checkpoint.ipynb", "k = '"+key+"'\n")
+	run := func(order ...candidate.Chunk) []model.Location {
+		d := newDetector(t, reg)
+		var s sink
+		for _, c := range order {
+			d.Detect(context.Background(), c, s.emit, s.event)
+		}
+		m, ok := d.Merged(s.cands[0].Finding.ID)
+		if !ok {
+			t.Fatal("Merged: not found")
+		}
+		return m.Locations
+	}
+	a, b := run(cell(3), cell(5), cell(3)), run(cell(5), cell(3))
+	if len(a) != 2 || a[0].Cell != 3 || a[1].Cell != 5 || !reflect.DeepEqual(a, b) {
+		t.Errorf("cells = %+v / %+v", a, b)
+	}
+	if got := run(file, cell(2)); len(got) != 2 {
+		t.Errorf("file and cell: %+v", got)
+	}
+}

@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# Gemini CLI .env files (GEMINI_API_KEY and friends), per user and per project. A line
+# that is not KEY=value is skipped with a partial_parse warning, like dotenv.yaml.
+id: gemini-cli-env
+name: Gemini CLI .env
+paths:
+  macos:
+    - "~/.gemini/.env"
+    - "**/.gemini/.env"
+  linux:
+    - "~/.gemini/.env"
+    - "**/.gemini/.env"
+  windows:
+    - '%USERPROFILE%\.gemini\.env'
+    - "**/.gemini/.env"
+parse: dotenv
+fields:
+  - "*"
+docs_url: https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/authentication.md
+note: "tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "0.1"

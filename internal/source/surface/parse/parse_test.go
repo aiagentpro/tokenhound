@@ -414,18 +414,15 @@ func TestShellHistoryLimits(t *testing.T) {
 }
 
 func TestParseUnsupported(t *testing.T) {
-	for _, f := range []string{"ipynb", "jsonl", "nope"} {
+	for _, f := range []string{"jsonl", "nope"} {
 		if _, err := parse.Parse(f, []byte("{}")); !errors.Is(err, parse.ErrUnsupported) {
 			t.Errorf("Parse(%q) = %v", f, err)
 		}
 	}
-	for _, f := range []string{"json", "jsonc", "toml", "yaml", "ini", "dotenv", "jsonl", "shell-history"} {
+	for _, f := range []string{"json", "jsonc", "toml", "yaml", "ini", "dotenv", "jsonl", "shell-history", "ipynb"} {
 		if !parse.Supported(f) {
 			t.Errorf("Supported(%q) = false", f)
 		}
-	}
-	if parse.Supported("ipynb") {
-		t.Error("ipynb is not supported yet")
 	}
 }
 
@@ -487,4 +484,85 @@ func TestJSONLLimitNormalised(t *testing.T) {
 func TestSelectKeepsDuplicateKeys(t *testing.T) {
 	got := selectAll(t, "json", `{"env": {"K": "first-value", "K": "second-value"}, "a": {"x": "v1v1v1v1"}, "a": {"x": "v2v2v2v2"}}`, "env.*", "a.x", "a.x")
 	equal(t, got, []string{"env[group] K=1:first-value,K=1:second-value", "a.x 1:v1v1v1v1", "a.x 1:v2v2v2v2"})
+}
+
+// notebook renders the cells of a parsed notebook as "cell: source lines | outputs lines",
+// each line as "line:text".
+func notebook(t *testing.T, in string) []string {
+	t.Helper()
+	roots, err := parse.Parse("ipynb", []byte(in))
+	if err != nil || len(roots) != 1 {
+		t.Fatalf("Parse: %v %v", roots, err)
+	}
+	cells := roots[0].Kids[0].Kids
+	var out []string
+	for i, c := range cells {
+		var src, outs []string
+		for _, m := range parse.Select(c, sel(t, "source[]")) {
+			src = append(src, fmt.Sprintf("%d:%s", m.Items[0].Line, m.Items[0].Value))
+		}
+		for _, m := range parse.Select(c, sel(t, "outputs[]")) {
+			outs = append(outs, fmt.Sprintf("%d:%s", m.Items[0].Line, m.Items[0].Value))
+		}
+		out = append(out, fmt.Sprintf("%d: %s | %s", i+1, strings.Join(src, ","), strings.Join(outs, ",")))
+	}
+	return out
+}
+
+func TestIPYNB(t *testing.T) {
+	cases := []struct {
+		name, in string
+		want     []string
+	}{
+		{"array source", `{"cells":[{"cell_type":"code","source":["import os\n","key = 'abcdefgh'\n","print(key)"],"outputs":[]}]}`,
+			[]string{"1: 1:import os,2:key = 'abcdefgh',3:print(key) | "}},
+		{"string source", `{"cells":[{"source":"a1234567\nb1234567","outputs":[]}]}`,
+			[]string{"1: 1:a1234567,2:b1234567 | "}},
+		{"pieces join as written", `{"cells":[{"source":["ab","cd\nef"]}]}`, []string{"1: 1:abcd,2:ef | "}},
+		{"blank lines keep numbering", `{"cells":[{"source":"a\n\nc\r\n"}]}`, []string{"1: 1:a,2:,3:c | "}},
+		{"outputs stream, text/plain, traceback", `{"cells":[{"source":"x","outputs":[
+			{"output_type":"stream","name":"stdout","text":["out one\n","out two\n"]},
+			{"output_type":"execute_result","data":{"text/plain":"plain 1","image/png":"AAAA"}},
+			{"output_type":"error","traceback":["tb one","tb two\nstill two"]},
+			{"output_type":"display_data","data":{"text/plain":["p\n","q"]}}]}]}`,
+			[]string{"1: 1:x | 1:out one,2:out two,3:plain 1,4:tb one,5:tb two,6:still two,7:p,8:q"}},
+		{"odd cells keep their index", `{"cells":[5,{"source":7,"outputs":"x"},null,{"source":[1,"keepme12",{}],"outputs":[3,{"text":4},{"data":5}]},"s"]}`,
+			[]string{"1:  | ", "2:  | ", "3:  | ", "4: 1:keepme12 | ", "5:  | "}},
+		{"empty cells array", `{"cells":[]}`, nil},
+		{"BOM", "\xef\xbb\xbf" + `{"cells":[{"source":"bom12345"}]}`, []string{"1: 1:bom12345 | "}},
+		{"duplicate keys keep the last", `{"cells":[{"source":"first123","source":"last1234"}]}`, []string{"1: 1:last1234 | "}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			equal(t, notebook(t, tc.in), tc.want)
+		})
+	}
+}
+
+func TestIPYNBMalformed(t *testing.T) {
+	for name, in := range map[string]string{
+		"empty":         "",
+		"truncated":     `{"cells":[{"source":"abc`,
+		"not an object": `["cells"]`,
+		"no cells":      `{"metadata":{}}`,
+		"cells wrong":   `{"cells":{"source":"x"}}`,
+		"trailing junk": `{"cells":[]} x`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			if _, err := parse.Parse("ipynb", []byte(in)); !errors.Is(err, parse.ErrParse) {
+				t.Errorf("err = %v, want ErrParse", err)
+			}
+		})
+	}
+}
+
+func TestIPYNBCaps(t *testing.T) {
+	if _, err := parse.Parse("ipynb", []byte(`{"cells":[{"source":`+strings.Repeat("[", 100)+strings.Repeat("]", 100)+`}]}`)); !errors.Is(err, parse.ErrParse) {
+		t.Errorf("deep nesting: %v", err)
+	}
+	// More lines than MaxNodes fail the file instead of growing without bound.
+	big := `{"cells":[{"source":"` + strings.Repeat(`a\n`, parse.MaxNodes+10) + `"}]}`
+	if _, err := parse.Parse("ipynb", []byte(big)); !errors.Is(err, parse.ErrParse) {
+		t.Errorf("node cap: %v", err)
+	}
 }

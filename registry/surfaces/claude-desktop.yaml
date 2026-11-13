@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# Claude Desktop MCP server config (claude_desktop_config.json) in the per-user
+# application support directory.
+id: claude-desktop
+name: Claude Desktop
+paths:
+  macos:
+    - "~/Library/Application Support/Claude/claude_desktop_config.json"
+  linux:
+    - "~/.config/Claude/claude_desktop_config.json"
+  windows:
+    - '%APPDATA%\Claude\claude_desktop_config.json'
+parse: json
+fields:
+  - "mcpServers.*.env.*"
+  - "mcpServers.*.headers.*"
+  - "mcpServers.*.args[]"
+docs_url: https://modelcontextprotocol.io/quickstart/user
+note: "tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "0.14"

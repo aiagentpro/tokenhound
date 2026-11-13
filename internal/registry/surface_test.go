@@ -186,8 +186,9 @@ func TestEmbeddedSurfaces(t *testing.T) {
 			t.Errorf("%s: name %q tested_version %q", s.ID, s.Name, s.TestedVersion)
 		}
 	}
-	want := []string{"claude-code", "claude-code-transcripts", "codex", "codex-auth", "codex-transcripts", "cursor", "cursor-settings",
-		"dotenv", "npmrc", "shell-history-bash", "shell-history-fish", "shell-history-powershell", "shell-history-zsh"}
+	want := []string{"claude-code", "claude-code-transcripts", "claude-desktop", "codex", "codex-auth", "codex-transcripts", "cursor",
+		"cursor-settings", "dotenv", "gemini-cli", "gemini-cli-env", "jupyter", "jupyter-config", "npmrc", "shell-history-bash",
+		"shell-history-fish", "shell-history-powershell", "shell-history-zsh", "vscode-mcp", "windsurf"}
 	if !slices.Equal(ids, want) {
 		t.Errorf("surface ids = %v", ids)
 	}
@@ -200,6 +201,8 @@ func TestEmbeddedSurfaces(t *testing.T) {
 		"codex": ParseTOML, "codex-auth": ParseJSON, "codex-transcripts": ParseJSONL, "cursor": ParseJSON, "cursor-settings": ParseJSONC,
 		"dotenv": ParseDotenv, "npmrc": ParseINI, "shell-history-bash": ParseShellHistory, "shell-history-fish": ParseShellHistory,
 		"shell-history-powershell": ParseShellHistory, "shell-history-zsh": ParseShellHistory,
+		"claude-desktop": ParseJSON, "vscode-mcp": ParseJSONC, "gemini-cli": ParseJSONC, "gemini-cli-env": ParseDotenv,
+		"windsurf": ParseJSON, "jupyter": ParseIPYNB, "jupyter-config": ParseJSON,
 	}
 	for id, parse := range parseOf {
 		if s, ok := r.Surface(id); !ok || s.Parse != parse {
@@ -214,6 +217,14 @@ func TestEmbeddedSurfaces(t *testing.T) {
 		"cursor-settings":   {"**"},
 		"dotenv":            {"*"},
 		"npmrc":             {"*", "*.*"},
+		"claude-desktop":    {"mcpServers.*.env.*", "mcpServers.*.headers.*", "mcpServers.*.args[]"},
+		"gemini-cli":        {"mcpServers.*.env.*", "mcpServers.*.headers.*", "mcpServers.*.args[]"},
+		"gemini-cli-env":    {"*"},
+		"windsurf":          {"mcpServers.*.env.*", "mcpServers.*.headers.*", "mcpServers.*.args[]"},
+		"jupyter":           {"source[]", "outputs[]"},
+		"jupyter-config":    {"**"},
+		"vscode-mcp": {"servers.*.env.*", "servers.*.headers.*", "servers.*.args[]",
+			"mcp.servers.*.env.*", "mcp.servers.*.headers.*", "mcp.servers.*.args[]"},
 	}
 	for id, fields := range fieldsOf {
 		if s, _ := r.Surface(id); !slices.Equal(s.Fields, fields) {
@@ -239,6 +250,21 @@ func TestEmbeddedSurfaces(t *testing.T) {
 	check("shell-history-fish", "linux", "~/.local/share/fish/fish_history")
 	check("codex", "windows", `%USERPROFILE%\.codex\config.toml`)
 	check("dotenv", "windows", "**/.env", "**/.env.*")
+	check("claude-desktop", "darwin", "~/Library/Application Support/Claude/claude_desktop_config.json")
+	check("claude-desktop", "linux", "~/.config/Claude/claude_desktop_config.json")
+	check("claude-desktop", "windows", `%APPDATA%\Claude\claude_desktop_config.json`)
+	check("vscode-mcp", "darwin", "~/Library/Application Support/Code/User/mcp.json", "~/Library/Application Support/Code/User/settings.json",
+		"**/.vscode/mcp.json", "**/.vscode/settings.json")
+	check("vscode-mcp", "linux", "~/.config/Code/User/mcp.json", "~/.config/Code/User/settings.json", "**/.vscode/mcp.json", "**/.vscode/settings.json")
+	check("vscode-mcp", "windows", `%APPDATA%\Code\User\mcp.json`, `%APPDATA%\Code\User\settings.json`, "**/.vscode/mcp.json", "**/.vscode/settings.json")
+	check("gemini-cli", "windows", `%USERPROFILE%\.gemini\settings.json`, "**/.gemini/settings.json")
+	check("gemini-cli-env", "linux", "~/.gemini/.env", "**/.gemini/.env")
+	check("gemini-cli-env", "windows", `%USERPROFILE%\.gemini\.env`, "**/.gemini/.env")
+	check("windsurf", "windows", `%USERPROFILE%\.codeium\windsurf\mcp_config.json`)
+	check("windsurf", "macos", "~/.codeium/windsurf/mcp_config.json")
+	check("jupyter", "windows", "**/.ipynb_checkpoints/*.ipynb")
+	check("jupyter-config", "linux", "~/.jupyter/*.json", "**/.jupyter/*.json")
+	check("jupyter-config", "windows", `%USERPROFILE%\.jupyter\*.json`, "**/.jupyter/*.json")
 	cc, _ := r.Surface("claude-code")
 	tr, _ := r.Surface("claude-code-transcripts")
 	if cc.Name != "Claude Code" || tr.Name != "Claude Code" || cc.Parse != ParseJSON || tr.Parse != ParseJSONL {

@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# VS Code MCP servers: user and workspace mcp.json (top-level "servers") and
+# settings.json ("mcp.servers"). Both files are jsonc, so comments are allowed.
+id: vscode-mcp
+name: VS Code MCP
+paths:
+  macos:
+    - "~/Library/Application Support/Code/User/mcp.json"
+    - "~/Library/Application Support/Code/User/settings.json"
+    - "**/.vscode/mcp.json"
+    - "**/.vscode/settings.json"
+  linux:
+    - "~/.config/Code/User/mcp.json"
+    - "~/.config/Code/User/settings.json"
+    - "**/.vscode/mcp.json"
+    - "**/.vscode/settings.json"
+  windows:
+    - '%APPDATA%\Code\User\mcp.json'
+    - '%APPDATA%\Code\User\settings.json'
+    - "**/.vscode/mcp.json"
+    - "**/.vscode/settings.json"
+parse: jsonc
+fields:
+  - "servers.*.env.*"
+  - "servers.*.headers.*"
+  - "servers.*.args[]"
+  - "mcp.servers.*.env.*"
+  - "mcp.servers.*.headers.*"
+  - "mcp.servers.*.args[]"
+docs_url: https://code.visualstudio.com/docs/copilot/chat/mcp-servers
+note: "tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "1.102"

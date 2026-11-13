@@ -557,3 +557,93 @@ func TestSurfaceProjectAtHomeIsSkipped(t *testing.T) {
 		}
 	}
 }
+
+// desktopHome expands the Claude Desktop, VS Code, Gemini CLI, Windsurf and Jupyter
+// fixture and puts the OS-specific files where the running OS keeps them. The Gemini
+// .env template is stored without its dot (a .gitignore rule would drop it).
+func desktopHome(t *testing.T) (home string, keys []string) {
+	t.Helper()
+	home, keys = expandSurfaceTree(t, "desktop")
+	claude, code := ".config/Claude", ".config/Code/User"
+	if runtime.GOOS == "darwin" {
+		claude, code = "Library/Application Support/Claude", "Library/Application Support/Code/User"
+	}
+	for from, to := range map[string]string{
+		"claude-desktop.json":  filepath.Join(claude, "claude_desktop_config.json"),
+		"vscode-mcp.json":      filepath.Join(code, "mcp.json"),
+		"vscode-settings.json": filepath.Join(code, "settings.json"),
+		"gemini-env":           filepath.Join(".gemini", ".env"),
+	} {
+		dst := filepath.Join(home, filepath.FromSlash(to))
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Rename(filepath.Join(home, from), dst); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return home, keys
+}
+
+// cellLines is surfaceLines with the notebook cell of every location.
+func cellLines(rep *model.Report) string {
+	var lines []string
+	for _, f := range rep.Findings {
+		for _, l := range f.Locations {
+			lines = append(lines, fmt.Sprintf("%s kind=%s path=%s cell=%d line=%d surface=%s field=%s",
+				f.Provider, l.Kind, l.Path, l.Cell, l.Line, l.SurfaceID, l.Field))
+		}
+	}
+	for _, w := range rep.Warnings {
+		lines = append(lines, fmt.Sprintf("warning %s %s %s", w.Code, w.Location, w.DetailCode))
+	}
+	sort.Strings(lines)
+	return strings.Join(lines, "\n") + "\n"
+}
+
+// TestSurfaceDesktopGolden scans a fake home with a file of each of the Claude
+// Desktop, VS Code (mcp.json with comments and settings.json), Gemini CLI (settings
+// and .env), Windsurf and Jupyter config surfaces and pins the surface Location of
+// each finding.
+func TestSurfaceDesktopGolden(t *testing.T) {
+	skipUnlessUnix(t)
+	home, keys := desktopHome(t)
+	rep, events := run(t, Config{Sources: []SourceSpec{machineSpec(home)}, IncludeTestKeys: true, Deterministic: true})
+	data := validate(t, rep)
+	got := strings.NewReplacer("~/Library/Application Support/Claude", "~/.config/Claude",
+		"~/Library/Application Support/Code", "~/.config/Code").Replace(surfaceLines(rep))
+	for _, out := range []string{got, string(data), fmt.Sprint(events)} {
+		if w, ok := leaked(out, keys); ok {
+			t.Fatalf("output holds key substring %q", w)
+		}
+	}
+	checkGolden(t, "surfaces-desktop.golden", got)
+	status := map[string]string{}
+	for _, s := range rep.SurfacesChecked {
+		status[s.SurfaceID] = s.Status
+	}
+	for _, id := range []string{"claude-desktop", "vscode-mcp", "gemini-cli", "gemini-cli-env", "windsurf", "jupyter-config"} {
+		if status[id] != model.SurfaceFound {
+			t.Errorf("status of %s = %q, want found", id, status[id])
+		}
+	}
+	if _, ok := status["jupyter"]; ok {
+		t.Error("the project-only jupyter surface is listed for a machine scan")
+	}
+}
+
+// TestSurfaceNotebookCheckpoint scans a project with a notebook checkpoint and a
+// workspace .vscode/mcp.json: the notebook keys carry the 1-based cell and the line
+// within the cell, in a cell source and in a stream output.
+func TestSurfaceNotebookCheckpoint(t *testing.T) {
+	root, keys := expandSurfaceTree(t, "desktopproject")
+	rep, events := run(t, Config{Sources: []SourceSpec{{Adapter: SourceSurface, Scope: ScopeProject, Root: root}}, IncludeTestKeys: true, Deterministic: true})
+	data := validate(t, rep)
+	got := cellLines(rep)
+	for _, out := range []string{got, string(data), fmt.Sprint(events)} {
+		if w, ok := leaked(out, keys); ok {
+			t.Fatalf("output holds key substring %q", w)
+		}
+	}
+	checkGolden(t, "surfaces-notebook.golden", got)
+}

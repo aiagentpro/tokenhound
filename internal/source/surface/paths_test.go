@@ -160,6 +160,23 @@ func TestResolveRegistrySurfaces(t *testing.T) {
 		},
 		"shell-history-zsh": {"darwin": "/Users/dev/.zsh_history", "linux": "/home/dev/.zsh_history", "windows": "C:/Users/dev/.zsh_history"},
 		"codex-auth":        {"darwin": "/Users/dev/.codex/auth.json", "linux": "/home/dev/.codex/auth.json", "windows": "C:/Users/dev/.codex/auth.json"},
+		"claude-desktop": {
+			"darwin":  "/Users/dev/Library/Application Support/Claude/claude_desktop_config.json",
+			"linux":   "/home/dev/.config/Claude/claude_desktop_config.json",
+			"windows": "C:/Users/dev/AppData/Roaming/Claude/claude_desktop_config.json",
+		},
+		"vscode-mcp": {
+			"darwin":  "/Users/dev/Library/Application Support/Code/User/mcp.json",
+			"linux":   "/home/dev/.config/Code/User/mcp.json",
+			"windows": "C:/Users/dev/AppData/Roaming/Code/User/mcp.json",
+		},
+		"gemini-cli":     {"darwin": "/Users/dev/.gemini/settings.json", "linux": "/home/dev/.gemini/settings.json", "windows": "C:/Users/dev/.gemini/settings.json"},
+		"gemini-cli-env": {"darwin": "/Users/dev/.gemini/.env", "linux": "/home/dev/.gemini/.env", "windows": "C:/Users/dev/.gemini/.env"},
+		"windsurf": {
+			"darwin":  "/Users/dev/.codeium/windsurf/mcp_config.json",
+			"linux":   "/home/dev/.codeium/windsurf/mcp_config.json",
+			"windows": "C:/Users/dev/.codeium/windsurf/mcp_config.json",
+		},
 	}
 	for _, s := range reg.Surfaces() {
 		for goos, e := range envs {
@@ -186,6 +203,46 @@ func TestResolveRegistrySurfaces(t *testing.T) {
 			if machine+project == 0 {
 				t.Errorf("%s %s: no usable path", s.ID, goos)
 			}
+		}
+	}
+}
+
+// TestResolveJupyterGlobs: the file globs of the Jupyter entries resolve per OS to a
+// literal directory plus one file pattern, and the project patterns match checkpoints
+// and config files at any depth, including hidden directories.
+func TestResolveJupyterGlobs(t *testing.T) {
+	for goos, c := range map[string]struct {
+		env    surface.Env
+		raw    string
+		prefix string
+	}{
+		"darwin":  {env("darwin", "/Users/dev", nil), "~/.jupyter/*.json", "/Users/dev/.jupyter"},
+		"linux":   {env("linux", "/home/dev", nil), "~/.jupyter/*.json", "/home/dev/.jupyter"},
+		"windows": {env("windows", `C:\Users\dev`, nil), `%USERPROFILE%\.jupyter\*.json`, "C:/Users/dev/.jupyter"},
+	} {
+		p, ok := surface.Resolve(c.raw, c.env)
+		if !ok || p.Tier != surface.TierMachine || p.Prefix != c.prefix || !reflect.DeepEqual(p.Rest, []string{"*.json"}) {
+			t.Errorf("%s: Resolve(%q) = %+v, %v", goos, c.raw, p, ok)
+		}
+		if !surface.MatchComponents(p.Rest, []string{"jupyter_server_config.json"}, goos == "windows") ||
+			surface.MatchComponents(p.Rest, []string{"notes.txt"}, goos == "windows") ||
+			surface.MatchComponents(p.Rest, []string{"sub", "x.json"}, goos == "windows") {
+			t.Errorf("%s: *.json matches wrongly", goos)
+		}
+	}
+	p, ok := surface.Resolve("**/.ipynb_checkpoints/*.ipynb", env("linux", "/home/dev", nil))
+	if !ok || p.Tier != surface.TierProject {
+		t.Fatalf("project pattern = %+v, %v", p, ok)
+	}
+	for name, want := range map[string]bool{
+		".ipynb_checkpoints/a-checkpoint.ipynb":          true,
+		"proj/sub/.ipynb_checkpoints/a-checkpoint.ipynb": true,
+		"proj/a-checkpoint.ipynb":                        false,
+		".ipynb_checkpoints/sub/a.ipynb":                 false,
+		".ipynb_checkpoints/a.json":                      false,
+	} {
+		if got := surface.MatchComponents(p.Rest, strings.Split(name, "/"), false); got != want {
+			t.Errorf("MatchComponents(%q) = %v, want %v", name, got, want)
 		}
 	}
 }

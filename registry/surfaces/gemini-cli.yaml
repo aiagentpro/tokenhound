@@ -1,0 +1,24 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# Gemini CLI settings (MCP servers), per user and per project. The .env files the CLI
+# also reads are gemini-cli-env.yaml (dotenv).
+id: gemini-cli
+name: Gemini CLI
+paths:
+  macos:
+    - "~/.gemini/settings.json"
+    - "**/.gemini/settings.json"
+  linux:
+    - "~/.gemini/settings.json"
+    - "**/.gemini/settings.json"
+  windows:
+    - '%USERPROFILE%\.gemini\settings.json'
+    - "**/.gemini/settings.json"
+parse: jsonc
+fields:
+  - "mcpServers.*.env.*"
+  - "mcpServers.*.headers.*"
+  - "mcpServers.*.args[]"
+docs_url: https://github.com/google-gemini/gemini-cli/blob/main/docs/cli/configuration.md
+note: "tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "0.1"

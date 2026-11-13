@@ -33,7 +33,9 @@ import (
 const Name = "surface"
 
 // DetailUnsupportedFormat is the detail of a surface_parse_failed warning for a
-// surface whose parse format has no parser in this binary yet.
+// surface whose parse format has no parser in this binary. Every format the schema
+// accepts has one today; the check stays so a format added to the schema first is
+// skipped with a warning and not with a crash.
 const DetailUnsupportedFormat = "unsupported_format"
 
 // Details of other surface_parse_failed and file_unreadable warnings.
@@ -396,6 +398,12 @@ func (sc *scan) file(surf registry.Surface, sels []parse.Selector, f file) bool 
 		return true
 	}
 	for _, root := range res.Roots {
+		if surf.Parse == registry.ParseIPYNB {
+			if !sc.notebook(loc, sels, root) {
+				return false
+			}
+			continue
+		}
 		for _, m := range parse.Select(root, sels) {
 			if ch, ok := sc.ck.matchChunk(loc, m, 1); ok && !sc.emit(ch) {
 				return false
@@ -404,6 +412,29 @@ func (sc *scan) file(surf registry.Surface, sels []parse.Selector, f file) bool 
 	}
 	if res.Skipped > 0 {
 		sc.warn(warnx.From(warnx.WithDetail(model.CodeSurfaceParseFailed, f.display, DetailPartialParse, nil)))
+	}
+	return true
+}
+
+// notebook emits the entries of a parsed notebook one cell at a time: the selectors run
+// relative to each cell object (source[], outputs[]), so a Field is "source[3]" and
+// the Location carries the 1-based cell index (the position in the notebook's cells,
+// kept for empty and malformed cells too). The Line is the line within the cell.
+func (sc *scan) notebook(loc model.Location, sels []parse.Selector, root *parse.Node) bool {
+	if len(root.Kids) == 0 {
+		return true
+	}
+	for i, n := range root.Kids[0].Kids { // root is {cells: [...]}
+		if n.Kind != parse.KindObject {
+			continue
+		}
+		cl := loc
+		cl.Cell = i + 1
+		for _, m := range parse.Select(n, sels) {
+			if ch, ok := sc.ck.matchChunk(cl, m, 1); ok && !sc.emit(ch) {
+				return false
+			}
+		}
 	}
 	return true
 }

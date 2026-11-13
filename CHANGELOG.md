@@ -259,5 +259,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `unreadable` with a `file_unreadable` warning (`not_regular_file`); a `.env` read by both
   the working tree and the dotenv surface is one location of kind `surface`. `tested_version`
   values are from vendor docs and unconfirmed. See `docs/surfaces.md`.
+- Claude Desktop, VS Code MCP, Gemini CLI (settings and `.env`), Windsurf and Jupyter surfaces
+  (`claude-desktop`, `vscode-mcp`, `gemini-cli`, `gemini-cli-env`, `windsurf`, `jupyter`,
+  `jupyter-config`) and the `ipynb` parse format: surface entries using it are no longer skipped
+  with `unsupported_format`. A notebook checkpoint (`**/.ipynb_checkpoints/*.ipynb`) is read one
+  line per value with the cell source and text outputs, and each Location carries the 1-based
+  `cell` and the line within the cell (kind stays `surface`). A corrupt notebook gives one
+  `surface_parse_failed` warning. New fuzz target `FuzzParseIPYNB`. `tested_version` values are
+  from vendor docs and unconfirmed. See `docs/surfaces.md`.
 
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

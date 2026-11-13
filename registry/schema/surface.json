@@ -21,7 +21,7 @@
       }
     },
     "parse": {
-      "description": "The file format. shell-history and ipynb are accepted here and read by later releases; a binary without that parser skips the surface with a surface_parse_failed warning.",
+      "description": "The file format. A format with no parser in the binary skips the surface with a surface_parse_failed warning (detail unsupported_format).",
       "enum": ["json", "jsonc", "toml", "yaml", "ini", "dotenv", "shell-history", "jsonl", "ipynb"]
     },
     "fields": {

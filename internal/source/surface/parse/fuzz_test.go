@@ -86,3 +86,9 @@ func FuzzParseJSONL(f *testing.F) {
 func FuzzParseShellHistory(f *testing.F) {
 	fuzzParse(f, "shell-history", ": 1700000000:0;export K=v\n#1700000000\nls\n", "- cmd: a\\nb\n  when: 1\n  paths:\n    - /x\n", "echo \\\n  more \\", "a\x00b\r\n")
 }
+
+func FuzzParseIPYNB(f *testing.F) {
+	fuzzParse(f, "ipynb",
+		`{"cells":[{"source":["a\n","b"],"outputs":[{"text":"x\ny"},{"data":{"text/plain":["p"]}},{"traceback":["t"]}]}]}`,
+		`{"cells":[1,null,{"source":3,"outputs":{}}]}`, `{"cells":`, `{"cells":[]}`, "\xef\xbb\xbf{\"cells\":[{\"source\":\"a\\r\\nb\"}]}")
+}

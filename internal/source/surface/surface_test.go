@@ -2,7 +2,7 @@ package surface_test
 
 import (
 	"context"
-	"io/fs"
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -11,14 +11,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"testing/fstest"
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
-	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/source"
 	"github.com/aiagentpro/tokenhound/internal/source/surface"
 	"github.com/aiagentpro/tokenhound/model"
-	regdata "github.com/aiagentpro/tokenhound/registry"
 )
 
 func write(t *testing.T, path, content string) {
@@ -200,55 +197,130 @@ func TestWindowsWithoutVariablesIsSilent(t *testing.T) {
 	}
 }
 
-// registryWith returns the embedded registry with extra files added.
-func registryWith(t *testing.T, extra map[string]string) *registry.Registry {
-	t.Helper()
-	m := fstest.MapFS{}
-	err := fs.WalkDir(regdata.FS, ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() {
-			return err
-		}
-		b, err := fs.ReadFile(regdata.FS, p)
-		m[p] = &fstest.MapFile{Data: b}
-		return err
-	})
-	if err != nil {
-		t.Fatal(err)
+// notebookRows renders the chunks of a notebook scan as "cell/line field: data".
+func notebookRows(out scanOut) []string {
+	var rows []string
+	for _, c := range out.chunks {
+		rows = append(rows, fmt.Sprintf("%d/%d %s %s: %s", c.Location.Cell, lineOf(c, 0), c.Location.SurfaceID, c.Location.Field, c.Data))
 	}
-	for p, c := range extra {
-		m[p] = &fstest.MapFile{Data: []byte(c)}
-	}
-	r, _, err := registry.Load(m)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return r
+	return rows
 }
 
-func TestUnsupportedFormatWarns(t *testing.T) {
-	unixOnly(t)
-	reg := registryWith(t, map[string]string{
-		"surfaces/shell-test.yaml": `id: shell-test
-name: Shell test
-paths:
-  macos: ["~/.hist"]
-  linux: ["~/.hist"]
-  windows: ['%USERPROFILE%\.hist']
-parse: ipynb
-fields: []
-docs_url: https://example.com/h
-`,
-	})
-	empty := scan(t, source.Spec{Scope: source.ScopeMachine, Home: t.TempDir(), Registry: reg})
-	if len(empty.warns) != 0 {
-		t.Errorf("a missing agent warned: %+v", empty.warns)
+func TestNotebookCheckpointCells(t *testing.T) {
+	root := t.TempDir()
+	cp := filepath.Join(root, "proj", "sub", ".ipynb_checkpoints")
+	write(t, filepath.Join(cp, "a-checkpoint.ipynb"), `{"cells": [
+  {"cell_type": "markdown", "source": ["# title line\n"]},
+  {"cell_type": "code", "source": "x = 1", "outputs": []},
+  {"cell_type": "code", "source": ["import os\n", "key = 'AAAAAAAAAAAA'\n"], "outputs": []},
+  {"cell_type": "code", "source": "a1234567\nb1234567", "outputs": []},
+  {"cell_type": "code", "source": [], "outputs": [
+    {"output_type": "stream", "name": "stdout", "text": ["first\n", "out: BBBBBBBBBBBB\n"]},
+    {"output_type": "error", "traceback": ["tb line CCCCCCCCCCCC"]}]}
+], "nbformat": 4}`)
+	// A normal notebook, not a checkpoint, is not read by this surface.
+	write(t, filepath.Join(root, "proj", "sub", "a.ipynb"), `{"cells": [{"source": "plain notebook value"}]}`)
+	out := scan(t, source.Spec{Scope: source.ScopeProject, Root: root})
+	if len(out.warns) != 0 {
+		t.Fatalf("warnings = %+v", out.warns)
 	}
+	want := []string{
+		"1/1 jupyter source[0]: # title line",
+		"3/1 jupyter source[0]: import os",
+		"3/2 jupyter source[1]: key = 'AAAAAAAAAAAA'",
+		"4/1 jupyter source[0]: a1234567",
+		"4/2 jupyter source[1]: b1234567",
+		"5/2 jupyter outputs[1]: out: BBBBBBBBBBBB",
+		"5/3 jupyter outputs[2]: tb line CCCCCCCCCCCC",
+	}
+	if got := notebookRows(out); !slices.Equal(got, want) {
+		t.Errorf("rows:\n%s\nwant:\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+	for _, c := range out.chunks {
+		if c.Location.Kind != model.LocationSurface || c.Location.Path != "proj/sub/.ipynb_checkpoints/a-checkpoint.ipynb" {
+			t.Errorf("location = %+v", c.Location)
+		}
+	}
+}
+
+func TestNotebookOddAndCorrupt(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, ".ipynb_checkpoints", "odd-checkpoint.ipynb"),
+		`{"cells": [7, {"source": 5, "outputs": "x"}, null, {"source": ["keepme-12345"], "outputs": [3, {"text": 4}]}]}`)
+	write(t, filepath.Join(root, "sub", ".ipynb_checkpoints", "bad-checkpoint.ipynb"), `{"cells": [{"source": "truncated-value-123`)
+	write(t, filepath.Join(root, "sub", ".ipynb_checkpoints", "nocells-checkpoint.ipynb"), `{"metadata": {}}`)
+	out := scan(t, source.Spec{Scope: source.ScopeProject, Root: root})
+	if got, want := notebookRows(out), []string{"4/1 jupyter source[0]: keepme-12345"}; !slices.Equal(got, want) {
+		t.Errorf("rows = %v, want %v", got, want)
+	}
+	var warns []string
+	for _, w := range out.warns {
+		warns = append(warns, w.Code+" "+w.Location+" "+w.DetailCode)
+	}
+	want := []string{
+		"surface_parse_failed sub/.ipynb_checkpoints/bad-checkpoint.ipynb parse_error",
+		"surface_parse_failed sub/.ipynb_checkpoints/nocells-checkpoint.ipynb parse_error",
+	}
+	if !slices.Equal(warns, want) {
+		t.Errorf("warnings = %v, want %v", warns, want)
+	}
+}
+
+func TestNotebookSizeLimit(t *testing.T) {
+	root := t.TempDir()
+	write(t, filepath.Join(root, ".ipynb_checkpoints", "big-checkpoint.ipynb"), `{"cells": [{"source": "`+strings.Repeat("x", 300)+`"}]}`)
+	out := scan(t, source.Spec{Scope: source.ScopeProject, Root: root, MaxBytes: 200})
+	if len(out.chunks) != 0 || len(out.warns) != 1 || out.warns[0].Code != model.CodeFileTooLarge {
+		t.Errorf("out = %+v", out)
+	}
+}
+
+// TestMachineDesktopSurfaces reads one file of each new machine surface under a fake
+// home, with comments in the jsonc ones, and checks the surface id, path, field and line.
+func TestMachineDesktopSurfaces(t *testing.T) {
+	unixOnly(t)
 	home := t.TempDir()
-	write(t, filepath.Join(home, ".hist"), "x")
-	out := scan(t, source.Spec{Scope: source.ScopeMachine, Home: home, Registry: reg})
-	want := model.Warning{Code: model.CodeSurfaceParseFailed, Location: "shell-test", DetailCode: surface.DetailUnsupportedFormat}
-	if len(out.warns) != 1 || out.warns[0] != want {
-		t.Errorf("warnings = %+v, want %+v", out.warns, want)
+	claude, code := ".config/Claude", ".config/Code/User"
+	if runtime.GOOS == "darwin" {
+		claude, code = "Library/Application Support/Claude", "Library/Application Support/Code/User"
+	}
+	write(t, filepath.Join(home, claude, "claude_desktop_config.json"), `{"mcpServers": {"s": {
+  "args": ["--key", "arg-value-12345"],
+  "env": {"K": "env-value-12345"}}}}`)
+	write(t, filepath.Join(home, code, "mcp.json"), "// c\n{\n  /* c */ \"servers\": {\"x\": {\"headers\": {\"A\": \"hdr-value-12345\"},},},\n}")
+	write(t, filepath.Join(home, code, "settings.json"), `{"mcp": {"servers": {"y": {"env": {"K": "set-value-12345"}}}}, "other": {"servers": {"z": {"env": {"K": "ignored-12345"}}}}}`)
+	write(t, filepath.Join(home, ".gemini", "settings.json"), `{"mcpServers": {"g": {"env": {"K": "gem-value-12345"}}}}`)
+	write(t, filepath.Join(home, ".gemini", ".env"), "A=1\nGEMINI_KEY=genv-value-12345\n")
+	write(t, filepath.Join(home, ".codeium", "windsurf", "mcp_config.json"), `{"mcpServers": {"w": {"headers": {"K": "wind-value-12345"}}}}`)
+	write(t, filepath.Join(home, ".jupyter", "jupyter_server_config.json"), `{"ServerApp": {"token": "tok-value-12345"}}`)
+	write(t, filepath.Join(home, ".jupyter", "notes.txt"), `{"ServerApp": {"token": "not-json-config"}}`)
+	out := scan(t, source.Spec{Scope: source.ScopeMachine, Home: home})
+	if len(out.warns) != 0 {
+		t.Fatalf("warnings = %+v", out.warns)
+	}
+	got := map[string]string{}
+	for _, c := range out.chunks {
+		got[c.Location.SurfaceID+" "+c.Location.Field] = strings.NewReplacer(
+			"~/Library/Application Support/Claude", "~/.config/Claude", "~/Library/Application Support/Code", "~/.config/Code").
+			Replace(c.Location.Path) + ":" + strconv.Itoa(lineOf(c, 0)) + ":" + string(c.Data)
+	}
+	want := map[string]string{
+		"claude-desktop mcpServers.s.args[1]": "~/.config/Claude/claude_desktop_config.json:2:arg-value-12345",
+		"claude-desktop mcpServers.s.env":     "~/.config/Claude/claude_desktop_config.json:3:K=env-value-12345",
+		"vscode-mcp servers.x.headers":        "~/.config/Code/User/mcp.json:3:A=hdr-value-12345",
+		"vscode-mcp mcp.servers.y.env":        "~/.config/Code/User/settings.json:1:K=set-value-12345",
+		"gemini-cli mcpServers.g.env":         "~/.gemini/settings.json:1:K=gem-value-12345",
+		"gemini-cli-env ":                     "~/.gemini/.env:1:A=1\nGEMINI_KEY=genv-value-12345",
+		"windsurf mcpServers.w.headers":       "~/.codeium/windsurf/mcp_config.json:1:K=wind-value-12345",
+		"jupyter-config ServerApp.token":      "~/.jupyter/jupyter_server_config.json:1:tok-value-12345",
+	}
+	for k, v := range want {
+		if got[k] != v {
+			t.Errorf("%s = %q, want %q", k, got[k], v)
+		}
+	}
+	if len(got) != len(want) {
+		t.Errorf("chunks = %v", got)
 	}
 }
 

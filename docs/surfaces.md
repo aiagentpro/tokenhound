@@ -111,7 +111,8 @@ leaves) are skipped, since no supported key is that short.
   (`mcpServers.github.env`). Its data has one `KEY=value` line per entry, so both parts of a
   two-part credential in one `env` block pair under `same-surface-entry`, while parts split
   across two servers do not.
-- Every Location is `{target, kind: surface, surface_id, path, line, field}`. `line` is the real
+- Every Location is `{target, kind: surface, surface_id, path, line, field}`; a notebook adds `cell`
+  (see "Notebooks"). `line` is the real
   line of the value in the file (for jsonl, the line of the record). Line breaks inside a value
   are read as spaces. `column` is not the file column (it is 1).
 - A file the working tree source also reads (a `.env` below the scan root) is reported by both
@@ -128,9 +129,10 @@ leaves) are skipped, since no supported key is that short.
   streamed one record at a time and never held whole; an overlong line is skipped and one
   `file_too_large` warning covers the file.
 - A corrupt file (or, for jsonl, any malformed line) gives one `surface_parse_failed` warning
-  with detail `parse_error`, located at the display path. A surface whose format has no parser
-  in this binary yet (`ipynb`) gives `surface_parse_failed` with detail `unsupported_format`,
-  located at the surface id.
+  with detail `parse_error`, located at the display path; a notebook that is not JSON or has no
+  `cells` array is corrupt in this sense. A surface whose format has no parser in this binary
+  (none today) gives `surface_parse_failed` with detail `unsupported_format`, located at the
+  surface id.
 - A dotenv file skips the lines that are not `KEY=value` (a bare `KEY`, an unterminated quote,
   text after a closing quote), still emits the entries it parsed and gives one
   `surface_parse_failed` warning with detail `partial_parse`. The toml and ini parsers are
@@ -160,6 +162,32 @@ one command that keeps the first line number. Malformed lines (a NUL byte, over 
 command) are skipped and never fail the file. Only the default paths are read, never `$HISTFILE`
 or another environment-derived path.
 
+## Notebooks
+
+The `ipynb` format reads Jupyter notebook JSON (nbformat). The parse result is one object
+`{cells: [{source: [...], outputs: [...]}]}` in which every array element is one text line with
+its line break removed:
+
+- `source` is the cell source, given as a string or an array of strings in the file (array
+  pieces are joined as written, then split into lines); the `line` of an element is its 1-based
+  line within the cell source.
+- `outputs` is the text of the cell's outputs in order: `text` (stream output),
+  `data["text/plain"]` and `traceback`, each a string or an array; every output starts on a new
+  line, and the `line` of an element is its 1-based line within these joined outputs.
+- A cell keeps its position in `cells` even when it is empty or malformed; a cell that is not an
+  object, or a field of the wrong type, is skipped without an error. Binary outputs (images) are
+  not read. A file that is not JSON or has no `cells` array gives `parse_error`; nesting and size
+  are capped like every other parser and a BOM is tolerated.
+
+The surface source runs the entry's selectors once per cell, relative to the cell object, so the
+fields of the `jupyter` entry are `source[]` and `outputs[]` and a Location reads
+`{kind: surface, surface_id: jupyter, path, cell: 3, line: 2, field: source[1]}`: `cell` is the
+1-based index of the cell in the notebook, `line` is the line within the cell source or the
+cell outputs, and `field` is the index of the line in that array (`source[1]` is line 2). Each
+line is one value, so a key split across lines is not found and the 8-byte minimum applies to
+each line. The Location kind stays `surface` here; the `notebook` kind belongs to the notebook
+source (Story 1.20), which reads `.ipynb` files in the working tree.
+
 ## Claude Code, Codex, Cursor and the rest
 
 `tested_version` values come from vendor docs, not from an install, and are unconfirmed. That
@@ -180,7 +208,21 @@ includes the Claude Code value `2.0`.
 | `shell-history-fish` | `~/.local/share/fish/fish_history` | shell-history | `commands[]` |
 | `shell-history-powershell` | `%APPDATA%\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt` (Windows), `~/.local/share/powershell/PSReadLine/ConsoleHost_history.txt` (macOS, Linux) | shell-history | `commands[]` |
 | `dotenv` | `**/.env`, `**/.env.*` (project tier, every OS) | dotenv | `*` |
+| `claude-desktop` | `claude_desktop_config.json` in `~/Library/Application Support/Claude` (macOS), `~/.config/Claude` (Linux), `%APPDATA%\Claude` (Windows) | json | `mcpServers.*.env.*`, `.headers.*`, `.args[]` |
+| `vscode-mcp` | `mcp.json` and `settings.json` in the VS Code user directory (`~/Library/Application Support/Code/User`, `~/.config/Code/User`, `%APPDATA%\Code\User`), and `**/.vscode/mcp.json`, `**/.vscode/settings.json` (project) | jsonc | `servers.*.env.*`, `.headers.*`, `.args[]`, and the same three under `mcp.servers.*` |
+| `gemini-cli` | `~/.gemini/settings.json`, `**/.gemini/settings.json` (project) | jsonc | `mcpServers.*.env.*`, `.headers.*`, `.args[]` |
+| `gemini-cli-env` | `~/.gemini/.env`, `**/.gemini/.env` (project) | dotenv | `*` |
+| `windsurf` | `~/.codeium/windsurf/mcp_config.json` | json | `mcpServers.*.env.*`, `.headers.*`, `.args[]` |
+| `jupyter` | `**/.ipynb_checkpoints/*.ipynb` (project tier, every OS) | ipynb | `source[]`, `outputs[]` |
+| `jupyter-config` | `~/.jupyter/*.json`, `**/.jupyter/*.json` (project) | json | `**` (every string) |
 | `npmrc` | `~/.npmrc`, `~/.yarnrc`, `~/.pypirc` and `**/` of each (project tier) | ini | `*` and `*.*` (top-level and per-section values) |
+
+Jupyter has two ids because one entry has one parse format: `jupyter` reads notebook
+checkpoints (ipynb) and `jupyter-config` reads the config JSON files (json). The glob parts
+`*.json` and `*.ipynb` match one file name in the named directory; the project walk enters
+hidden directories such as `.ipynb_checkpoints`, `.jupyter` and `.vscode` (only `.git`,
+`node_modules`, `.venv`, `vendor` and `target` are skipped). A checkpoint is the copy of a
+notebook that Jupyter keeps next to it, often in a directory git ignores.
 
 On Windows the home entries of the table use `%USERPROFILE%`; bash and zsh history are also
 listed there for Git Bash. `tokenhound providers --surfaces` prints the exact patterns per OS.

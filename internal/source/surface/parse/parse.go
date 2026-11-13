@@ -1,5 +1,5 @@
 // Package parse reads the file formats of agent surfaces (json, jsonc, jsonl, toml,
-// yaml, ini and dotenv) into a small tree that keeps the 1-based source line of every
+// yaml, ini, dotenv, shell-history and ipynb) into a small tree that keeps the 1-based source line of every
 // value, and selects string values from it with field selectors.
 //
 // Parsers never panic and never run unbounded: nesting is capped at MaxDepth and the
@@ -67,8 +67,8 @@ type Result struct {
 }
 
 // Parse parses data as format and returns the root of each document in it (one for
-// every format but yaml). Formats with no parser here (ipynb, and jsonl, which is read
-// with ScanJSONL) return ErrUnsupported.
+// every format but yaml). Formats with no parser here (jsonl, which is read with
+// ScanJSONL) return ErrUnsupported.
 func Parse(format string, data []byte) ([]*Node, error) {
 	res, err := ParseResult(format, data)
 	return res.Roots, err
@@ -94,6 +94,8 @@ func ParseResult(format string, data []byte) (Result, error) {
 		root, skipped, err = ParseDotenvLines(data)
 	case registry.ParseShellHistory:
 		root, err = ParseShellHistory(data)
+	case registry.ParseIPYNB:
+		root, err = ParseIPYNB(data)
 	case registry.ParseYAML:
 		roots, err := ParseYAML(data)
 		return Result{Roots: roots}, err
@@ -110,7 +112,8 @@ func ParseResult(format string, data []byte) (Result, error) {
 func Supported(format string) bool {
 	switch format {
 	case registry.ParseJSON, registry.ParseJSONC, registry.ParseTOML, registry.ParseINI,
-		registry.ParseDotenv, registry.ParseYAML, registry.ParseJSONL, registry.ParseShellHistory:
+		registry.ParseDotenv, registry.ParseYAML, registry.ParseJSONL, registry.ParseShellHistory,
+		registry.ParseIPYNB:
 		return true
 	}
 	return false

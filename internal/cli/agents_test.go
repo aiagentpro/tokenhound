@@ -379,8 +379,9 @@ func TestProvidersSurfaces(t *testing.T) {
 			t.Errorf("incomplete row %+v", s)
 		}
 	}
-	want := []string{"claude-code", "claude-code-transcripts", "codex", "codex-auth", "codex-transcripts", "cursor",
-		"cursor-settings", "dotenv", "npmrc", "shell-history-bash", "shell-history-fish", "shell-history-powershell", "shell-history-zsh"}
+	want := []string{"claude-code", "claude-code-transcripts", "claude-desktop", "codex", "codex-auth", "codex-transcripts", "cursor",
+		"cursor-settings", "dotenv", "gemini-cli", "gemini-cli-env", "jupyter", "jupyter-config", "npmrc", "shell-history-bash",
+		"shell-history-fish", "shell-history-powershell", "shell-history-zsh", "vscode-mcp", "windsurf"}
 	if !slices.Equal(ids, want) {
 		t.Errorf("ids = %v, want %v", ids, want)
 	}

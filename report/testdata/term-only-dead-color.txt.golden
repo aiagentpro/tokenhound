@@ -1,0 +1,8 @@
+TokenHound 1.2.3  registry 2026.11.13
+  scanned fixture-repo (10 files, 8 commits) in 1.3s
+No live keys. 3 dead keys still in history, grade [32mB[0m.
+[90mDEAD[0m  OpenAI  sk-pro...dead (164)  $0  old/key.txt:4
+[90mDEAD[0m  OpenAI  sk-pro...dead (164)  $0  old/key.txt:4
+[90mDEAD[0m  OpenAI  sk-pro...dead (164)  $0  old/key.txt:4
+Why [32mB[0m: In repo fixture-repo: 3 findings, none live and none unverified with high confidence.
+Next: nothing to fix; rescan after you change keys or config

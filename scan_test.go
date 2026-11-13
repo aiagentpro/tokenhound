@@ -269,3 +269,21 @@ func TestScanLimitsAndWarnings(t *testing.T) {
 		t.Errorf("warnings = %v files = %d", report.Warnings, report.Meta.FilesScanned)
 	}
 }
+
+func TestScanProgressAndMeta(t *testing.T) {
+	results, err := tokenhound.Scan(context.Background(), tokenhound.Options{
+		Verify:  tokenhound.VerifyOptions{Disabled: true},
+		Grade:   tokenhound.GradeOptions{FThresholdUSDPerDay: 100},
+		Sources: []tokenhound.Source{tokenhound.Reader("-", strings.NewReader("nothing here\n"))},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rep := results.Wait()
+	if files, commits := results.Progress(); files != 1 || commits != 0 {
+		t.Errorf("Progress = %d, %d", files, commits)
+	}
+	if rep.Meta.Verification != tokenhound.VerificationOff || rep.Grade != tokenhound.GradeA || len(rep.GradeReasons) != 1 {
+		t.Errorf("meta = %+v, grade %s, reasons %q", rep.Meta, rep.Grade, rep.GradeReasons)
+	}
+}

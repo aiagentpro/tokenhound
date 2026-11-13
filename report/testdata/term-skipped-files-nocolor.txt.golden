@@ -1,0 +1,6 @@
+TokenHound 1.2.3  registry 2026.11.13
+  scanned fixture-repo (9 files, 2 commits) in 1.3s
+No AI keys found in 9 files and 2 commits. Grade A.
+14 files skipped, see warnings
+1 warning; see --format json.
+Next: nothing to fix; rescan after you change keys or config

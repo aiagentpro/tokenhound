@@ -69,7 +69,7 @@ var defaults = Adapters{
 	Suppress: suppress.Default,
 	Verify:   verify.Off,
 	Enrich:   enrich.Spend,
-	Grade:    grade.Minimal,
+	Grade:    grade.Default,
 	FixPlan:  fixplan.Noop,
 }
 
@@ -113,6 +113,13 @@ type Config struct {
 	Network netx.Config
 	// AllowHosts are extra hosts the verify client may reach.
 	AllowHosts []string
+	// GradeFThresholdUSDPerDay is the summed live dollars at risk per day at which a
+	// target gets grade F (0: the grader default, 500).
+	GradeFThresholdUSDPerDay float64
+	// HistoryScanned and CommitsScanned are Meta.HistoryScanned and
+	// Meta.CommitsScanned; the git history source (Story 1.16) fills them.
+	HistoryScanned bool
+	CommitsScanned int
 }
 
 // Errors returned by Start.
@@ -140,6 +147,8 @@ type stages struct {
 	enricher enrich.Enricher
 	grader   grade.Grader
 	planner  fixplan.FixPlanner
+	// verifierOff is true when the verify adapter is the offline one (Meta.Verification).
+	verifierOff bool
 }
 
 // srcState tracks whether a source finished and whether anything of it was dropped.
@@ -259,6 +268,7 @@ func (r *Run) buildStages() error {
 		}); err != nil {
 		return err
 	}
+	r.st.verifierOff = pick(a.Verify, r.verifyDefault()) == verify.Off
 	if r.st.verifier, err = lookup("verify", pick(a.Verify, r.verifyDefault()), verify.Lookup,
 		func(f verify.Factory) (verify.Verifier, error) {
 			return f(verify.Options{
@@ -273,7 +283,9 @@ func (r *Run) buildStages() error {
 		return err
 	}
 	if r.st.grader, err = lookup("grade", pick(a.Grade, defaults.Grade), grade.Lookup,
-		func(f grade.Factory) (grade.Grader, error) { return f(grade.Options{}) }); err != nil {
+		func(f grade.Factory) (grade.Grader, error) {
+			return f(grade.Options{FThresholdUSDPerDay: r.cfg.GradeFThresholdUSDPerDay})
+		}); err != nil {
 		return err
 	}
 	r.st.planner, err = lookup("fixplan", pick(a.FixPlan, defaults.FixPlan), fixplan.Lookup,
@@ -554,6 +566,10 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 	if toolVersion == "" {
 		toolVersion = DefaultToolVersion
 	}
+	verification := model.VerificationOn
+	if r.st.verifierOff {
+		verification = model.VerificationOff
+	}
 	rep.Meta = model.Meta{
 		SchemaVersion:    model.SchemaVersion,
 		ToolVersion:      toolVersion,
@@ -561,6 +577,9 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 		GeneratedAt:      model.Timestamp(time.Now().UTC()),
 		DurationMS:       time.Since(r.started).Milliseconds(),
 		FilesScanned:     int(r.files.Load()),
+		Verification:     verification,
+		HistoryScanned:   r.cfg.HistoryScanned,
+		CommitsScanned:   r.cfg.CommitsScanned,
 	}
 	if r.cfg.Deterministic {
 		rep.Meta.GeneratedAt = model.Timestamp(time.Unix(0, 0).UTC())
@@ -575,6 +594,12 @@ func sortWarnings(rep *model.Report) {
 		return cmp.Or(cmp.Compare(a.Code, b.Code), cmp.Compare(a.Location, b.Location), cmp.Compare(a.DetailCode, b.DetailCode))
 	})
 	rep.Warnings = slices.Compact(rep.Warnings)
+}
+
+// Progress returns how many files and streams have reached detection so far and how
+// many commits were scanned. It is safe to call while the scan runs.
+func (r *Run) Progress() (files, commits int) {
+	return int(r.files.Load()), r.cfg.CommitsScanned
 }
 
 // Wait blocks until the scan is done and returns the Report. Every call returns the

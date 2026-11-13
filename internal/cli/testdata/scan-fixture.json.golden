@@ -5,7 +5,8 @@
     "registry_snapshot": "2026.11.13.3",
     "generated_at": "1970-01-01T00:00:00Z",
     "duration_ms": 0,
-    "files_scanned": 5
+    "files_scanned": 5,
+    "verification": "off"
   },
   "targets": [
     {
@@ -1766,9 +1767,13 @@
         "visibility": "unknown"
       },
       "grade": "C",
-      "reasons": []
+      "reasons": [
+        "unverified_high_confidence: 36 high-confidence keys not verified live or dead."
+      ]
     }
   ],
   "grade": "C",
-  "grade_reasons": []
+  "grade_reasons": [
+    "unverified_high_confidence: In repo fixture-repo: 36 high-confidence keys not verified live or dead."
+  ]
 }

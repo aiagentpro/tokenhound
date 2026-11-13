@@ -52,7 +52,8 @@
       ],
       "suppressed": false,
       "status": "live",
-      "verified": false
+      "verified": false,
+      "dollars_at_risk_per_day": 2880.00
     },
     {
       "id": "th_0000000000000002",
@@ -74,7 +75,8 @@
       ],
       "suppressed": false,
       "status": "not-verified",
-      "verified": false
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 95.00
     },
     {
       "id": "th_0000000000000003",
@@ -149,11 +151,15 @@
       ],
       "suppressed": false,
       "status": "dead",
-      "verified": false
+      "verified": false,
+      "dollars_at_risk_per_day": 0.00
     }
   ],
   "warnings": [],
   "grades": [],
   "grade": "D",
-  "grade_reasons": []
+  "grade_reasons": [
+    "live_key: In repo fixture-repo: 1 live key, $2,880 a day at risk, under the $5,000.00 threshold.",
+    "live_key: In machine local: 1 live key, $10.00 a day at risk, under the $5,000.00 threshold."
+  ]
 }

@@ -145,6 +145,14 @@ const (
 	CodeFileTooLarge = model.CodeFileTooLarge
 )
 
+// Verification values of Meta.Verification.
+const (
+	// VerificationOn: keys were verified with read-only calls.
+	VerificationOn = model.VerificationOn
+	// VerificationOff: the run was offline and nothing was verified.
+	VerificationOff = model.VerificationOff
+)
+
 // Event kinds.
 const (
 	// EventFindingDetected is sent the first time a credential is seen.

@@ -180,8 +180,12 @@ func TestLeakEveryOutput(t *testing.T) {
 					if r.code != ExitOK {
 						t.Fatalf("code=%d stderr=%q", r.code, r.stderr)
 					}
-					if !strings.Contains(r.stdout+r.stderr, "Found ") {
-						t.Fatalf("corpus produced no findings:\n%s", r.stdout+r.stderr)
+					all := r.stdout + r.stderr
+					if !strings.Contains(all, "TokenHound 1.2.3") && !strings.Contains(all, `"id": "th_`) {
+						t.Fatalf("no report was printed:\n%s", all)
+					}
+					if include && strings.Contains(all, "TokenHound 1.2.3") && !strings.Contains(all, "NOT VERIFIED") {
+						t.Fatalf("corpus produced no finding rows:\n%s", all)
 					}
 					outputs := map[string]string{"stdout": r.stdout, "stderr": r.stderr}
 					if outPath != "" {

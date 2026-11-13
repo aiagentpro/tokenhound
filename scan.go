@@ -136,6 +136,8 @@ func Scan(ctx context.Context, opts Options) (*Results, error) {
 			FromEnv:    opts.Network.FromEnv,
 		},
 		AllowHosts: slices.Clone(opts.Network.AllowHosts),
+
+		GradeFThresholdUSDPerDay: opts.Grade.FThresholdUSDPerDay,
 	}
 	for i, s := range opts.Sources {
 		spec, ok := s.spec()
@@ -167,6 +169,11 @@ func startError(err error) error {
 // channel closes after the final Report is built and every event was delivered. A
 // caller may ignore events without blocking the scan.
 func (r *Results) Events() <-chan Event { return r.run.Events() }
+
+// Progress returns how many files and streams have reached detection so far and how
+// many commits were scanned, for a progress display. It is safe to call while the
+// scan runs.
+func (r *Results) Progress() (files, commits int) { return r.run.Progress() }
 
 // Wait blocks until the scan is done and returns the final Report, built once at the
 // barrier. Every call returns the same Report.

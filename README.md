@@ -46,6 +46,20 @@ tokenhound providers --spend           # spend tiers, limits and prices behind d
 Every command accepts `--format`, `--log-format text|json` and `-v` for debug logs.
 A usage error prints one line saying what is wrong and the correct form, and exits 2.
 
+The terminal summary opens with a meta line, then one headline sentence such as
+`2 live keys, $3,100 a day at risk, grade D`, then ranked rows (status word,
+provider, redacted key, dollars, first location), the reasons for the grade
+(`Why D:`) and exactly one `Next:` line. It shows 20 rows and `+N more findings`;
+`--all` shows every row, `--quiet` prints only the headline, and `--plain` (or a
+terminal under 80 columns, read from `COLUMNS`) stacks each row as `key: value`
+lines. Colour follows a TTY and is off for `NO_COLOR`, `TERM=dumb`, `--no-color` and
+`--plain`; words and grade letters are always printed. On a TTY, one updating
+`scanning... N files, M commits` line goes to stderr (not when `CI=true` or with
+`--quiet`). Each target (repo, machine) gets a grade A to F with a reason, and the
+overall grade is the worst: F for a live key over `grade.f_threshold_usd_per_day`
+(default 500) of dollars at risk per day or in a public target, D for any live key, C
+for an unverified high-confidence key, B for any other finding, A for none.
+
 `scan` exit codes: `0` no unsuppressed finding matched `fail_on` (by default, no live
 key) and no warning matched `fail_on.warnings`, `1` at least one did, `2` a usage
 error, an invalid config, a path that cannot be scanned or a fatal error. Findings from generated test keys are suppressed unless

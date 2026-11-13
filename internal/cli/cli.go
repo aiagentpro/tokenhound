@@ -9,6 +9,7 @@ import (
 	"runtime"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -67,6 +68,12 @@ type deps struct {
 	// and the user config file).
 	lookupEnv     func(string) (string, bool)
 	userConfigDir func() (string, error)
+	// isTTY reports whether w is an interactive terminal; it decides colour, width
+	// and the progress line, and is injected so tests need no real terminal.
+	isTTY func(w io.Writer) bool
+	// scanProgress is scan with a progress callback (files and commits so far). When
+	// nil, scan is used and no progress line is shown.
+	scanProgress func(ctx context.Context, opts tokenhound.Options, progress func(files, commits int)) (*tokenhound.Report, error)
 }
 
 // defaultDeps returns the production dependencies.
@@ -81,6 +88,8 @@ func defaultDeps() deps {
 		scan:          scanReport,
 		lookupEnv:     os.LookupEnv,
 		userConfigDir: os.UserConfigDir,
+		isTTY:         isTerminal,
+		scanProgress:  scanReportProgress,
 	}
 }
 
@@ -93,9 +102,56 @@ func scanReport(ctx context.Context, opts tokenhound.Options) (*tokenhound.Repor
 	return res.Wait(), nil
 }
 
+// progressInterval is how often the progress line updates.
+const progressInterval = 150 * time.Millisecond
+
+// scanReportProgress is scanReport that also calls progress with the files and commits
+// scanned so far while the scan runs. progress is not called after it returns.
+func scanReportProgress(ctx context.Context, opts tokenhound.Options, progress func(files, commits int)) (*tokenhound.Report, error) {
+	res, err := tokenhound.Scan(ctx, opts)
+	if err != nil {
+		return nil, err
+	}
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		tick := time.NewTicker(progressInterval)
+		defer tick.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-tick.C:
+				progress(res.Progress())
+			}
+		}
+	}()
+	rep := res.Wait()
+	close(stop)
+	<-stopped
+	return rep, nil
+}
+
+// isTerminal reports whether w is a character device (a TTY).
+func isTerminal(w io.Writer) bool {
+	f, ok := w.(*os.File)
+	if !ok {
+		return false
+	}
+	fi, err := f.Stat()
+	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	// /dev/null is a character device too, but not a terminal.
+	if null, err := os.Stat(os.DevNull); err == nil && os.SameFile(fi, null) {
+		return false
+	}
+	return true
+}
+
 // globals holds the persistent flags every verb accepts. --config and --no-verify
-// feed config resolution; --deterministic is used by scan; --no-color and --plain
-// are parsed and stored only until the stories that use them land.
+// feed config resolution; --deterministic is used by scan; --no-color, --plain
+// and --quiet shape the terminal summary.
 type globals struct {
 	format        string
 	config        string
@@ -166,8 +222,8 @@ func (a *app) root() *cobra.Command {
 	pf.BoolVar(&a.flags.noVerify, "no-verify", false, "do not verify keys (offline)")
 	pf.BoolVar(&a.flags.deterministic, "deterministic", false, "zero durations and pin timestamps for byte-stable output")
 	pf.BoolVar(&a.flags.noColor, "no-color", false, "disable colour output")
-	pf.BoolVar(&a.flags.plain, "plain", false, "accepted; plain output arrives with later commands")
-	pf.BoolVar(&a.flags.quiet, "quiet", false, "log errors only and skip the stderr summary")
+	pf.BoolVar(&a.flags.plain, "plain", false, "plain output: stacked key: value rows, no colour")
+	pf.BoolVar(&a.flags.quiet, "quiet", false, "log errors only; the terminal summary is the headline alone and the stderr summary is skipped")
 	pf.BoolVarP(&a.flags.verbose, "verbose", "v", false, "log debug messages")
 	pf.StringVar(&a.flags.logFormat, "log-format", logFormatText, "log format (text or json)")
 

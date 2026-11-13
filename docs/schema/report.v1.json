@@ -21,7 +21,7 @@
     "warnings": {"type": "array", "items": {"$ref": "#/$defs/warning"}},
     "grades": {"type": "array", "items": {"$ref": "#/$defs/target_grade"}},
     "grade": {"$ref": "#/$defs/grade"},
-    "grade_reasons": {"type": "array", "items": {"type": "string"}}
+    "grade_reasons": {"type": "array", "items": {"type": "string"}, "description": "The reasons of the targets at the overall (worst) grade. Each is a string of the form 'code: ASCII sentence'; codes are live_over_threshold, live_public, live_key, unverified_high_confidence, other_finding and clean."}
   },
   "$defs": {
     "id": {"type": "string", "pattern": "^th_[0-9a-f]{16}$"},
@@ -48,7 +48,10 @@
         "registry_snapshot": {"type": "string"},
         "generated_at": {"$ref": "#/$defs/time"},
         "duration_ms": {"type": "integer", "minimum": 0},
-        "files_scanned": {"type": "integer", "minimum": 0}
+        "files_scanned": {"type": "integer", "minimum": 0},
+        "verification": {"enum": ["on", "off"], "description": "on when keys were verified with read-only calls, off for an offline run (--no-verify). Absent when unknown."},
+        "history_scanned": {"type": "boolean", "description": "True when git history was scanned. Omitted when false."},
+        "commits_scanned": {"type": "integer", "minimum": 0, "description": "Commits of the scanned git history. Omitted when 0."}
       }
     },
     "target": {
@@ -187,7 +190,7 @@
       "properties": {
         "target": {"$ref": "#/$defs/target"},
         "grade": {"$ref": "#/$defs/grade"},
-        "reasons": {"type": "array", "items": {"type": "string"}}
+        "reasons": {"type": "array", "items": {"type": "string"}, "description": "Why the target has its grade: one string of the form 'code: ASCII sentence'; codes are live_over_threshold, live_public, live_key, unverified_high_confidence, other_finding and clean."}
       }
     },
     "provider_info": {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -268,5 +269,42 @@ func TestCAFileRemovedAfterScan(t *testing.T) {
 			t.Fatalf("CA file left behind: %v", m)
 		}
 		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+func TestHistoryMetaCommitsScanned(t *testing.T) {
+	r := gitxtest.New(t)
+	r.Write("a.env", "K="+gitKey(t, "openai", 9)+"\n")
+	r.Commit("add", "Ann Lee", gitDay0)
+	r.Write("a.env", "clean\n")
+	r.Commit("edit", "Ann Lee", gitDay0.Add(time.Hour))
+	r.Git("commit", "-q", "--allow-empty", "-m", "empty") // adds no lines, still a commit
+	want, err := strconv.Atoi(r.Git("rev-list", "--all", "--count"))
+	if err != nil || want != 3 {
+		t.Fatalf("rev-list count = %d, %v", want, err)
+	}
+
+	hist := scanGit(t, tokenhound.Options{Sources: []tokenhound.Source{
+		tokenhound.Path(r.Dir), tokenhound.History(r.Dir, tokenhound.HistoryOptions{}),
+	}})
+	if !hist.Meta.HistoryScanned || hist.Meta.CommitsScanned != want {
+		t.Errorf("history meta = scanned %v commits %d, want true %d", hist.Meta.HistoryScanned, hist.Meta.CommitsScanned, want)
+	}
+
+	plain := scanGit(t, tokenhound.Options{Sources: []tokenhound.Source{tokenhound.Path(r.Dir)}})
+	if plain.Meta.HistoryScanned || plain.Meta.CommitsScanned != 0 {
+		t.Errorf("plain meta = scanned %v commits %d, want false 0", plain.Meta.HistoryScanned, plain.Meta.CommitsScanned)
+	}
+
+	staged := scanGit(t, tokenhound.Options{Sources: []tokenhound.Source{tokenhound.Staged(r.Dir)}})
+	if staged.Meta.HistoryScanned || staged.Meta.CommitsScanned != 0 {
+		t.Errorf("staged meta = scanned %v commits %d, want false 0", staged.Meta.HistoryScanned, staged.Meta.CommitsScanned)
+	}
+
+	since := scanGit(t, tokenhound.Options{Sources: []tokenhound.Source{
+		tokenhound.History(r.Dir, tokenhound.HistoryOptions{Since: r.Git("rev-parse", "HEAD~2")}),
+	}})
+	if !since.Meta.HistoryScanned || since.Meta.CommitsScanned != 2 {
+		t.Errorf("since meta = scanned %v commits %d, want true 2", since.Meta.HistoryScanned, since.Meta.CommitsScanned)
 	}
 }

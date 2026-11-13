@@ -133,10 +133,6 @@ type Config struct {
 	// GradeFThresholdUSDPerDay is the summed live dollars at risk per day at which a
 	// target gets grade F (0: the grader default, 500).
 	GradeFThresholdUSDPerDay float64
-	// HistoryScanned and CommitsScanned are Meta.HistoryScanned and
-	// Meta.CommitsScanned; the git history source (Story 1.16) fills them.
-	HistoryScanned bool
-	CommitsScanned int
 }
 
 // Errors returned by Start.
@@ -600,6 +596,7 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 	if r.st.verifierOff {
 		verification = model.VerificationOff
 	}
+	historyRan, commits := r.history()
 	rep.Meta = model.Meta{
 		SchemaVersion:    model.SchemaVersion,
 		ToolVersion:      toolVersion,
@@ -608,8 +605,8 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 		DurationMS:       time.Since(r.started).Milliseconds(),
 		FilesScanned:     int(r.files.Load()),
 		Verification:     verification,
-		HistoryScanned:   r.cfg.HistoryScanned,
-		CommitsScanned:   r.cfg.CommitsScanned,
+		HistoryScanned:   historyRan,
+		CommitsScanned:   commits,
 	}
 	if r.cfg.Deterministic {
 		rep.Meta.DurationMS = 0
@@ -625,10 +622,24 @@ func sortWarnings(rep *model.Report) {
 	rep.Warnings = slices.Compact(rep.Warnings)
 }
 
+// history reports whether a git history source ran and the commits all history
+// sources walked. It is safe to call while the scan runs.
+func (r *Run) history() (ran bool, commits int) {
+	for _, s := range r.sources {
+		if h, ok := s.(source.HistoryReporter); ok {
+			ok, n := h.History()
+			ran = ran || ok
+			commits += n
+		}
+	}
+	return ran, commits
+}
+
 // Progress returns how many files and streams have reached detection so far and how
 // many commits were scanned. It is safe to call while the scan runs.
 func (r *Run) Progress() (files, commits int) {
-	return int(r.files.Load()), r.cfg.CommitsScanned
+	_, commits = r.history()
+	return int(r.files.Load()), commits
 }
 
 // Wait blocks until the scan is done and returns the Report. Every call returns the

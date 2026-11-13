@@ -179,3 +179,15 @@ func TestParseDiffContextLinesAndOddAuthor(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 }
+
+func TestParseDiffCountsCommitHeaders(t *testing.T) {
+	in := "\x1e" + strings.Repeat("a", 40) + "\x1f2026-11-01T12:00:00Z\x1fAnn\n\n" +
+		"\x1e" + strings.Repeat("b", 40) + "\x1f2026-11-01T13:00:00Z\x1fBob\n"
+	n := 0
+	if err := parseDiffCommits(strings.NewReader(in), 0, true, func() { n++ }, func(Entry) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	if n != 2 {
+		t.Errorf("commits = %d, want 2", n)
+	}
+}

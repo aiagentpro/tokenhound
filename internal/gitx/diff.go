@@ -50,6 +50,12 @@ var errStopped = errors.New("gitx: stopped")
 // by their header counts, so file content that looks like diff syntax is never
 // mistaken for it.
 func parseDiff(r io.Reader, maxBytes int64, withLog bool, fn func(Entry) bool) error {
+	return parseDiffCommits(r, maxBytes, withLog, nil, fn)
+}
+
+// parseDiffCommits is parseDiff that also calls onCommit (when not nil) once per
+// commit header it reads, including commits that add no lines.
+func parseDiffCommits(r io.Reader, maxBytes int64, withLog bool, onCommit func(), fn func(Entry) bool) error {
 	if maxBytes <= 0 {
 		maxBytes = DefaultMaxBytes
 	}
@@ -57,7 +63,7 @@ func parseDiff(r io.Reader, maxBytes int64, withLog bool, fn func(Entry) bool) e
 	if !ok {
 		br = bufio.NewReaderSize(r, 64<<10)
 	}
-	p := &parser{limit: maxBytes, withLog: withLog, fn: fn}
+	p := &parser{limit: maxBytes, withLog: withLog, fn: fn, onCommit: onCommit}
 	// A line is kept up to the file limit (and always long enough for a header line),
 	// so one huge line cannot grow memory; the limit check itself is in add.
 	lineMax := min(max(maxBytes+2, minLineCap), 1<<30)
@@ -79,7 +85,9 @@ type parser struct {
 	limit   int64
 	withLog bool
 	fn      func(Entry) bool
-	lineBuf []byte
+	// onCommit is called for each commit header; nil outside history scans.
+	onCommit func()
+	lineBuf  []byte
 
 	commit, author string
 	date           time.Time
@@ -147,6 +155,9 @@ func (p *parser) header(s string) {
 		return
 	}
 	p.commit, p.author = parts[0], parts[2]
+	if p.onCommit != nil {
+		p.onCommit()
+	}
 	if t, err := time.Parse(time.RFC3339, parts[1]); err == nil {
 		p.date = t.UTC().Truncate(time.Second)
 	}

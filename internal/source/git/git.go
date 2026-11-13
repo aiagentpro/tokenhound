@@ -12,6 +12,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 	"time"
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
@@ -56,6 +57,9 @@ type Source struct {
 	staged bool
 	target model.Target
 	limit  int64
+
+	started atomic.Bool  // the history walk ran (git started)
+	commits atomic.Int64 // commits walked
 }
 
 // NewHistory returns the git-history source for spec.Path, limited by spec.Since.
@@ -111,6 +115,12 @@ func (s *Source) Name() string { return s.name }
 // Target returns the repo target, the same one the fs source reports.
 func (s *Source) Target() model.Target { return s.target }
 
+// History reports whether the history walk ran and how many commits it walked. A
+// staged source never ran a history walk.
+func (s *Source) History() (ran bool, commits int) {
+	return !s.staged && s.started.Load(), int(s.commits.Load())
+}
+
 // Scan streams the added lines of the history or of the index. A stream that ends in
 // a git failure is returned as a read_failed warning error.
 func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn func(model.Warning)) error {
@@ -137,7 +147,12 @@ func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn
 	if s.staged {
 		err = s.g.StreamStaged(ctx, s.dir, s.limit, handle)
 	} else {
-		err = s.g.StreamLog(ctx, s.dir, gitx.LogOptions{Since: s.since, MaxBytes: s.limit}, handle)
+		err = s.g.StreamLog(ctx, s.dir, gitx.LogOptions{
+			Since: s.since, MaxBytes: s.limit, OnCommit: func() { s.commits.Add(1) },
+		}, handle)
+		// git started if it walked a commit or ended without a failure; a stop by the
+		// caller counts, a failure to start (no git) does not.
+		s.started.Store(s.commits.Load() > 0 || err == nil || ctx.Err() != nil)
 	}
 	switch {
 	case stopped:

@@ -240,6 +240,9 @@ type LogOptions struct {
 	// MaxBytes is the largest post-image one file of one commit may take; larger
 	// ones come back with TooLarge set. 0 or less means 10 MiB.
 	MaxBytes int64
+	// OnCommit, when set, is called once per commit the log walks, including commits
+	// that add no lines (and so give no Entry).
+	OnCommit func()
 }
 
 // StreamLog streams the added lines of the whole history of dir, one Entry per file
@@ -258,7 +261,7 @@ func (g *Git) StreamLog(ctx context.Context, dir string, opt LogOptions, fn func
 	args = append(args, diffArgs()...)
 	args = append(args, rev, "--")
 	return g.stream(ctx, dir, args, func(r io.Reader) error {
-		return parseDiff(r, opt.MaxBytes, true, fn)
+		return parseDiffCommits(r, opt.MaxBytes, true, opt.OnCommit, fn)
 	})
 }
 

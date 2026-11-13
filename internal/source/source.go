@@ -25,6 +25,14 @@ type Source interface {
 	Target() model.Target
 }
 
+// HistoryReporter is implemented by a source that walks git history. The engine reads
+// it after the sources finish to fill Meta.HistoryScanned and Meta.CommitsScanned.
+type HistoryReporter interface {
+	// History reports whether the history walk actually ran (git started) and how many
+	// commits it has walked so far. It is safe to call while Scan runs.
+	History() (ran bool, commits int)
+}
+
 // Spec says what a source adapter reads.
 type Spec struct {
 	// Path is a directory or file (fs adapter).

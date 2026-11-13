@@ -156,7 +156,6 @@ func TestGradeThresholdAndMeta(t *testing.T) {
 		dir := writeTree(t, map[string]string{"a.env": "OPENAI_API_KEY=" + genKey(t, "openai", 1) + "\n"})
 		cfg.Sources = []SourceSpec{{Adapter: SourceFS, Path: dir}}
 		cfg.GradeFThresholdUSDPerDay = thr
-		cfg.HistoryScanned, cfg.CommitsScanned = true, 12
 		rep, _ := run(t, cfg)
 		validate(t, rep)
 		return rep
@@ -169,7 +168,7 @@ func TestGradeThresholdAndMeta(t *testing.T) {
 	if low.Grade != model.GradeF || !strings.HasPrefix(low.GradeReasons[0], "live_over_threshold: ") {
 		t.Errorf("threshold 0.01: grade %s, reasons %q", low.Grade, low.GradeReasons)
 	}
-	if m := low.Meta; m.Verification != model.VerificationOn || !m.HistoryScanned || m.CommitsScanned != 12 {
+	if m := low.Meta; m.Verification != model.VerificationOn || m.HistoryScanned || m.CommitsScanned != 0 {
 		t.Errorf("meta = %+v", m)
 	}
 
@@ -186,12 +185,12 @@ func TestGradeThresholdAndMeta(t *testing.T) {
 }
 
 func TestProgress(t *testing.T) {
-	r, err := Start(t.Context(), Config{Deterministic: true, CommitsScanned: 3, Sources: []SourceSpec{stdinSpec("-", "x")}})
+	r, err := Start(t.Context(), Config{Deterministic: true, Sources: []SourceSpec{stdinSpec("-", "x")}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	r.Wait()
-	if files, commits := r.Progress(); files != 1 || commits != 3 {
+	if files, commits := r.Progress(); files != 1 || commits != 0 {
 		t.Errorf("Progress = %d, %d", files, commits)
 	}
 }

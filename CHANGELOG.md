@@ -15,5 +15,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Lint gates for architecture rules (secret reveal, HTTP clients, error text, stage
   imports) with a self-test, a dash lint, a cross-OS CI matrix, CodeQL and GoReleaser
   snapshot builds.
+- Provider registry: JSON Schema (`registry/schema/provider.json`), embedded snapshot
+  `2026.11.13` with OpenAI (project, service account, admin and legacy user keys) and
+  Anthropic (API and admin keys), a validating loader that reports
+  `file:line: field: message`, `_template.yaml`, the `tools/testkeys` generator,
+  `make registry-test` and the `make registry-ids` id stability check.
 
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

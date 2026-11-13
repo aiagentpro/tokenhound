@@ -1,0 +1,8 @@
+id: Foo_AI
+name: ""
+docs_url: http://foo.example.com/docs
+revoke_url: https://foo.example.com/keys
+rotate_doc: not a url
+usage_url: https://foo.example.com/usage
+aliases: [foo-old, foo-old]
+patterns: []

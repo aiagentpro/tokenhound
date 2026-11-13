@@ -26,7 +26,7 @@ internal/candidate/imports_engine.go 1 list 'front-doors-use-public-api'
 # depguard: AD-3 and spine, infrastructure import limits
 internal/secret/imports_root.go 1 list 'secret-is-a-leaf'
 internal/warnx/imports_secret.go 1 list 'infra-imports-only-model'
-internal/registry/imports_warnx.go 1 list 'infra-imports-only-model'
+internal/registry/imports_warnx.go 1 list 'registry-imports-model-and-data'
 internal/netx/lintbad/imports.go 1 list 'netx-gitx-imports-model-and-secret'
 internal/gitx/imports_cli.go 1 list 'netx-gitx-imports-model-and-secret'
 report/report.go 1 list 'report-imports'

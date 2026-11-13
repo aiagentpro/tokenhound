@@ -63,8 +63,9 @@ packages) never import the engine, so the library and the CLI cannot drift apart
 Enforced by depguard rule `front-doors-use-public-api`; stage imports from these
 packages are already blocked by `only-engine-imports-stages`.
 
-Related import limits: `internal/warnx` and `internal/registry` import only the root
-model package; `internal/netx` and `internal/gitx` import only the root model
+Related import limits: `internal/warnx` imports only the root model package;
+`internal/registry` imports only the root model package and the embed-only
+`registry` data package; `internal/netx` and `internal/gitx` import only the root model
 package and `internal/secret`; `report` imports only the root package, the standard
 library and `internal/netx`.
 

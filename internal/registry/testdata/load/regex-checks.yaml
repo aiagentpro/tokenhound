@@ -1,0 +1,22 @@
+id: foo
+name: Foo AI
+docs_url: https://foo.example.com/docs
+revoke_url: https://foo.example.com/keys
+rotate_doc: https://foo.example.com/rotate
+usage_url: https://foo.example.com/usage
+patterns:
+  - name: empty-ok
+    regex: '[a-z]{0,40}'
+    confidence: low
+  - name: wrong-prefix
+    regex: '\bfoo_[A-Za-z0-9]{32}'
+    confidence: high
+    prefix: bar_
+  - name: anchored-prefix
+    regex: '^\bfoo_live_[A-Za-z0-9]{32}'
+    confidence: high
+    prefix: foo_live
+  - name: folded-prefix
+    regex: '(?i)foo_[A-Z0-9]{32}'
+    confidence: high
+    prefix: foo_

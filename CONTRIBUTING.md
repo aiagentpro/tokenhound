@@ -26,7 +26,7 @@ make test
 Run the same gates CI runs:
 
 ```sh
-make lint lint-selftest dash-lint test
+make lint lint-selftest dash-lint test registry-test registry-ids
 ```
 
 - **Tests ship with the change.** Bug fixes start with a failing test. Features cover
@@ -68,6 +68,54 @@ Providers and surfaces are data, not code: each is one YAML file under
 `registry/providers/` or `registry/surfaces/`, validated by a JSON Schema. Registry
 data is CC0, so by contributing it you dedicate it to the public domain. Open a
 "Provider to add" or "Surface to add" issue first if you are unsure.
+
+### Adding a provider
+
+1. Copy `registry/providers/_template.yaml` to `registry/providers/<id>.yaml` and
+   follow its comments. The schema is `registry/schema/provider.json`.
+2. Run `make registry-test`. It validates every registry file, generates a synthetic
+   key for every pattern, checks each key matches its own regex, records which
+   detectors match it, and checks that every `negative_examples` entry matches
+   nothing. Errors are printed as `file:line: field: message`, for example
+   `registry/providers/foo.yaml:12: patterns[0].confidence: value must be one of high, medium, low`.
+3. Record the golden output for your provider with
+   `go test ./internal/registry/... ./tools/testkeys/keygen -update` and commit
+   `internal/registry/testdata` and `tools/testkeys/keygen/testdata`.
+   CI fails when a provider has no golden section.
+4. Bump `snapshot_version` in `registry/snapshot.yaml`.
+
+Rules the schema and loader enforce:
+
+- Provider `id` and pattern `name` are lowercase kebab-case and **permanent** once
+  released. `make registry-ids` (and CI) fails if an id present in the latest `v*`
+  tag (or `main` before the first tag) disappears. To rename a provider, keep the
+  old id in `aliases[]`; to retire one, set `deprecated: true`.
+- Regexes are RE2 (Go `regexp`): no lookarounds or backreferences, and every repeat
+  is bounded (`{m}` or `{m,n}`, never `*`, `+` or `{m,}`).
+- `verify` is read-only: `GET` or `HEAD` only, or `POST` with `read_only: true` and
+  a `read_only_note` explaining why the call has no side effects. Never a
+  generation, billing or write call. Auth schemes are `bearer`, `header`, `query`,
+  `basic`, `aws-sigv4`, `azure-key` and `gcp-key`; a file naming any other scheme is
+  skipped with a `registry_entry_skipped` warning.
+- Links (`docs_url`, `revoke_url`, `rotate_doc`, `usage_url`) are `https` URLs.
+  TokenHound never calls revoke or rotate URLs; it only shows them.
+- Files whose names start with `_` are never embedded or loaded.
+
+### Test keys
+
+Fixtures never contain real or realistic keys. Tests write templates such as
+`{{key "openai"}}` (the provider's first pattern) or `{{key "openai.project-key"}}`
+and expand them at test time with `tools/testkeys/keygen`. Every generated key
+matches its pattern and carries the `TOKENHOUNDTEST` marker, placed as the pattern's
+`test_marker` declares (`position: start | end`, `encoding: plain | hex` for
+hex-only alphabets). To look at keys locally:
+
+```sh
+go run ./tools/testkeys --seed 7          # one key per detector
+go run ./tools/testkeys fixture.tmpl      # expand a template to stdout
+```
+
+The same seed gives byte-identical output on every OS. Never commit the output.
 
 ## Licensing
 

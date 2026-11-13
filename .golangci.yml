@@ -265,16 +265,27 @@ linters:
           deny:
             - pkg: github.com/aiagentpro/tokenhound
               desc: "[AD-3] internal/secret imports nothing from TokenHound"
-        # Spine: warnx and registry import nothing from TokenHound except the root model
-        # package.
+        # Spine: warnx imports nothing from TokenHound except the root model package.
         infra-imports-only-model:
           files:
             - "**/internal/warnx/**"
-            - "**/internal/registry/**"
             - "!$test"
           deny:
             - pkg: github.com/aiagentpro/tokenhound/
-              desc: "[spine] warnx and registry import only the root model package"
+              desc: "[spine] warnx imports only the root model package"
+        # Spine: registry imports only the root model package and the embed-only
+        # registry data package (go:embed cannot reach ../../registry).
+        # In lax mode the longest match wins, so the data allow beats the module deny.
+        registry-imports-model-and-data:
+          list-mode: lax
+          files:
+            - "**/internal/registry/**"
+            - "!$test"
+          allow:
+            - github.com/aiagentpro/tokenhound/registry
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/
+              desc: "[spine] registry imports only the root model package and the registry data package"
         # Spine plus AD-3: netx and gitx import only the root model package and
         # internal/secret (to hand held credentials to requests and to git).
         # In lax mode the longest match wins, so the secret allow beats the module deny.

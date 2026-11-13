@@ -1,0 +1,2 @@
+error
+registry/providers/duplicate-key.yaml:3: (root): invalid YAML syntax

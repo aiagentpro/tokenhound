@@ -1,0 +1,8 @@
+error
+registry/providers/unknown-field.yaml:11: patterns[0].colour: unknown field
+registry/providers/unknown-field.yaml:13: verify.method: value must be one of GET, HEAD
+registry/providers/unknown-field.yaml:15: verify.auth.name: required field is missing
+registry/providers/unknown-field.yaml:18: verify.dead_when.status[0]: value must be >= 100
+registry/providers/unknown-field.yaml:19: verify.extract: must have at least 1 field(s)
+registry/providers/unknown-field.yaml:20: verify.rate.burst: value must be >= 1
+registry/providers/unknown-field.yaml:20: verify.rate.per_second: value must be > 0

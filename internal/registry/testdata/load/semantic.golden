@@ -1,0 +1,9 @@
+error
+registry/providers/semantic.yaml:7: aliases[0]: alias equals the provider id
+registry/providers/semantic.yaml:11: credential.parts[1].name: duplicate part name "key"
+registry/providers/semantic.yaml:11: credential.parts[1].pattern: unknown pattern "nope"
+registry/providers/semantic.yaml:15: patterns[0].regex: invalid regular expression
+registry/providers/semantic.yaml:17: patterns[1].name: duplicate pattern name "api-key"
+registry/providers/semantic.yaml:18: patterns[1].regex: unbounded repeat; use {m} or {m,n} instead of *, + or {m,}
+registry/providers/semantic.yaml:21: patterns[2].regex: unbounded repeat; use {m} or {m,n} instead of *, + or {m,}
+registry/providers/semantic.yaml:26: patterns[3].secret_group: regex has no capture group 2

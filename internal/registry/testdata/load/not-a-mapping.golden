@@ -1,0 +1,2 @@
+error
+registry/providers/not-a-mapping.yaml:1: (root): value must be of type object

@@ -15,7 +15,7 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build test lint lint-selftest dash-lint fuzz cover snapshot tools release-tools
+.PHONY: help build test lint lint-selftest dash-lint registry-test registry-ids fuzz cover snapshot tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -38,6 +38,12 @@ lint-selftest: ## Prove every forbidigo and depguard rule fires on its fixture
 
 dash-lint: ## Fail on em dash, en dash and ellipsis characters in tracked files
 	$(GO) run ./scripts/dashlint
+
+registry-test: ## Validate the registry, generate test keys and run golden detection tests
+	$(GO) test -cover ./internal/registry/... ./tools/testkeys/...
+
+registry-ids: ## Fail if a released provider or detector id was removed or renamed
+	$(GO) run ./scripts/registryids
 
 fuzz: ## Run each fuzz target for FUZZTIME (default 30s)
 	GO=$(GO) FUZZTIME=$(FUZZTIME) sh scripts/fuzz.sh

@@ -1,0 +1,2 @@
+error
+registry/providers/bad-header.yaml:15: verify.headers.bad header: invalid header name

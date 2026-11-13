@@ -1,0 +1,11 @@
+id: foo
+name: &n Foo AI
+docs_url: https://foo.example.com/docs
+revoke_url: https://foo.example.com/keys
+rotate_doc: https://foo.example.com/rotate
+usage_url: https://foo.example.com/usage
+patterns:
+  - name: api-key
+    regex: '\bfoo_[A-Za-z0-9]{32}'
+    confidence: high
+    keywords: [*n]

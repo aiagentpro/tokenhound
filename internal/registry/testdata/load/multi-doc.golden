@@ -1,0 +1,2 @@
+error
+registry/providers/multi-doc.yaml:2: (root): file must contain a single YAML document

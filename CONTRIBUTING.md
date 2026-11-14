@@ -11,6 +11,7 @@ Thanks for helping. This guide covers what a pull request needs to be merged.
 - Report security problems privately, never in a public issue. See
   [SECURITY.md](SECURITY.md).
 
+See [docs/repo-layout.md](docs/repo-layout.md) for where code and files belong.
 ## Getting started
 
 You need Go 1.27 or later, git and GNU make (on Windows, use Git Bash).
@@ -41,7 +42,7 @@ make lint lint-selftest dash-lint test registry-test registry-ids
     engine; only `internal/engine` imports stages; front doors and shared packages
     never import the engine; `secret`, `warnx`, `registry`, `netx`, `gitx` and
     `report` have limited imports.
-  - `scripts/errtextlint`: error values are never passed to fmt print functions or to
+  - `tools/errtextlint`: error values are never passed to fmt print functions or to
     `log` / `log/slog` outside `internal/warnx` (`fmt.Errorf` with `%w` is fine).
 
   Every golangci-lint rule has a violating fixture under

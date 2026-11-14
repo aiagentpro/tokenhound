@@ -44,11 +44,11 @@ jobs:
       - name: Lint
         run: golangci-lint run ./...
       - name: Lint (errtext checker)
-        run: go run ./scripts/errtextlint ./...
+        run: go run ./tools/errtextlint ./...
       - name: Lint self-test
         run: sh scripts/lint-selftest.sh
       - name: Dash lint
-        run: go run ./scripts/dashlint
+        run: go run ./tools/dashlint
       - name: Build and vet
         run: go build ./... && go vet ./...
       - name: Test
@@ -89,7 +89,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Per-package coverage of the core packages, at least COVER_MIN percent each
-        run: go run ./scripts/covercore -min "${COVER_MIN}"
+        run: go run ./tools/covercore -min "${COVER_MIN}"
 
   self-scan:
     name: self-scan
@@ -103,7 +103,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Zero unsuppressed findings in this repository (AD-16)
-        run: mkdir -p bin && go run ./cmd/tokenhound scan . --no-verify --format json -o bin/self-scan.json && go run ./scripts/selfscan bin/self-scan.json
+        run: mkdir -p bin && go run ./cmd/tokenhound scan . --no-verify --format json -o bin/self-scan.json && go run ./tools/selfscan bin/self-scan.json
 
   supply-chain:
     name: supply chain
@@ -137,7 +137,7 @@ jobs:
         with:
           go-version-file: go.mod
       - name: Provider and detector ids are permanent
-        run: go run ./scripts/registryids
+        run: go run ./tools/registryids
 
   fuzz:
     name: fuzz (30s per target)

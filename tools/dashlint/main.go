@@ -6,7 +6,7 @@
 // directories (submodule gitlinks, symlinks to directories) are skipped. Line numbers
 // count LF, CRLF and a lone CR as one line break each.
 //
-// Usage: go run ./scripts/dashlint [file ...]
+// Usage: go run ./tools/dashlint [file ...]
 package main
 
 import (

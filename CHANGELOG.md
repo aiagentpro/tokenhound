@@ -295,7 +295,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   repository (working tree, stdin, history, staged, machine and project surfaces, notebooks)
   proves the `--deterministic` JSON Report is byte-identical across runs, worker counts, source
   order and OSes, against `internal/engine/testdata/determinism/report.golden.json`
-  (`.gitattributes` never converts it). New `make cover-core` (`scripts/covercore`, `COVER_MIN`,
+  (`.gitattributes` never converts it). New `make cover-core` (`tools/covercore`, `COVER_MIN`,
   default 85) and a CI `coverage` job fail when a core package is below 85% statement coverage.
   Library: `tokenhound.SurfaceNotVisited`, `Meta.BinarySkipped`. See `docs/adr/0002`, `README.md`
   and `docs/surfaces.md`.

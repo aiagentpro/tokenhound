@@ -8,7 +8,7 @@
 // aliases[]; its detectors then must exist under the new provider id. Marking an
 // entry deprecated: true keeps it present. With no baseline it exits 0 with a note.
 //
-// Usage: go run ./scripts/registryids
+// Usage: go run ./tools/registryids
 //
 // Exit codes: 0 no id removed, 1 ids removed or renamed, 2 the check could not run.
 package main

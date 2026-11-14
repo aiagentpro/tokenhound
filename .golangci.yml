@@ -7,7 +7,7 @@
 # firing or fires on an allowed fixture. Change rules, fixtures and expect.txt together.
 #
 # forbidigo cannot see error values formatted through fmt verbs or passed to log/slog;
-# scripts/errtextlint (run by `make lint` and CI) covers that half of AD-3 text hygiene.
+# tools/errtextlint (run by `make lint` and CI) covers that half of AD-3 text hygiene.
 version: "2"
 
 run:
@@ -48,11 +48,11 @@ linters:
         - pattern: ^httputil\.(ReverseProxy|NewSingleHostReverseProxy)$
           pkg: ^net/http/httputil$
           msg: "[AD-7 dial] network connections are opened only in internal/netx"
-        # Only internal/gitx runs processes (git), and scripts/ for tooling. Everything
+        # Only internal/gitx runs processes (git), and tools/ for dev tooling. Everything
         # else stays out so no stage can shell out.
         - pattern: ^exec\.(Command|CommandContext)$
           pkg: ^os/exec$
-          msg: "[AD-14 exec] processes are started only in internal/gitx and scripts"
+          msg: "[AD-14 exec] processes are started only in internal/gitx and tools"
         # AD-3 text hygiene: foreign error text never reaches warnings or logs.
         # Matches err.Error() on the error interface and on concrete *Error types.
         - pattern: ^(error|[A-Za-z0-9_]+\.[A-Za-z0-9_]*Error)\.Error$
@@ -249,7 +249,7 @@ linters:
             - "**/cmd/**"
             - "**/config/**"
             - "**/report/**"
-            - "**/scripts/**"
+            - "**/tools/**"
             - "**/internal/cli/**"
             - "**/internal/candidate/**"
             - "**/internal/hook/**"
@@ -367,7 +367,7 @@ linters:
       - path: ^internal/netx/
         linters: [forbidigo]
         text: "AD-7 "
-      - path: ^(internal/gitx|scripts)/
+      - path: ^(internal/gitx|tools)/
         linters: [forbidigo]
         text: "AD-14 exec"
       - path: ^internal/warnx/

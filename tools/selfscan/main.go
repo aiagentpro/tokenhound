@@ -1,7 +1,7 @@
 // Command selfscan checks a TokenHound JSON Report for unsuppressed findings, so the
 // CI self-scan needs no jq (AD-16).
 //
-// Usage: go run ./scripts/selfscan <report.json>
+// Usage: go run ./tools/selfscan <report.json>
 //
 // It prints "self-scan: N unsuppressed findings". Exit codes: 0 none, 1 at least one
 // or no file scanned at all (meta.files_scanned is 0, a broken walk), 2 the report is

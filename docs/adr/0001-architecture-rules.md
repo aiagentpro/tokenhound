@@ -37,7 +37,7 @@ methods all return a redacted form (a short prefix and suffix plus the length).
   foreign errors (HTTP, URL, parser and git errors can echo request data) never
   reaches warnings or logs. Outside `internal/warnx`, `err.Error()` is not called
   (forbidigo), and error values are not passed to fmt print functions or to `log` and
-  `log/slog` (`scripts/errtextlint`). Wrapping with `fmt.Errorf("...: %w", err)` is
+  `log/slog` (`tools/errtextlint`). Wrapping with `fmt.Errorf("...: %w", err)` is
   fine.
 
 ### AD-7: All networking goes through `internal/netx`

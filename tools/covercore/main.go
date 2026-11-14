@@ -1,7 +1,7 @@
 // Command covercore runs `go test -cover` on the core packages, prints a per-package
 // coverage table and exits 1 when any package is below the minimum, naming it.
 //
-// Usage: go run ./scripts/covercore [-min 85] [-go go] [package pattern ...]
+// Usage: go run ./tools/covercore [-min 85] [-go go] [package pattern ...]
 //
 // With no patterns it covers the core packages of Story 1.23: internal/engine,
 // internal/source/..., decode, detect, suppress, verify, enrich, grade, secret, netx,

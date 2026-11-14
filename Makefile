@@ -33,25 +33,25 @@ test: ## Run all unit tests (with -race by default)
 lint: ## Run golangci-lint (architecture rules) and the errtext checker
 	@command -v $(GOLANGCI_LINT) >/dev/null 2>&1 || { echo "golangci-lint not found; run 'make tools'"; exit 2; }
 	$(GOLANGCI_LINT) run ./...
-	$(GO) run ./scripts/errtextlint ./...
+	$(GO) run ./tools/errtextlint ./...
 
 lint-selftest: ## Prove every forbidigo and depguard rule fires on its fixture
 	GOLANGCI_LINT=$(GOLANGCI_LINT) sh scripts/lint-selftest.sh
 
 dash-lint: ## Fail on em dash, en dash and ellipsis characters in tracked files
-	$(GO) run ./scripts/dashlint
+	$(GO) run ./tools/dashlint
 
 registry-test: ## Validate the registry, generate test keys and run golden detection tests
 	$(GO) test -cover ./internal/registry/... ./tools/testkeys/...
 
 registry-ids: ## Fail if a released provider or detector id was removed or renamed
-	$(GO) run ./scripts/registryids
+	$(GO) run ./tools/registryids
 
 leak-test: ## Fail if any reporter or debug log prints more of a key than its redacted form
 	$(GO) test -count=1 -run '^TestLeak' ./internal/cli/ ./internal/engine/
 
 self-scan: ## Scan this repository and fail on any unsuppressed finding
-	mkdir -p bin && $(GO) run ./cmd/tokenhound scan . --no-verify --format json -o bin/self-scan.json && $(GO) run ./scripts/selfscan bin/self-scan.json
+	mkdir -p bin && $(GO) run ./cmd/tokenhound scan . --no-verify --format json -o bin/self-scan.json && $(GO) run ./tools/selfscan bin/self-scan.json
 
 fuzz: ## Run each fuzz target for FUZZTIME (default 30s)
 	GO=$(GO) FUZZTIME=$(FUZZTIME) sh scripts/fuzz.sh
@@ -60,7 +60,7 @@ cover: ## Print per-package test coverage
 	$(GO) test -cover -coverprofile=coverage.out ./...
 
 cover-core: ## Fail if a core package has less than COVER_MIN percent test coverage (default 85)
-	$(GO) run ./scripts/covercore -min $(COVER_MIN)
+	$(GO) run ./tools/covercore -min $(COVER_MIN)
 
 snapshot: ## Build snapshot binaries for 6 targets into dist/ (no publish)
 	@command -v $(GORELEASER) >/dev/null 2>&1 || { echo "goreleaser not found; run 'make release-tools'"; exit 2; }

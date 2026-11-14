@@ -3,7 +3,7 @@
 // fmt print function (Sprint*, Print*, Fprint*, Append*) or to any log or log/slog
 // function, method or attribute constructor. fmt.Errorf with %w stays allowed.
 //
-// Usage: go run ./scripts/errtextlint ./...
+// Usage: go run ./tools/errtextlint ./...
 package main
 
 import "golang.org/x/tools/go/analysis/singlechecker"

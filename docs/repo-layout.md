@@ -1,0 +1,20 @@
+# Repository layout
+
+Where things live, and where new code goes. Follow this for every change.
+
+| Path | What it holds |
+| --- | --- |
+| `*.go` at the root | The public library API only (`package tokenhound`): `tokenhound.go` (entry points), `options.go`, `scan.go`, `model.go` (type aliases). No logic beyond wiring. Their tests sit beside them. |
+| `cmd/tokenhound/` | The `main` package: flag wiring only, delegates to `internal/cli`. |
+| `internal/` | Everything private: pipeline stages (`source`, `decode`, `detect`, `suppress`, `verify`, `enrich`, `grade`, `fixplan`), `engine`, `cli`, and helpers. New features land here. |
+| `model/`, `report/`, `config/` | Public packages with stable contracts (types, report rendering, config resolution). |
+| `registry/` | CC0 data (providers, surfaces, spend) plus its embed package. |
+| `docs/` | Documentation, `adr/` decisions and `schema/` JSON schemas. |
+| `tools/` | Go programs used for development and CI (linters, gates, test-key generator). |
+| `scripts/` | Shell scripts only (`lint-selftest.sh`, `fuzz.sh`). |
+| `testdata/` | Fixtures and goldens, next to the package that uses them. |
+| `.github/` | Workflows, templates, Dependabot. |
+
+Rules: no new Go files at the root unless they extend the public API; build output goes
+to `bin/`; generated files (coverage, dist) are never committed; planning documents
+never enter this repository.

@@ -2,6 +2,7 @@ package config_test
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -198,7 +199,7 @@ func TestLoadErrors(t *testing.T) {
 	in = setup(t, "", "", nil)
 	in.ConfigFile = filepath.Join("ci", "missing.yaml")
 	_, err = config.Load(in)
-	if !errors.As(err, &ce) || ce.Error() != `config file "`+in.ConfigFile+`" cannot be read` {
+	if !errors.As(err, &ce) || ce.Error() != fmt.Sprintf("config file %q cannot be read", in.ConfigFile) {
 		t.Errorf("missing --config error = %v", err)
 	}
 

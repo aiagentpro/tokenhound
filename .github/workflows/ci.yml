@@ -182,15 +182,12 @@ jobs:
       - name: Smoke-test the linux/amd64 binary and its build metadata
         run: |
           bin=$(ls dist/tokenhound_linux_amd64*/tokenhound)
-          "$bin" --help > help.txt
-          cat help.txt
-          build=$(grep '^Build: ' help.txt)
-          case "$build" in
-            *dev* | *none* | *unknown*)
-              echo "ldflags were not applied: $build" >&2
-              exit 1
-              ;;
-          esac
+          "$bin" version > version.txt
+          cat version.txt
+          if grep -qE '^(tokenhound dev|commit none|date unknown)' version.txt; then
+            echo "ldflags were not applied" >&2
+            exit 1
+          fi
       - name: Upload snapshot artefacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

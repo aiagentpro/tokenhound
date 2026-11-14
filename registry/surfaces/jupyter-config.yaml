@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# Jupyter config JSON files (jupyter_server_config.json, jupyter_notebook_config.json
+# and the like), per user and per project. The notebook checkpoints are jupyter.yaml
+# (ipynb), because one entry has one parse format.
+id: jupyter-config
+name: Jupyter config
+paths:
+  macos:
+    - "~/.jupyter/*.json"
+    - "**/.jupyter/*.json"
+  linux:
+    - "~/.jupyter/*.json"
+    - "**/.jupyter/*.json"
+  windows:
+    - '%USERPROFILE%\.jupyter\*.json'
+    - "**/.jupyter/*.json"
+parse: json
+fields:
+  - "**"
+docs_url: https://jupyter-server.readthedocs.io/en/latest/users/configuration.html
+note: "tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "2.14"

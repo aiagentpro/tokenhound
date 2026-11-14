@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# npm, yarn and pip registry config files, per user and below the scan root. They are
+# ini-like: top-level values and per-section values are scanned.
+id: npmrc
+name: npmrc, yarnrc and pypirc
+paths:
+  macos:
+    - "~/.npmrc"
+    - "**/.npmrc"
+    - "~/.yarnrc"
+    - "**/.yarnrc"
+    - "~/.pypirc"
+    - "**/.pypirc"
+  linux:
+    - "~/.npmrc"
+    - "**/.npmrc"
+    - "~/.yarnrc"
+    - "**/.yarnrc"
+    - "~/.pypirc"
+    - "**/.pypirc"
+  windows:
+    - '%USERPROFILE%\.npmrc'
+    - "**/.npmrc"
+    - '%USERPROFILE%\.yarnrc'
+    - "**/.yarnrc"
+    - '%USERPROFILE%\.pypirc'
+    - "**/.pypirc"
+parse: ini
+fields:
+  - "*"
+  - "*.*"
+docs_url: https://docs.npmjs.com/cli/configuring-npm/npmrc
+note: "tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "10"

@@ -1,0 +1,5 @@
+TokenHound 1.2.3  registry 2026.11.13  scanned fixture-repo (9 files) in 1.3s
+  history not scanned: add --history
+No AI keys found in 9 files and 0 commits. Grade A.
+git not found: history skipped
+Next: tokenhound scan --history

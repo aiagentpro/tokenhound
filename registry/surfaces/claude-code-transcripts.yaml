@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# Claude Code session transcripts: one JSON record per line, streamed line by line.
+# Keys show up here when a tool result or a pasted message carried them.
+id: claude-code-transcripts
+name: Claude Code
+paths:
+  macos:
+    - "~/.claude/projects/**/*.jsonl"
+  linux:
+    - "~/.claude/projects/**/*.jsonl"
+  windows:
+    - '%USERPROFILE%\.claude\projects\**\*.jsonl'
+parse: jsonl
+fields:
+  - "message.content.**"
+docs_url: https://docs.claude.com/en/docs/claude-code/overview
+note: "Transcripts can be large; each line is read on its own. tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "2.0"

@@ -1,0 +1,6 @@
+error
+registry/providers/multipart-without-pairing.yaml:7: credential.pairing: required field is missing
+registry/providers/multipart-without-pairing.yaml:15: patterns[0].entropy.min: value must be <= 8
+registry/providers/multipart-without-pairing.yaml:16: patterns[0].secret_group: value must be >= 0
+registry/providers/multipart-without-pairing.yaml:17: patterns[0].test_marker.encoding: value must be one of plain, hex
+registry/providers/multipart-without-pairing.yaml:17: patterns[0].test_marker.position: value must be one of start, end

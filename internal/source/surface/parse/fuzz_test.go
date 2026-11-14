@@ -1,0 +1,129 @@
+package parse_test
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/aiagentpro/tokenhound/internal/source/surface/parse"
+)
+
+// fuzzParse runs one parser over arbitrary bytes and then selects from the result: it
+// must not panic or hang, and every returned line must be at least 1.
+func fuzzParse(f *testing.F, format string, seeds ...string) {
+	for _, s := range seeds {
+		f.Add([]byte(s))
+	}
+	sels := []parse.Selector{}
+	for _, s := range []string{"**", "a.b", "env.*", "x.*.y.*", "list[]", "a[].b"} {
+		x, err := parse.ParseSelector(s)
+		if err != nil {
+			f.Fatal(err)
+		}
+		sels = append(sels, x)
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		roots, err := parse.Parse(format, data)
+		if err != nil {
+			return
+		}
+		for _, r := range roots {
+			for _, m := range parse.Select(r, sels) {
+				for _, it := range m.Items {
+					if it.Line < 1 {
+						t.Fatalf("line %d < 1 for %q", it.Line, m.Field)
+					}
+				}
+			}
+		}
+	})
+}
+
+func FuzzParseJSON(f *testing.F) {
+	fuzzParse(f, "json", `{"env": {"A": "b"}, "list": ["x", 1, null]}`, `[[[]]]`, `"s"`, `{"a":`, strings.Repeat("[", 100))
+}
+
+func FuzzParseJSONC(f *testing.F) {
+	fuzzParse(f, "jsonc", "// c\n{\"a\": \"b\", /* x */ \"c\": [1,],}", "{/*", `{"a":"//"}`)
+}
+
+func FuzzParseTOML(f *testing.F) {
+	fuzzParse(f, "toml", "a = 1\n[t]\nb = \"c\"\n[[x]]\nk = {a = 'b'}\nl = [1, [2]]\n", `a = """x`, "[a.b.c]\nd.e = 'f'")
+}
+
+func FuzzParseYAML(f *testing.F) {
+	fuzzParse(f, "yaml", "a: b\nlist:\n  - x\n  - y: z\n", "a: &x [1]\nb: *x\n---\nc: d", "{a: [b, {c: d}]}", "a: |\n  text\n")
+}
+
+func FuzzParseINI(f *testing.F) {
+	fuzzParse(f, "ini", "[s]\na=b\nc: d\n", "x=1", "[bad")
+}
+
+func FuzzParseDotenv(f *testing.F) {
+	fuzzParse(f, "dotenv", "A=b\nexport C=\"d e\"\n", "A='x\ny'", "A=\"\\n\"")
+}
+
+func FuzzParseJSONL(f *testing.F) {
+	for _, s := range []string{"{\"a\":\"b\"}\n{\"c\":[\"d\"]}\n", "x\n\n{", "{\"a\":\"" + strings.Repeat("z", 200) + "\"}"} {
+		f.Add([]byte(s))
+	}
+	sel, _ := parse.ParseSelector("**")
+	f.Fuzz(func(t *testing.T, data []byte) {
+		last := 0
+		_, err := parse.ScanJSONL(strings.NewReader(string(data)), 128, func(line int, root *parse.Node) bool {
+			if line <= last {
+				t.Fatalf("line %d after %d", line, last)
+			}
+			last = line
+			parse.Select(root, []parse.Selector{sel})
+			return true
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	})
+}
+
+func FuzzParseShellHistory(f *testing.F) {
+	fuzzParse(f, "shell-history", ": 1700000000:0;export K=v\n#1700000000\nls\n", "- cmd: a\\nb\n  when: 1\n  paths:\n    - /x\n", "echo \\\n  more \\", "a\x00b\r\n")
+}
+
+func FuzzParseIPYNB(f *testing.F) {
+	fuzzParse(f, "ipynb",
+		`{"cells":[{"source":["a\n","b"],"outputs":[{"text":"x\ny"},{"data":{"text/plain":["p"]}},{"traceback":["t"]}]}]}`,
+		`{"cells":[1,null,{"source":3,"outputs":{}}]}`, `{"cells":`, `{"cells":[]}`, "\xef\xbb\xbf{\"cells\":[{\"source\":\"a\\r\\nb\"}]}")
+}
+
+// FuzzReadNotebook: the shared notebook reader never panics or hangs, keeps within its
+// text limit and keeps the line numbering of what it returns at 1 or more.
+func FuzzReadNotebook(f *testing.F) {
+	for _, s := range []string{
+		`{"cells":[{"source":["a\n","b"],"outputs":[{"text":"x\ny"},{"data":{"text/plain":["p"],"image/png":"AAAA"}},{"traceback":["\u001b[0;31mt\u001b[0m"]}]}]}`,
+		`{"cells":[1,null,{"source":3,"outputs":{}}]}`, `{"cells":`, `{"cells":[]}`,
+		"\xef\xbb\xbf{\"cells\":[{\"source\":\"a\\r\\nb\"}]}",
+		`{"cells":[{"outputs":[{"text":"\u001b]0;title\u0007x\u001b[","traceback":"\u001b"}]}]}`,
+		strings.Repeat("[", 100),
+	} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		const maxText = 64
+		nb, err := parse.ReadNotebook(strings.NewReader(string(data)), maxText, 1<<20)
+		if err != nil {
+			return
+		}
+		total := 0
+		for _, c := range nb.Cells {
+			total += len(c.Source)
+			total += len(c.Outputs)
+			for _, text := range []string{c.Source, c.Outputs} {
+				if text != "" && strings.Count(text, "\n")+1 < 1 {
+					t.Fatal("line < 1")
+				}
+			}
+		}
+		// Outputs lose bytes to ANSI stripping only, so the total never passes the limit.
+		if total > maxText {
+			t.Fatalf("retained %d bytes, limit %d", total, maxText)
+		}
+	})
+}

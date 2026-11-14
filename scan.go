@@ -1,0 +1,312 @@
+package tokenhound
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"slices"
+	"time"
+
+	"github.com/aiagentpro/tokenhound/internal/engine"
+	"github.com/aiagentpro/tokenhound/internal/gitx"
+	"github.com/aiagentpro/tokenhound/internal/netx"
+)
+
+// Errors returned by Scan.
+var (
+	// ErrNoSources: Options.Sources is empty.
+	ErrNoSources = errors.New("tokenhound: no sources to scan")
+	// ErrInvalidSource: a Source is the zero value, has no path or reader, or names a
+	// path that cannot be scanned at all.
+	ErrInvalidSource = errors.New("tokenhound: invalid source")
+	// ErrRegistry: the embedded provider registry failed to load. It is a defect of the
+	// build, not of the input.
+	ErrRegistry = errors.New("tokenhound: registry failed to load")
+	// ErrGitNotFound: a History or Staged source needs git and no git binary is on PATH.
+	ErrGitNotFound = errors.New("tokenhound: git not found")
+	// ErrNotGitRepo: the repository of a History or Staged source is not inside a git
+	// work tree.
+	ErrNotGitRepo = errors.New("tokenhound: not a git repository")
+	// ErrInvalidRef: HistoryOptions.Since is not an acceptable ref or does not resolve
+	// to a commit.
+	ErrInvalidRef = errors.New("tokenhound: invalid ref")
+)
+
+// Options configures a scan.
+type Options struct {
+	// Sources lists what to scan, for example Path(".") and Stdin().
+	Sources []Source
+	// IncludeTestKeys keeps findings from generated test keys (those carrying the
+	// TOKENHOUNDTEST marker) unsuppressed.
+	IncludeTestKeys bool
+	// Timeout stops the scan and returns partial results with a timeout warning per
+	// incomplete source; 0 means no timeout.
+	Timeout time.Duration
+	// IncludeIgnored makes a Path source walk every file, including ones .gitignore
+	// excludes. By default, inside a git work tree with git installed, a Path source
+	// reads only what git would commit: tracked files plus untracked files that are not
+	// ignored. Outside a work tree, and for a single file, it always reads everything.
+	IncludeIgnored bool
+	// Now pins Meta.GeneratedAt, and so the age_days of first_seen, when not zero.
+	// The zero value means the wall clock (the Unix epoch under Deterministic).
+	Now time.Time
+	// Deterministic pins Meta.GeneratedAt to the Unix epoch and Meta.DurationMS to 0,
+	// so the same input gives byte-identical Reports.
+	Deterministic bool
+	// ToolVersion is reported in Meta.ToolVersion ("dev" when empty).
+	ToolVersion string
+
+	// Verify configures verification.
+	Verify VerifyOptions
+	// FailOn is the policy that fails a run. Scan does not apply it; front doors do.
+	FailOn FailOn
+	// Grade configures grading.
+	Grade GradeOptions
+	// Limits bound what the scan reads.
+	Limits Limits
+	// Network configures outgoing HTTPS calls.
+	Network NetworkOptions
+	// Hook configures the git hook.
+	Hook HookOptions
+	// Alerts configures alerts.
+	Alerts AlertsOptions
+	// Ping allows the opt-in ping call.
+	Ping bool
+	// Warnings are added to the Report as they are (for example config warnings).
+	Warnings []Warning
+}
+
+// Source is one thing to scan. Build it with Path, Stdin or Reader; the zero value is
+// invalid.
+type Source struct {
+	adapter string
+	path    string
+	name    string
+	since   string
+	scope   string
+	r       io.Reader
+}
+
+// Path scans the directory p as a working tree, or the single file p. The walk skips
+// .git, never follows symlinks inside the tree and reads plain files only (no archive
+// expansion); p itself is followed if it is a symlink.
+func Path(p string) Source { return Source{adapter: engine.SourceFS, path: p} }
+
+// Staged scans the added lines of the staged changes (the index against HEAD) of the git
+// repository at repo, with locations of kind staged. repo is a directory inside a git
+// work tree; its target is the one Path(repo) reports, so the locations merge. Scan
+// returns ErrGitNotFound without git and ErrNotGitRepo outside a work tree.
+func Staged(repo string) Source { return Source{adapter: engine.SourceGitStaged, path: repo} }
+
+// HistoryOptions configures History.
+type HistoryOptions struct {
+	// Since limits the scan to commits reachable from HEAD but not from this ref (a
+	// hex commit id, branch or tag). Empty scans every commit of every ref. An
+	// invalid or unresolvable ref makes Scan return ErrInvalidRef.
+	Since string
+}
+
+// History scans the added lines of every commit of the git repository at repo (git log
+// -p --all, or the range after opts.Since), with locations of kind commit that carry
+// the commit, author name and UTC date. The target is the one Path(repo) reports. Scan
+// returns ErrGitNotFound without git and ErrNotGitRepo outside a work tree. Findings
+// get first_seen and age_days from their earliest commit.
+func History(repo string, opts HistoryOptions) Source {
+	return Source{adapter: engine.SourceGitHistory, path: repo, since: opts.Since}
+}
+
+// MachineSurfaces scans the files coding agents keep in the user's home directory:
+// Claude Code, Codex and Cursor settings, MCP config, auth files and transcripts, shell
+// histories (bash, zsh, fish, PowerShell), and the per-user .npmrc, .yarnrc and
+// .pypirc. Locations have kind surface and the machine target; Report.SurfacesChecked
+// lists each agent as found, not installed or unreadable. The home directory comes from
+// the operating system (HOME, or USERPROFILE on Windows).
+func MachineSurfaces() Source {
+	return Source{adapter: engine.SourceSurface, scope: engine.ScopeMachine}
+}
+
+// ProjectSurfaces scans the agent files below the directory root: .env files, project
+// .npmrc, .yarnrc and .pypirc, and project agent config such as .cursor/mcp.json and
+// .claude/settings.local.json. Files are opened only through root, so a symlink cannot
+// leave it; .git and node_modules are skipped. The target is the one Path(root)
+// reports, so a file that Path also reads (a .env) gives one location, of kind
+// surface. A root that is the home directory is skipped: MachineSurfaces reads it.
+func ProjectSurfaces(root string) Source {
+	return Source{adapter: engine.SourceSurface, scope: engine.ScopeProject, path: root}
+}
+
+// Stdin scans standard input. Its locations have path "-".
+func Stdin() Source { return Reader("-", os.Stdin) }
+
+// Reader scans the stream r, reported under name (path "-" when name is empty) with
+// target stdin.
+func Reader(name string, r io.Reader) Source {
+	if name == "" {
+		name = "-"
+	}
+	return Source{adapter: engine.SourceStdin, name: name, r: r}
+}
+
+// String returns the source's display name.
+func (s Source) String() string {
+	switch s.adapter {
+	case engine.SourceFS, engine.SourceGitHistory, engine.SourceGitStaged:
+		return s.path
+	case engine.SourceSurface:
+		if s.scope == engine.ScopeMachine {
+			return "surfaces"
+		}
+		return s.path
+	}
+	return s.name
+}
+
+func (s Source) spec() (engine.SourceSpec, bool) {
+	switch {
+	case s.adapter == engine.SourceFS && s.path != "":
+	case (s.adapter == engine.SourceGitHistory || s.adapter == engine.SourceGitStaged) && s.path != "":
+	case s.adapter == engine.SourceStdin && s.r != nil:
+	case s.adapter == engine.SourceSurface && s.scope == engine.ScopeMachine:
+	case s.adapter == engine.SourceSurface && s.scope == engine.ScopeProject && s.path != "":
+	default:
+		return engine.SourceSpec{}, false
+	}
+	return engine.SourceSpec{Adapter: s.adapter, Path: s.path, Name: s.name, Since: s.since, Reader: s.r,
+		Scope: s.scope, Root: s.path}, true
+}
+
+// Results is a running scan.
+type Results struct {
+	run *engine.Run
+}
+
+// Scan starts a scan of opts.Sources and returns at once. Read progress from
+// Results.Events and the final Report from Results.Wait. The scan stops at
+// opts.Timeout or when ctx is done and then returns partial results.
+func Scan(ctx context.Context, opts Options) (*Results, error) {
+	if len(opts.Sources) == 0 {
+		return nil, ErrNoSources
+	}
+	cfg := engine.Config{
+		IncludeTestKeys: opts.IncludeTestKeys,
+		IncludeIgnored:  opts.IncludeIgnored,
+		Timeout:         opts.Timeout,
+		Deterministic:   opts.Deterministic,
+		Now:             opts.Now,
+		ToolVersion:     opts.ToolVersion,
+		MaxFileBytes:    opts.Limits.MaxFileBytes,
+		DecodeMaxDepth:  opts.Limits.DecodeMaxDepth,
+		ExtraWarnings:   slices.Clone(opts.Warnings),
+
+		VerifyEnabled:        !opts.Verify.Disabled,
+		VerifyMaxConcurrency: opts.Verify.MaxConcurrency,
+		VerifyTimeout:        opts.Verify.Timeout,
+		Network: netx.Config{
+			HTTPSProxy: opts.Network.HTTPSProxy,
+			NoProxy:    opts.Network.NoProxy,
+			CABundle:   slices.Clone(opts.Network.CABundle),
+			FromEnv:    opts.Network.FromEnv,
+		},
+		AllowHosts: slices.Clone(opts.Network.AllowHosts),
+
+		GradeFThresholdUSDPerDay: opts.Grade.FThresholdUSDPerDay,
+	}
+	for i, s := range opts.Sources {
+		spec, ok := s.spec()
+		if !ok {
+			return nil, fmt.Errorf("%w: source %d", ErrInvalidSource, i)
+		}
+		cfg.Sources = append(cfg.Sources, spec)
+	}
+	cleanup := func() {}
+	if len(opts.Network.CABundle) > 0 && hasGitSource(cfg.Sources) {
+		// git reads its CA bundle from a file; it lives only as long as the scan.
+		path, rm, err := writeCAFile(opts.Network.CABundle)
+		if err != nil {
+			return nil, fmt.Errorf("%w: CA bundle", ErrInvalidSource)
+		}
+		cfg.Git.CAFile, cleanup = path, rm
+	}
+	cfg.Git.HTTPSProxy, cfg.Git.NoProxy = opts.Network.HTTPSProxy, opts.Network.NoProxy
+	run, err := engine.Start(ctx, cfg)
+	if err != nil {
+		cleanup()
+		return nil, startError(err)
+	}
+	go func() {
+		run.Wait()
+		cleanup()
+	}()
+	return &Results{run: run}, nil
+}
+
+// hasGitSource reports whether any source runs git for its history or index.
+func hasGitSource(specs []engine.SourceSpec) bool {
+	return slices.ContainsFunc(specs, func(s engine.SourceSpec) bool {
+		return s.Adapter == engine.SourceGitHistory || s.Adapter == engine.SourceGitStaged
+	})
+}
+
+// writeCAFile writes pem to a private temporary file and returns its path and a
+// function that removes it.
+func writeCAFile(pem []byte) (path string, remove func(), err error) {
+	f, err := os.CreateTemp("", "tokenhound-ca-*.pem")
+	if err != nil {
+		return "", nil, err
+	}
+	remove = func() { _ = os.Remove(f.Name()) }
+	if _, err := f.Write(pem); err != nil {
+		_ = f.Close()
+		remove()
+		return "", nil, err
+	}
+	if err := f.Close(); err != nil {
+		remove()
+		return "", nil, err
+	}
+	return f.Name(), remove, nil
+}
+
+// startError maps an engine start error to the public sentinels.
+func startError(err error) error {
+	switch {
+	case errors.Is(err, gitx.ErrNotFound):
+		return fmt.Errorf("%w: %w", ErrGitNotFound, err)
+	case errors.Is(err, gitx.ErrNotRepo):
+		return fmt.Errorf("%w: %w", ErrNotGitRepo, err)
+	case errors.Is(err, gitx.ErrBadRef):
+		return fmt.Errorf("%w: %w", ErrInvalidRef, err)
+	case errors.Is(err, engine.ErrSource):
+		return fmt.Errorf("%w: %w", ErrInvalidSource, err)
+	case errors.Is(err, engine.ErrRegistry):
+		return fmt.Errorf("%w: %w", ErrRegistry, err)
+	}
+	return err
+}
+
+// Events returns the progress events: finding-detected the first time a key is seen
+// and location-added for every later sighting. Events carry the redacted key only. The
+// channel closes after the final Report is built and every event was delivered. A
+// caller may ignore events without blocking the scan.
+func (r *Results) Events() <-chan Event { return r.run.Events() }
+
+// Progress returns how many files and streams have reached detection so far and how
+// many commits were scanned, for a progress display. It is safe to call while the
+// scan runs.
+func (r *Results) Progress() (files, commits int) { return r.run.Progress() }
+
+// Wait blocks until the scan is done and returns the final Report, built once at the
+// barrier. Every call returns the same Report.
+func (r *Results) Wait() *Report { return r.run.Wait() }
+
+// Findings yields the findings of the final Report in final order, waiting for the
+// scan first. Use it as: for f := range results.Findings { ... }.
+func (r *Results) Findings(yield func(Finding) bool) {
+	for _, f := range r.Wait().Findings {
+		if !yield(f) {
+			return
+		}
+	}
+}

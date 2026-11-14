@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../schema/spend.json
+#
+# Fireworks AI spend model. UNCONFIRMED: prices and rate limits were written from public
+# knowledge on 2026-11-13 and have not been checked against the live pricing page
+# (https://fireworks.ai/pricing). See docs/spend.md. Prices are per price_unit_size limit units
+# (per 1000000 tokens for token tiers).
+provider: fireworks
+as_of: "2026-11-13"
+source_url: https://fireworks.ai/pricing
+default_tier: tier-1
+tiers:
+  - id: tier-1
+    name: Tier 1
+    limit_per_min: 300000
+    limit_unit: tokens
+    model: "deepseek-r1"
+    unit_price_usd: 8.00
+    price_unit_size: 1000000
+  - id: tier-3
+    name: Tier 3
+    limit_per_min: 1500000
+    limit_unit: tokens
+    model: "deepseek-r1"
+    unit_price_usd: 8.00
+    price_unit_size: 1000000

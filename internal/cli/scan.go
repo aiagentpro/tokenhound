@@ -1,0 +1,261 @@
+package cli
+
+import (
+	"bytes"
+	"errors"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
+	tokenhound "github.com/aiagentpro/tokenhound"
+	"github.com/aiagentpro/tokenhound/report"
+)
+
+// stdinPath is the scan argument that reads standard input.
+const stdinPath = "-"
+
+// scanFlags are the flags of `tokenhound scan`.
+type scanFlags struct {
+	includeTestKeys  bool
+	output           string
+	failOnStatus     string
+	failOnWarnings   string
+	failOnMinDollars string
+	timeout          string
+	history          bool
+	since            string
+	staged           bool
+	includeIgnored   bool
+	all              bool
+}
+
+func (a *app) scanCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "scan [path|-]",
+		Short: "Scan a directory, a file or standard input (-) for leaked AI keys",
+		Long: "Scan a directory, a file or standard input (-) for leaked AI keys.\n\n" +
+			"Inside a git repository a plain scan reads what git would commit: tracked files\n" +
+			"plus untracked files that are not ignored (--include-ignored walks everything).\n" +
+			"--history adds every commit's added lines, with the first commit, author and age\n" +
+			"of each key; --since <ref> limits it to commits after ref; --staged adds the\n" +
+			"staged changes. The path is the repository (default .).\n\n" +
+			"Config comes from flags, then TOKENHOUND_* environment variables, then the user\n" +
+			"file <user config dir>/tokenhound/config.yaml, then tokenhound.yaml at the scan\n" +
+			"root (or --config; paths in it resolve against the scan root), then defaults.\n" +
+			"A project fail_on is unioned on top of every layer including flags: it can only\n" +
+			"add statuses or warning codes, or lower the minimum.\n\n" +
+			"Exit codes: 0 nothing matched fail_on (default: live keys; with CI=true also a\n" +
+			"timeout warning), 1 something did, 2 usage, config or fatal error.",
+		Args:        maxOnePath,
+		Annotations: map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON},
+		RunE: func(cmd *cobra.Command, args []string) error {
+			path := "."
+			if len(args) == 1 {
+				path = args[0]
+			}
+			return a.runScan(cmd, path)
+		},
+	}
+	a.addScanFlags(cmd.Flags(), true)
+	return cmd
+}
+
+// addScanFlags registers the flags that scan, agents and the bare command share, on f,
+// bound to a.scan. repoFlags adds the ones that read a git repository (--history,
+// --since, --staged, --include-ignored), which `agents` does not take.
+func (a *app) addScanFlags(f *pflag.FlagSet, repoFlags bool) {
+	f.BoolVar(&a.scan.includeTestKeys, "include-test-keys", false, "keep findings from generated test keys unsuppressed")
+	f.StringVarP(&a.scan.output, outputFlag, "o", "", "write to this file, or with several formats to this directory")
+	f.StringVar(&a.scan.failOnStatus, flagFailOnStatus, "", "fail on these statuses, comma separated (live, dead, unknown, rate-limited, not-verified)")
+	f.StringVar(&a.scan.failOnWarnings, flagFailOnWarnings, "", "fail on these warning codes, comma separated (for example timeout)")
+	f.StringVar(&a.scan.failOnMinDollars, flagFailOnMinDollars, "", "fail only on findings with at least this many dollars at risk per day")
+	f.BoolVar(&a.scan.all, "all", false, "show every finding row (the terminal summary shows 20)")
+	f.StringVar(&a.scan.timeout, flagTimeout, "", "stop the scan after this long (for example 90s) and return partial results")
+	if !repoFlags {
+		return
+	}
+	f.BoolVar(&a.scan.history, "history", false, "also scan the added lines of every commit of the repository")
+	f.StringVar(&a.scan.since, "since", "", "limit history to commits after this commit, branch or tag (implies --history)")
+	f.BoolVar(&a.scan.staged, "staged", false, "also scan the staged changes of the repository")
+	f.BoolVar(&a.scan.includeIgnored, "include-ignored", false, "scan files .gitignore excludes too (walk the whole tree)")
+}
+
+// maxOnePath accepts zero or one positional path.
+func maxOnePath(_ *cobra.Command, args []string) error {
+	if len(args) > 1 {
+		return usageErrorf("scan takes one path or -, got %d arguments", len(args))
+	}
+	return nil
+}
+
+func (a *app) runScan(cmd *cobra.Command, path string) error {
+	history := a.scan.history || a.scan.since != ""
+	if path == stdinPath && (history || a.scan.staged) {
+		return usageErrorf("--history, --since and --staged read a git repository, not standard input")
+	}
+	if cmd.Flags().Changed("since") && a.scan.since == "" {
+		return usageErrorf("--since needs a commit, branch or tag")
+	}
+	src := tokenhound.Path(path)
+	if path == stdinPath {
+		src = tokenhound.Reader(stdinPath, a.deps.stdin)
+	}
+	opts := a.opts
+	opts.Sources = []tokenhound.Source{src}
+	if history {
+		opts.Sources = append(opts.Sources, tokenhound.History(path, tokenhound.HistoryOptions{Since: a.scan.since}))
+	}
+	if a.scan.staged {
+		opts.Sources = append(opts.Sources, tokenhound.Staged(path))
+	}
+	return a.execute(cmd, opts, path, nil)
+}
+
+// execute runs one scan with opts and writes its Report. path names the scan in error
+// messages: a path for `scan` and the bare command, "" for a machine-only scan.
+// prepare, when set, runs after the scan and sets the text printed before the terminal
+// summary.
+func (a *app) execute(cmd *cobra.Command, opts tokenhound.Options, path string, prepare func(*tokenhound.Report) error) error {
+	version, _, _ := a.deps.buildInfo()
+	opts.IncludeIgnored = a.scan.includeIgnored
+	opts.IncludeTestKeys = a.scan.includeTestKeys
+	opts.Deterministic = a.flags.deterministic
+	opts.ToolVersion = version
+	a.log.Debug("scan started", slog.String("path", path), slog.Bool("include_test_keys", opts.IncludeTestKeys))
+	var (
+		rep *tokenhound.Report
+		err error
+	)
+	if prog := a.newProgress(); prog != nil {
+		rep, err = a.deps.scanProgress(cmd.Context(), opts, prog.update)
+		prog.clear()
+	} else {
+		rep, err = a.deps.scan(cmd.Context(), opts)
+	}
+	switch {
+	case errors.Is(err, tokenhound.ErrGitNotFound):
+		return &fatalError{msg: "git not found: install git or drop --history/--since/--staged"}
+	case errors.Is(err, tokenhound.ErrNotGitRepo):
+		return &fatalError{msg: "not a git repository: " + filepath.ToSlash(path)}
+	case errors.Is(err, tokenhound.ErrInvalidRef):
+		return usageErrorf("invalid --since ref %q: use a commit id, branch or tag that exists", a.scan.since)
+	case errors.Is(err, tokenhound.ErrInvalidSource) && path == "":
+		return &fatalError{msg: "this machine's agent surfaces cannot be scanned (is the home directory set?)"}
+	case errors.Is(err, tokenhound.ErrInvalidSource):
+		return usageErrorf("path %q cannot be scanned", path)
+	case errors.Is(err, tokenhound.ErrRegistry):
+		return &fatalError{msg: "embedded registry failed to load"}
+	case err != nil && path == "":
+		return &fatalError{msg: "scan of this machine's agent surfaces failed"}
+	case err != nil || rep == nil:
+		return &fatalError{msg: "scan of " + strconv.Quote(path) + " failed"}
+	}
+	a.log.Debug("scan finished",
+		slog.Int("findings", len(rep.Findings)),
+		slog.Int("files_scanned", rep.Meta.FilesScanned),
+		slog.Int("warnings", len(rep.Warnings)))
+
+	if prepare != nil {
+		if err := prepare(rep); err != nil {
+			return err
+		}
+	}
+	if err := a.writeReport(rep); err != nil {
+		return err
+	}
+	if code := exitCode(rep, a.opts.FailOn); code != ExitOK {
+		return &exitError{code: code}
+	}
+	return nil
+}
+
+// writeReport routes each format (AD-10): one format goes to stdout, or to the -o
+// file; several formats need -o <dir>, where machine formats are written as
+// tokenhound.<ext> and terminal goes to stdout. When no terminal output reaches
+// stdout, the terminal summary also goes to stderr unless --quiet.
+func (a *app) writeReport(rep *tokenhound.Report) error {
+	out := a.scan.output
+	termOnStdout := false
+	var stdout bytes.Buffer
+	switch {
+	case out == "":
+		if err := a.render(&stdout, a.format, rep, a.termOpts(a.stdout)); err != nil {
+			return err
+		}
+		termOnStdout = a.format == formatTerminal
+	case len(a.formats) == 1:
+		if err := a.writeFile(out, a.format, rep, a.termOpts(nil)); err != nil {
+			return err
+		}
+	default:
+		if err := os.MkdirAll(out, 0o755); err != nil {
+			return &fatalError{msg: "could not create directory " + strconv.Quote(out)}
+		}
+		for _, f := range a.formats {
+			if f == formatTerminal {
+				if err := a.render(&stdout, f, rep, a.termOpts(a.stdout)); err != nil {
+					return err
+				}
+				termOnStdout = true
+				continue
+			}
+			if err := a.writeFile(filepath.Join(out, "tokenhound."+f), f, rep, a.termOpts(nil)); err != nil {
+				return err
+			}
+		}
+	}
+	if err := writeOut(a.stdout, stdout.Bytes()); err != nil {
+		return err
+	}
+	if !termOnStdout && !a.flags.quiet {
+		var summary bytes.Buffer
+		if err := a.render(&summary, formatTerminal, rep, a.termOpts(a.stderr)); err != nil {
+			return err
+		}
+		_, _ = a.stderr.Write(summary.Bytes()) // stderr write errors cannot be reported
+	}
+	return nil
+}
+
+// render renders rep through report.Render into a buffer. The terminal format starts
+// with a.preamble (the "Agents checked" table of `tokenhound agents`), except under
+// --quiet.
+func (a *app) render(buf *bytes.Buffer, format string, rep *tokenhound.Report, opts report.TerminalOptions) error {
+	if format == formatTerminal && a.preamble != "" && !a.flags.quiet {
+		buf.WriteString(a.preamble)
+	}
+	if err := report.RenderWith(buf, format, rep, opts); err != nil {
+		return &fatalError{msg: "could not render the " + format + " report"}
+	}
+	return nil
+}
+
+// writeFile renders rep in format and writes it to path with mode 0600.
+func (a *app) writeFile(path, format string, rep *tokenhound.Report, opts report.TerminalOptions) error {
+	var buf bytes.Buffer
+	if err := a.render(&buf, format, rep, opts); err != nil {
+		return err
+	}
+	fail := &fatalError{msg: "could not write " + strconv.Quote(filepath.ToSlash(path))}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return fail
+	}
+	// An existing file keeps its mode on open; tighten it before writing the report.
+	if err := f.Chmod(0o600); err != nil {
+		_ = f.Close()
+		return fail
+	}
+	if _, err := f.Write(buf.Bytes()); err != nil {
+		_ = f.Close()
+		return fail
+	}
+	if err := f.Close(); err != nil {
+		return fail
+	}
+	return nil
+}

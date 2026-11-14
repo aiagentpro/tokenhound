@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# PowerShell PSReadLine history: one command per line.
+id: shell-history-powershell
+name: PowerShell history
+paths:
+  macos:
+    - "~/.local/share/powershell/PSReadLine/ConsoleHost_history.txt"
+  linux:
+    - "~/.local/share/powershell/PSReadLine/ConsoleHost_history.txt"
+  windows:
+    - '%APPDATA%\Microsoft\Windows\PowerShell\PSReadLine\ConsoleHost_history.txt'
+parse: shell-history
+fields:
+  - "commands[]"
+docs_url: https://learn.microsoft.com/en-us/powershell/module/psreadline/about/about_psreadline
+note: "tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "7.5"

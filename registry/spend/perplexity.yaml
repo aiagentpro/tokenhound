@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../schema/spend.json
+#
+# Perplexity spend model. UNCONFIRMED: prices and rate limits were written from public
+# knowledge on 2026-11-13 and have not been checked against the live pricing page
+# (https://docs.perplexity.ai/guides/pricing). See docs/spend.md. Prices are per price_unit_size limit units
+# (per 1000000 tokens for token tiers).
+provider: perplexity
+as_of: "2026-11-13"
+source_url: https://docs.perplexity.ai/guides/pricing
+default_tier: tier-1
+tiers:
+  - id: tier-0
+    name: Tier 0
+    limit_per_min: 50
+    limit_unit: requests
+    model: "sonar-pro"
+    unit_price_usd: 0.02
+  - id: tier-1
+    name: Tier 1
+    limit_per_min: 50
+    limit_unit: requests
+    model: "sonar-deep-research"
+    unit_price_usd: 0.40

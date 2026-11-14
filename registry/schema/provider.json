@@ -1,0 +1,236 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aiagentpro/tokenhound/registry/schema/provider.json",
+  "title": "TokenHound provider registry entry",
+  "description": "One AI provider: its key patterns, links and the read-only verify request. Provider ids and pattern names are permanent once released.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "docs_url", "revoke_url", "rotate_doc", "usage_url", "patterns"],
+  "properties": {
+    "id": { "$ref": "#/$defs/kebab" },
+    "name": { "$ref": "#/$defs/text" },
+    "aliases": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/kebab" }
+    },
+    "deprecated": { "type": "boolean" },
+    "docs_url": { "$ref": "#/$defs/https_url" },
+    "revoke_url": { "$ref": "#/$defs/https_url" },
+    "rotate_doc": { "$ref": "#/$defs/https_url" },
+    "usage_url": { "$ref": "#/$defs/https_url" },
+    "credential": { "$ref": "#/$defs/credential" },
+    "patterns": {
+      "type": "array",
+      "minItems": 1,
+      "items": { "$ref": "#/$defs/pattern" }
+    },
+    "verify": { "$ref": "#/$defs/verify" }
+  },
+  "$defs": {
+    "kebab": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 64
+    },
+    "part_name": {
+      "description": "A credential part name, snake_case or kebab-case. A part may fill a verify URL placeholder of the same name.",
+      "type": "string",
+      "pattern": "^[a-z0-9]+([_-][a-z0-9]+)*$",
+      "maxLength": 64
+    },
+    "template_label": {
+      "description": "The constraint on any value filling a verify URL placeholder: one DNS label, lowercase.",
+      "type": "string",
+      "pattern": "^[a-z0-9-]{1,63}$"
+    },
+    "verify_url": {
+      "description": "A literal https URL, or a template whose first host label is one placeholder <part_name> filled by a credential part (for example https://<resource>.openai.azure.com/openai/models). A templated URL requires host_suffixes.",
+      "anyOf": [
+        { "$ref": "#/$defs/https_url" },
+        {
+          "type": "string",
+          "pattern": "^https://<[a-z0-9]+([_-][a-z0-9]+)*>\\.[a-z0-9-]+(\\.[a-z0-9-]+)+(/[^\\s<>]*)?$",
+          "maxLength": 2048
+        }
+      ]
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "https_url": {
+      "type": "string",
+      "format": "uri",
+      "pattern": "^https://[^\\s]+$",
+      "maxLength": 2048
+    },
+    "credential": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["parts"],
+      "properties": {
+        "parts": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "pattern"],
+            "properties": {
+              "name": { "$ref": "#/$defs/part_name" },
+              "pattern": { "$ref": "#/$defs/kebab" }
+            }
+          }
+        },
+        "pairing": { "enum": ["same-file", "same-surface-entry"] }
+      },
+      "if": {
+        "required": ["parts"],
+        "properties": { "parts": { "minItems": 2 } }
+      },
+      "then": { "required": ["pairing"] }
+    },
+    "pattern": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "regex", "confidence"],
+      "properties": {
+        "name": { "$ref": "#/$defs/kebab" },
+        "regex": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "confidence": { "enum": ["high", "medium", "low"] },
+        "prefix": { "type": "string", "minLength": 1, "maxLength": 64 },
+        "keywords": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "type": "string", "minLength": 1, "maxLength": 64 }
+        },
+        "requires_keywords": { "type": "boolean" },
+        "entropy": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["min"],
+          "properties": {
+            "min": { "type": "number", "minimum": 0, "maximum": 8 }
+          }
+        },
+        "secret_group": { "type": "integer", "minimum": 0, "maximum": 99 },
+        "test_marker": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "position": { "enum": ["start", "end"] },
+            "encoding": { "enum": ["plain", "hex"] }
+          }
+        },
+        "negative_examples": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 1024 }
+        },
+        "deprecated": { "type": "boolean" },
+        "verify": {
+          "description": "Optional: a verify request for this pattern only, replacing the provider verify block (for example a standalone key shape with a different auth scheme).",
+          "$ref": "#/$defs/verify"
+        }
+      }
+    },
+    "verify": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "url", "auth", "live_when", "dead_when"],
+      "properties": {
+        "method": { "type": "string" },
+        "url": { "$ref": "#/$defs/verify_url" },
+        "host_suffixes": {
+          "description": "The host suffixes a templated verify URL may resolve to, for example openai.azure.com. Required with a templated url, not allowed without one.",
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "string", "pattern": "^([a-z0-9-]{1,63}\\.)+[a-z0-9-]{1,63}$" }
+        },
+        "auth": { "$ref": "#/$defs/auth" },
+        "headers": {
+          "type": "object",
+          "additionalProperties": { "type": "string", "maxLength": 1024, "pattern": "^[\\x20-\\x7E]*$" }
+        },
+        "live_when": { "$ref": "#/$defs/matcher" },
+        "dead_when": { "$ref": "#/$defs/matcher" },
+        "extract": {
+          "type": "object",
+          "additionalProperties": false,
+          "minProperties": 1,
+          "properties": {
+            "tier": { "$ref": "#/$defs/extractor" },
+            "org": { "$ref": "#/$defs/extractor" },
+            "project": { "$ref": "#/$defs/extractor" },
+            "scopes": { "$ref": "#/$defs/extractor" },
+            "limits": { "$ref": "#/$defs/extractor" }
+          }
+        },
+        "rate": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "per_second": { "type": "number", "exclusiveMinimum": 0, "maximum": 100 },
+            "burst": { "type": "integer", "minimum": 1, "maximum": 100 }
+          }
+        },
+        "read_only": { "type": "boolean" },
+        "read_only_note": { "type": "string" }
+      },
+      "if": {
+        "required": ["read_only", "read_only_note"],
+        "properties": {
+          "read_only": { "const": true },
+          "read_only_note": { "type": "string", "minLength": 1, "pattern": "\\S" }
+        }
+      },
+      "then": {
+        "properties": { "method": { "enum": ["GET", "HEAD", "POST"] } }
+      },
+      "else": {
+        "properties": { "method": { "enum": ["GET", "HEAD"] } }
+      }
+    },
+    "auth": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scheme"],
+      "properties": {
+        "scheme": {
+          "enum": ["bearer", "header", "query", "basic", "aws-sigv4", "azure-key", "gcp-key"]
+        },
+        "name": { "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$" }
+      },
+      "if": {
+        "required": ["scheme"],
+        "properties": { "scheme": { "enum": ["header", "query"] } }
+      },
+      "then": { "required": ["name"] }
+    },
+    "matcher": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "type": "integer", "minimum": 100, "maximum": 599 }
+        }
+      }
+    },
+    "extractor": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "maxProperties": 1,
+      "properties": {
+        "json_path": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "header": { "type": "string", "pattern": "^[A-Za-z0-9-]{1,64}$" }
+      }
+    }
+  }
+}

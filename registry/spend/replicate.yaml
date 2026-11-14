@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=../schema/spend.json
+#
+# Replicate spend model. UNCONFIRMED: prices and rate limits were written from public
+# knowledge on 2026-11-13 and have not been checked against the live pricing page
+# (https://replicate.com/pricing). See docs/spend.md. Prices are per price_unit_size limit units
+# (per 1000000 tokens for token tiers).
+provider: replicate
+as_of: "2026-11-13"
+source_url: https://replicate.com/pricing
+default_tier: default
+tiers:
+  - id: default
+    name: Default
+    limit_per_min: 600
+    limit_unit: requests
+    model: "black-forest-labs/flux-1.1-pro (per image)"
+    unit_price_usd: 0.04

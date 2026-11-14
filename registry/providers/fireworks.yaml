@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Fireworks AI keys. Provider id and pattern names are permanent once released.
+# Detect-only in v1.0: no verify block (verification is Story 5.3).
+id: fireworks
+name: Fireworks AI
+docs_url: https://docs.fireworks.ai/getting-started/quickstart
+revoke_url: https://app.fireworks.ai/settings/users/api-keys
+rotate_doc: https://docs.fireworks.ai/getting-started/quickstart
+usage_url: https://app.fireworks.ai/billing
+
+patterns:
+  # API keys: fw_ followed by 20 to 40 alphanumerics.
+  - name: api-key
+    regex: '\bfw_[A-Za-z0-9]{20,40}\b'
+    confidence: high
+    prefix: fw_
+    keywords: [fireworks]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "FIREWORKS_API_KEY=fw_your-fireworks-key-here"

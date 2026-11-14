@@ -1,0 +1,39 @@
+# Expected lint hits for the self-test fixture module in ./src.
+# Format: <path relative to src> <count> <text that must appear in each hit>
+# The self-test also requires the total number of forbidigo and depguard hits to equal
+# the sum of the counts below, so any hit in an allowed (negative) fixture fails it.
+# Every forbidigo pattern and every depguard rule in .golangci.yml appears here.
+
+# forbidigo
+internal/enrich/reveal.go 2 [AD-3 reveal]
+internal/grade/http.go 8 [AD-7 http]
+internal/grade/dial.go 7 [AD-7 dial]
+internal/suppress/warning.go 3 [AD-3 errtext]
+internal/enrich/exec.go 2 [AD-14 exec]
+
+# depguard: AD-1, only the engine imports stages
+internal/cli/imports_stage.go 1 list 'only-engine-imports-stages'
+# depguard: AD-1, stages never import each other or the engine
+internal/source/lintbad/imports.go 1 list 'stage-source'
+internal/decode/lintbad/imports.go 1 list 'stage-decode'
+internal/detect/imports_verify.go 1 list 'stage-detect'
+internal/suppress/lintbad/imports.go 1 list 'stage-suppress'
+internal/verify/lintbad/imports.go 1 list 'stage-verify'
+internal/enrich/lintbad/imports.go 1 list 'stage-enrich'
+internal/grade/lintbad/imports.go 1 list 'stage-grade'
+internal/fixplan/lintbad/imports.go 1 import 'github.com/aiagentpro/tokenhound/internal/engine' is not allowed from list 'stage-fixplan'
+# depguard: AD-13, front doors never import the engine
+internal/candidate/imports_engine.go 1 list 'front-doors-use-public-api'
+# depguard: AD-3 and spine, infrastructure import limits
+internal/secret/imports_root.go 1 list 'secret-is-a-leaf'
+internal/secret/imports_root.go 1 list 'internal-uses-model-not-root'
+internal/warnx/imports_secret.go 1 list 'infra-imports-only-model'
+internal/warnx/imports_root.go 1 list 'infra-imports-only-model'
+internal/warnx/imports_root.go 1 list 'internal-uses-model-not-root'
+internal/registry/imports_warnx.go 1 list 'registry-imports-model-and-data'
+internal/netx/lintbad/imports.go 1 list 'netx-gitx-imports-model-and-secret'
+internal/gitx/imports_cli.go 1 list 'netx-gitx-imports-model-and-secret'
+report/report.go 1 list 'report-imports'
+# depguard: spine, the model package is a leaf and internal packages use it, not root
+model/imports_data.go 1 list 'model-is-a-leaf'
+internal/source/imports_root.go 1 list 'internal-uses-model-not-root'

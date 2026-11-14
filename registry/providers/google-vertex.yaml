@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Google Vertex AI API keys (express mode). Provider id and pattern names are
+# permanent once released. The key shape equals a Gemini API key, so a match counts
+# only with Vertex keyword context and then wins over google-gemini.
+id: google-vertex
+name: Google Vertex AI
+docs_url: https://cloud.google.com/vertex-ai/generative-ai/docs/start/express-mode/overview
+revoke_url: https://console.cloud.google.com/apis/credentials
+rotate_doc: https://cloud.google.com/docs/authentication/api-keys-best-practices
+usage_url: https://console.cloud.google.com/apis/dashboard
+
+patterns:
+  # Google API keys used with Vertex AI: AIza followed by 35 URL-safe characters.
+  - name: api-key
+    regex: '\bAIza[0-9A-Za-z_-]{35}'
+    confidence: medium
+    keywords: [vertex, aiplatform]
+    requires_keywords: true
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "VERTEX_API_KEY=your-vertex-key-here"
+
+# Read-only: lists the publisher models. Never a generation call.
+verify:
+  method: GET
+  url: https://aiplatform.googleapis.com/v1beta1/publishers/google/models
+  auth: {scheme: gcp-key}
+  live_when: {status: [200]}
+  dead_when: {status: [400, 401, 403]}
+  rate: {per_second: 2, burst: 2}

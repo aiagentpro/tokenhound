@@ -1,0 +1,3 @@
+error
+registry/providers/missing-required.yaml:1: docs_url: required field is missing
+registry/providers/missing-required.yaml:7: patterns[0].regex: required field is missing

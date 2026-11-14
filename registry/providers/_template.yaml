@@ -1,0 +1,108 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Provider template. Copy this file to registry/providers/<id>.yaml, replace every
+# value, delete the comments you do not need and run `make registry-test`.
+#
+# Files whose names start with "_" are never embedded or loaded, so this template
+# does not ship. The schema is registry/schema/provider.json; errors are printed as
+# `registry/providers/<file>.yaml:<line>: <field>: <message>`.
+#
+# Rules:
+# - `id` and every pattern `name` are permanent once released. To rename a provider,
+#   add the old id to `aliases`; to retire a pattern, set `deprecated: true`.
+# - Regexes are RE2 (Go regexp): no lookarounds, no backreferences, and every repeat
+#   is bounded ({m} or {m,n}; never *, + or {m,}).
+# - Never paste a real or realistic key anywhere, not even in negative_examples.
+#   Positive test keys are generated at test time by tools/testkeys.
+
+# Lowercase kebab-case, unique across the registry.
+id: example
+# Display name.
+name: Example AI
+# Optional: old ids this provider was released under.
+# aliases: [example-old]
+# Optional: true once the provider is retired. Its ids stay reserved.
+# deprecated: false
+
+# All links must be https.
+docs_url: https://example.com/docs/authentication
+revoke_url: https://example.com/settings/api-keys
+rotate_doc: https://example.com/docs/rotate-keys
+usage_url: https://example.com/settings/usage
+
+# Optional: multi-part credentials (for example a key id plus a secret). Each part
+# names a pattern below, and a pattern may back at most one part. Part names are
+# snake_case or kebab-case (access_key_id, key-id). The first part is the primary:
+# detect pairs every other part with the nearest primary (by line) in scope and
+# reports one finding over all parts in this order. A primary without its partners
+# is reported alone with confidence low and status not-verified/unpaired; a lone
+# non-primary part is never reported. With more than one part, `pairing` is required:
+# same-file pairs within one file (and what was decoded from it); same-surface-entry
+# pairs only within one agent surface entry (on a plain file, the whole file).
+# credential:
+#   parts:
+#     - {name: key_id, pattern: key-id}
+#     - {name: secret, pattern: secret-key}
+#   pairing: same-file          # or same-surface-entry
+
+patterns:
+  # Detector id is "<provider id>.<pattern name>", here example.api-key.
+  - name: api-key
+    regex: '\bexample_[A-Za-z0-9]{32}\b'
+    # high: unique prefix or structure; medium: needs keyword context; low: weak shape.
+    confidence: high
+    # Optional: literal prefix every match starts with (used for fast prefiltering).
+    prefix: example_
+    # Optional: words that raise confidence when they appear near a match.
+    keywords: [example]
+    # Optional: true drops a match with no keyword on its line or an adjacent line.
+    # Use it for prefix-less formats (with confidence: medium); it needs keywords.
+    # requires_keywords: false
+    # Optional: minimum Shannon entropy (bits per character) of the secret.
+    entropy: {min: 3.0}
+    # Optional: capture group holding the secret (0 means the whole match).
+    # secret_group: 0
+    # Where the test key generator places the TOKENHOUNDTEST marker: in the first
+    # (start) or last (end) character-class repeat that can hold it. Use
+    # encoding: hex when that class only allows hex digits.
+    test_marker: {position: end, encoding: plain}
+    # Strings that must not match any pattern in the registry (placeholders, docs
+    # samples, look-alikes).
+    negative_examples:
+      - "EXAMPLE_API_KEY=example_your-key-here"
+    # Optional: true once the pattern is retired. Its id stays reserved.
+    # deprecated: false
+    # Optional: a verify block for this pattern only, replacing the provider block
+    # below (same fields), for a standalone key shape that authenticates differently.
+    # verify:
+    #   method: GET
+    #   url: https://api.example.com/v1/models
+    #   auth: {scheme: bearer}
+    #   live_when: {status: [200]}
+    #   dead_when: {status: [401]}
+
+# Optional but strongly encouraged: a read-only request that tells live from dead.
+# Only GET or HEAD; POST only with read_only: true and a read_only_note explaining
+# why the call has no side effects. Never a generation, billing or write call.
+verify:
+  method: GET
+  url: https://api.example.com/v1/models
+  # A per-resource host may be templated: the whole first host label is one
+  # placeholder naming a credential part, followed by a literal suffix of two or more
+  # labels, and host_suffixes lists that suffix (exactly one). The part's value must
+  # be one lowercase DNS label ([a-z0-9-]{1,63}), or the part is discarded.
+  # url: https://<resource>.example.com/v1/models
+  # host_suffixes: [example.com]
+  # One of bearer, header, query, basic, aws-sigv4, azure-key, gcp-key. `name` is
+  # required for header and query.
+  auth: {scheme: bearer}
+  # Optional: extra request headers.
+  # headers: {example-version: "2026-01-01"}
+  live_when: {status: [200]}
+  dead_when: {status: [401, 403]}
+  # Optional: where to read tier, org, project, scopes and limits from the response.
+  # extract:
+  #   org: {header: example-organization}
+  #   tier: {json_path: "$.data.tier"}
+  # Optional: per-provider rate limit (defaults to 2 per second, burst 2).
+  # rate: {per_second: 2, burst: 2}

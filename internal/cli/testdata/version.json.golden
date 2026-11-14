@@ -1,0 +1,10 @@
+{
+  "version": "1.2.3",
+  "commit": "abc123",
+  "date": "2026-11-13T00:00:00Z",
+  "registry_snapshot": "2026.11.13",
+  "registry_schema_version": 1,
+  "go_version": "go1.27.0",
+  "os": "linux",
+  "arch": "amd64"
+}

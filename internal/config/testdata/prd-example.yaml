@@ -1,0 +1,8 @@
+verify: true
+fail_on: { status: [live], min_dollars_at_risk: 0 }
+ignore_file: .tokenhound-ignore
+baseline: .tokenhound-baseline.json
+import: { gitleaks: .gitleaks.toml, trufflehog: .trufflehog-ignore }
+custom_detectors: detectors/
+alerts: { slack_webhook_env: SLACK_WEBHOOK }
+network: { https_proxy: ${HTTPS_PROXY}, ca_bundle: /etc/ssl/corp.pem }

@@ -1,0 +1,4 @@
+ok
+provider foo
+detector foo.api-key
+detector foo.endpoint

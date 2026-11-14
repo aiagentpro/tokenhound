@@ -1,0 +1,4 @@
+error
+registry/providers/schema-limits.yaml:11: patterns[0].secret_group: value must be <= 99
+registry/providers/schema-limits.yaml:16: verify.headers.x-tab: value must match ^[\x20-\x7E]*$
+registry/providers/schema-limits.yaml:16: verify.headers.x-version: value must match ^[\x20-\x7E]*$

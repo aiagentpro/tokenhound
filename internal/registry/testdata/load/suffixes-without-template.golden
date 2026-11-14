@@ -1,0 +1,2 @@
+error
+registry/providers/suffixes-without-template.yaml:23: verify.host_suffixes: host_suffixes requires a templated url

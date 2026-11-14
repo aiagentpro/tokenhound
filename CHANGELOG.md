@@ -1,0 +1,303 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Added
+
+- Repository skeleton: Go module, package layout, `tokenhound --help`.
+- Apache-2.0 licence for the code and CC0-1.0 for registry data; contributing,
+  security, governance and code of conduct documents.
+- Lint gates for architecture rules (secret reveal, HTTP clients, error text, stage
+  imports) with a self-test, a dash lint, a cross-OS CI matrix, CodeQL and GoReleaser
+  snapshot builds.
+- Provider registry: JSON Schema (`registry/schema/provider.json`), embedded snapshot
+  `2026.11.13` with OpenAI (project, service account, admin and legacy user keys) and
+  Anthropic (API and admin keys), a validating loader that reports
+  `file:line: field: message`, `_template.yaml`, the `tools/testkeys` generator,
+  `make registry-test` and the `make registry-ids` id stability check.
+- CLI root with global flags (`--format`, `--config`, `--no-verify`, `--deterministic`,
+  `--no-color`, `--plain`, `--quiet`, `-v/--verbose`, `--log-format text|json`),
+  `log/slog` logging to stderr and one-line usage errors with the correct form (exit 2).
+- `tokenhound version` shows the version, commit, build date, registry snapshot and
+  schema version; `tokenhound providers` lists every provider with its detectors,
+  verify host and revoke URL. Both support `--format json`.
+- Finding and Report model in the root package (statuses with live, unverified and
+  dead classes, confidence, grades, locations, targets, warnings) and the JSON Schema
+  `docs/schema/report.v1.json` (`schema_version: 1`, USD with two decimals, RFC 3339
+  UTC times).
+- `internal/secret.Secret`, an opaque key type whose every print, marshal and log
+  path shows only the redacted form (`sk-pro...a1b2 (51)`), never more than half of
+  a key; the `th_` fingerprint id; `internal/warnx` warnings built from error codes
+  without error text; and the internal detect-to-verify candidate envelope.
+- Library scan API: `tokenhound.Scan(ctx, Options)` with `Path`, `Stdin` and `Reader`
+  sources, `Results.Events()` progress events (`finding-detected`, `location-added`),
+  `Results.Wait()` for the final Report and `Results.Findings` for range loops;
+  `Options.Timeout` returns partial results with a `timeout` warning per incomplete
+  source, and `Options.Deterministic` pins the generated time and duration.
+- Scan engine: source, decode (pass-through for now), detect, suppress, verify
+  (verification off for now), enrich, grade and fix plan stages over bounded
+  channels with `GOMAXPROCS` workers; each stage has one interface and an adapter
+  registry. The working tree source skips `.git`, never follows symlinks inside the
+  tree, reads plain files only (no archive expansion) and names the target after the normalised `origin` remote;
+  unreadable files become `file_unreadable` warnings. Detect matches every registry
+  pattern, dedupes each key into one finding with every location, picks one winning
+  detector (keyword context, then confidence, then id) and lists the others in
+  `also_matched_by`. Generated test keys are suppressed as `test_key` unless
+  `IncludeTestKeys` is set. Findings, locations, targets and warnings are sorted
+  deterministically.
+- `tokenhound scan [path|-]` scans a directory, a file or standard input and prints
+  the JSON Report (`--format json`) or a minimal terminal summary (meta line, count
+  line, one row per finding with status word, provider, redacted key and first
+  location). `--include-test-keys` keeps generated test keys unsuppressed; `-o`
+  writes one format to a file, or several formats (`--format json,terminal`) to a
+  directory as `tokenhound.json` with the summary on stdout. When stdout carries JSON
+  or everything goes to files, the summary goes to stderr unless `--quiet`. Exit
+  codes: 0 nothing matched `fail_on` (default: unsuppressed live keys), 1 something
+  did, 2 usage or fatal error.
+- `report.Render(w, format, *Report)` with the `json` and `terminal` reporters;
+  `meta.files_scanned` in the Report and its schema; `tokenhound.ErrRegistry` for a
+  broken embedded registry.
+- `make leak-test` (also a CI job on Linux, macOS and Windows) fails if any output or
+  debug log contains more than 10 characters of a generated key; `make self-scan`
+  (also a CI job) scans this repository and fails on any unsuppressed finding.
+- Configuration: `tokenhound.yaml` (project tier, or `--config`), the user file
+  `<user config dir>/tokenhound/config.yaml`, `TOKENHOUND_*` environment variables
+  and flags, resolved once with that precedence by the new public `config.Load` into
+  `tokenhound.Options`, which gains typed `Verify`, `FailOn`, `Grade`, `Limits`,
+  `Network`, `Hook`, `Alerts`, `Ping` and `Warnings` fields. The published schema
+  `docs/schema/config.v1.json` lists every key; a missing `version` means 1 and any
+  other version exits 2. Schema errors print as `file:line: field: message` and fail
+  every verb with exit 2. Trust tiers: `network.*`, `alerts.*`, `hook.*` and `ping`
+  are honoured only from the user tier; a project file may not disable verification,
+  set `timeout`, lower a `limits.*` value or `verify.timeout`, raise a limit above
+  4x its default, or raise `grade.f_threshold_usd_per_day` or
+  `verify.max_concurrency`; a project `fail_on` may only tighten (unioned on top of
+  every layer, flags included); `${NAME}` expands only in the user tier (also inside
+  one-line `{ ... }` mappings, so the documented example parses as written) and
+  project paths must stay inside the root;
+  ignored values become `untrusted_config_key` and `config_path_outside_root`
+  warnings in the log and the Report. The library never reads config or env itself.
+- `scan` exits 1 per `fail_on`: statuses, `min_dollars_at_risk` (a missing amount
+  counts as 0) and warning codes; with `CI=true`, `fail_on.warnings` defaults to
+  `[timeout]`. New scan flags `--fail-on-status`, `--fail-on-warnings`,
+  `--fail-on-min-dollars` and `--timeout`; `--no-verify` and `--config` (paths inside
+  it resolve against the scan root) are wired, and `--no-verify=false` changes nothing. Config files
+  must be regular files: a FIFO, device or directory is a config error, never a hang.
+  Durations must be greater than 0, and `verify.timeout` and `alerts.timeout` at most
+  `5m`. An empty `TOKENHOUND_*` variable counts as unset (an empty
+  `TOKENHOUND_FAIL_ON_WARNINGS` still means no codes), and an empty
+  `--fail-on-status` is a usage error.
+- `limits.max_file_bytes` (default 10 MiB) bounds every file and stdin read; larger
+  input is skipped with a `file_too_large` warning and not counted as scanned (add
+  `file_too_large` to `fail_on.warnings` to fail on it). The schema caps every
+  `limits.*` key (for example `max_file_bytes` at 1 GiB) and
+  `verify.max_concurrency` (64) in every tier. `tokenhound help` and `--help` never load config, so a broken config cannot
+  block help.
+- `internal/netx`, the one HTTP client factory: a closed purpose enum (`verify`,
+  `registry`, `forge`, `alert`, `image`, `git`, `ping`), host allowlists (literal
+  hosts and one-label `*` templates under a fixed suffix) checked before any dial,
+  HTTPS and TLS 1.2+ only, no redirects for `verify`, an HTTPS proxy over CONNECT
+  with `no_proxy` and credentials held as a secret, a CA bundle added to the system
+  pool, typed errors with codes and no URL, query or credential text, a process-wide
+  dial counter, and `internal/netx/netxtest` (test CA, TLS server, CONNECT proxy).
+
+- Decoding: the default decode stage now unwraps base64 (standard and URL-safe,
+  padded or not), percent-encoding, JSON escapes and env-file values in memory,
+  recursively up to `limits.decode_max_depth` (default 3). A key found in decoded
+  content is located at the line and column where its encoded form starts in the
+  original file. Deeper nesting, or decoded output past 4 times the file size, stops
+  with a new `decode_depth_limit` warning (details `max_depth`, `size_budget`).
+  Corrupt input is skipped silently and decoded content is never logged or printed.
+- Confidence: computed per finding from one documented rule table
+  ([`docs/detection.md`](docs/detection.md)): declared pattern confidence, +1 with
+  keyword context on the match line or an adjacent line, -1 for prefix-less
+  patterns found in decoded content. Patterns with `entropy.min` drop matches below
+  it. New registry field `requires_keywords` drops prefix-less matches without
+  keyword context.
+- Generic detector `generic.high-entropy` (provider `generic`): high-entropy values
+  assigned to `api_key`, `token` or `secret` names, confidence `low` or `medium`,
+  always losing to a provider detector on the same secret (listed in
+  `also_matched_by`).
+- `tools/testkeys` templates gain `b64`, `b64url`, `pct` and `jsonesc` so fixtures
+  can hold generated keys in every encoding.
+- Frontier providers (registry snapshot `2026.11.13.1`): `google-gemini`,
+  `google-vertex`, `azure-openai`, `aws`, `mistral`, `cohere`, `groq`, `xai`,
+  `deepseek`, `openrouter` and `perplexity`, each with revoke, rotate and usage links
+  and a read-only verify request (`gcp-key`, `azure-key`, `aws-sigv4` against Bedrock
+  ListFoundationModels, or `bearer`). Prefix-less key shapes (Mistral, Cohere, Azure
+  keys, AWS secret access keys, Vertex AI keys) count only with keyword context.
+- Multi-part credentials: detect pairs the parts of a credential
+  (`credential.parts`, `same-file` or `same-surface-entry`) within one file and what
+  was decoded from it, nearest by line, and reports one finding whose id covers every
+  part in declared order. A primary part without its partners is reported alone with
+  `confidence: low` and `status_reason: unpaired`; a lone secondary part is not
+  reported. Pairing rules are in [`docs/detection.md`](docs/detection.md).
+- Provider schema: snake_case or kebab-case part names, a templated `verify.url`
+  (`https://<resource>.openai.azure.com/...`) with `verify.host_suffixes`, template
+  labels constrained to `[a-z0-9-]{1,63}`, and an optional per-pattern `verify` block
+  (AWS Bedrock API keys). The loader checks that templated hosts, suffixes and
+  placeholders agree.
+- `tools/testkeys` templates gain `{{keypart "<provider>" "<part>"}}`; boundary
+  groups such as `(?:^|[^A-Za-z0-9])` no longer add a character to generated keys.
+- Complete provider registry (snapshot `2026.11.13.2`, 26 providers): `together`,
+  `fireworks`, `huggingface`, `replicate`, `elevenlabs`, `stability`, `voyage`,
+  `jina`, `pinecone`, `langsmith`, `langfuse`, `helicone` and `cerebras`, each with
+  revoke, rotate, usage and docs links and golden-tested generated keys. Only
+  `huggingface` has a `verify` block in v1.0 (read-only GET of whoami-v2); the other
+  twelve are detect-only until verification lands. Langfuse is a two-part credential
+  (secret key primary, public key second, `same-file`): a lone secret key is an
+  unpaired `low` finding, a lone public key yields nothing. CI tests count the
+  providers (at least 25, all FR-1.2 ids) and reject any `verify.url` path on the
+  generation endpoint denylist.
+- Live verification (`internal/verify`, adapter `live`): one read-only request per
+  finding id, built only from the registry `verify` block (per-pattern block first)
+  and signed by an auth scheme (`bearer`, `header`, `query`, `basic`, `azure-key`,
+  `gcp-key`, stdlib `aws-sigv4`), sent through `netx` purpose `verify`. Responses map
+  to `live`, `dead` or `unknown` (`unexpected_response`, `redirect`, `timeout`,
+  `network_error`); 429 backs off exponentially (`Retry-After` honoured, 3 retries)
+  and ends `rate-limited`. Per-provider token bucket, run-wide concurrency cap,
+  in-memory cache with singleflight, capped evidence extraction (`org`, `tier`,
+  `scopes`, `limits`) that drops any value holding a key part, `status-updated`
+  events, Report `providers.<id>.verify_host` and `verify_note`, a read-only
+  per-pattern block for Anthropic admin keys, and `docs/verification.md` listing every
+  endpoint as unconfirmed against live services. `--no-verify`, `verify: false` and
+  `TOKENHOUND_VERIFY=false` still make zero dials.
+- Spend registry and price exposure (snapshot `2026.11.13.3`): `registry/schema/spend.json`
+  and one `registry/spend/<provider>.yaml` per provider (tiers, limits, most expensive
+  model, unit price, optional daily cap, `spend_kind: data-access` for observability and
+  vector stores), with a CI test that every provider has exactly one spend file. Prices
+  are written per large unit (`price_unit_size`, for example per 1M tokens) and read as
+  integer cents. The `spend` enrich adapter sets `tier`, `scopes`, `org`,
+  `dollars_at_risk_per_day` (live), 0 (dead) or `potential_dollars_at_risk_per_day`
+  (unverified) and a full `dollars_method`, with verified limits taking precedence over
+  tier defaults and the default tier flagged `assumed`. `tokenhound providers --spend`
+  lists the tiers (`--format json` supported). All spend figures are unconfirmed against
+  live pricing pages; see `docs/spend.md`.
+
+### Changed
+
+- `dollars_method` in the Report now lists `formula`, `tier`, `tier_source`, `assumed`,
+  `limit_per_min`, `limit_source`, `limit_unit`, `unit_price_usd`, `price_unit_size`,
+  `model`, `cap_usd_per_day` and `spend_as_of`.
+
+- The detect winner rule now ranks provider detectors before the generic detector,
+  then keyword context, computed confidence and id. Keyword context also counts on
+  the line before and after a match.
+- The registry's YAML parsing, schema validation and `file:line: field: message`
+  issues moved to `internal/yamlschema`, shared with the config loader; registry
+  output is unchanged.
+- The Finding and Report model moved to the public `model` package; the root
+  package re-exports every identifier with type aliases, so existing code compiles
+  unchanged. New lint rules keep `model` a leaf and keep internal packages off the
+  root package.
+- Grading (`internal/grade`, adapter `default`, replacing `minimal`): per target, first
+  match wins, F for a live key when the summed live `dollars_at_risk_per_day` (integer
+  cents) reaches `grade.f_threshold_usd_per_day` (default 500, from config through
+  `GradeOptions`) or the target is public, D for any live key, C for an unverified
+  high-confidence key, B for any other finding, A for none; suppressed findings and
+  `unknown` visibility never count as live or public. Every target grade and the
+  overall `grade_reasons` carry strings of the form `code: ASCII sentence` with the
+  codes `live_over_threshold`, `live_public`, `live_key`,
+  `unverified_high_confidence`, `other_finding` and `clean`.
+- Terminal summary rewritten as a pure function of the Report and
+  `report.TerminalOptions`: meta line, headline sentence (`2 live keys, $3,100 a day at
+  risk, grade D`), ranked rows with dollars, `Why <G>:` reasons, one `Next:` line from an
+  ordered rule table, and the clean, only-dead, offline, rate-limited, partial-results,
+  git-not-found and skipped-files wording. `scan` gains `--all`; `--plain` and `--quiet`
+  now shape the summary; colour, width and the stderr `scanning...` progress line are
+  decided in the CLI from the TTY, `NO_COLOR`, `TERM`, `COLUMNS`, `--no-color` and `CI`.
+- Report `meta` gains the optional `verification` (`on` or `off`), `history_scanned`
+  and `commits_scanned` fields (additive, in `docs/schema/report.v1.json`);
+  `Results.Progress()` returns the files and commits scanned so far.
+- Surface registry and source (snapshot `2026.11.13.4`): `registry/schema/surface.json`,
+  `registry/surfaces/` with `claude-code` and `claude-code-transcripts`,
+  `Registry.Surfaces()` and `Registry.Surface(id)`, structure-aware parsers for `json`,
+  `jsonc`, `jsonl`, `toml`, `yaml`, `ini` and `dotenv` with field selectors
+  (`permissions.allow[]`, `env.*`, `mcpServers.*.env.*`, `**` leaves) and real line
+  numbers, and the `surface` source adapter (`engine.SourceSurface`, scopes `machine`
+  and `project`): per-OS path resolution, root-confined project files, streamed jsonl
+  transcripts and one chunk per entry with a `surface` Location (`surface_id`, `path`,
+  `line`, `field`) so two-part credentials in one MCP `env` block pair. New warning code
+  `surface_parse_failed` (details `parse_error`, `unsupported_format`). No CLI flag or
+  command uses it yet; see `docs/surfaces.md`. `make leak-test` now also covers a surface
+  scan.
+
+### Added
+
+- Git scanning: `tokenhound scan --history`, `--since <ref>` and `--staged` through
+  `internal/gitx`, the only package that runs `git` (hardened flags and environment,
+  validated refs, streamed `git log -p` with post-image line numbers). Findings get
+  commit or staged locations, and `first_seen` (earliest commit, author, date) and
+  `age_days` relative to `meta.generated_at`. Library: `tokenhound.History`,
+  `tokenhound.Staged`, `Options.IncludeIgnored`, `Options.Now`. See `docs/git.md`.
+- Inside a git work tree a plain scan now reads what git would commit (tracked plus
+  untracked files that are not ignored) and skips ignored trees; `--include-ignored`
+  restores the full walk. New warning code `git_not_found` when a repository is walked
+  without git. A new lint rule keeps `exec.Command` out of everything but `internal/gitx`
+  and `scripts`.
+- Core agent surfaces and the `agents` command: surface entries `codex`, `codex-auth`,
+  `codex-transcripts`, `cursor`, `cursor-settings`, `shell-history-bash`, `-zsh`, `-fish`,
+  `-powershell`, `dotenv` and `npmrc`; a tolerant `shell-history` parser for bash, zsh
+  (extended), fish and PowerShell files; `tokenhound agents` (an "Agents checked" table of
+  every machine surface as found, not installed or unreadable, then the usual summary);
+  bare `tokenhound` now scans the machine surfaces plus, inside a git repo, the project
+  surfaces and the working tree (history only with `--history`), and outside a repo prints
+  `Not in a git repo: scanned this machine's agent surfaces only.`;
+  `tokenhound providers --surfaces`. The Report gains the optional `surfaces_checked[]
+  {surface_id, status}` (additive, schema version 1). Library: `tokenhound.MachineSurfaces()`
+  and `tokenhound.ProjectSurfaces(root)`, `Report.SurfacesChecked`,
+  `report.TerminalOptions.NotScanned`. Behaviour changes: a dotenv file skips lines that are
+  not `KEY=value` and gives one `surface_parse_failed` warning with the new detail
+  `partial_parse` instead of being rejected whole; the project walk skips `node_modules`,
+  stops after 200000 entries (`walk_limit`) and a project scan rooted at the home directory
+  is skipped; a surface path that is a symlink or other non-regular file is reported
+  `unreadable` with a `file_unreadable` warning (`not_regular_file`); a `.env` read by both
+  the working tree and the dotenv surface is one location of kind `surface`. `tested_version`
+  values are from vendor docs and unconfirmed. See `docs/surfaces.md`.
+- Claude Desktop, VS Code MCP, Gemini CLI (settings and `.env`), Windsurf and Jupyter surfaces
+  (`claude-desktop`, `vscode-mcp`, `gemini-cli`, `gemini-cli-env`, `windsurf`, `jupyter`,
+  `jupyter-config`) and the `ipynb` parse format: surface entries using it are no longer skipped
+  with `unsupported_format`. A notebook checkpoint (`**/.ipynb_checkpoints/*.ipynb`) is read one
+  line per value with the cell source and text outputs, and each Location carries the 1-based
+  `cell` and the line within the cell (kind stays `surface`). A corrupt notebook gives one
+  `surface_parse_failed` warning. New fuzz target `FuzzParseIPYNB`. `tested_version` values are
+  from vendor docs and unconfirmed. See `docs/surfaces.md`.
+- Notebook source: a `.ipynb` file reached by the working tree walk is read with one shared
+  nbformat reader and emitted as one chunk per cell source and per cell outputs, each with a
+  `notebook` Location (`path`, 1-based `cell`, `line` within the cell source or the cell
+  outputs). A key split across lines inside one cell behaves as in a plain text file. A corrupt
+  notebook falls back to a raw text scan with one new `notebook_parse_failed` warning (detail
+  `parse_error`). The reader is streaming: image and other non-text `data` payloads, `metadata`
+  and `attachments` are never retained, `limits.max_file_bytes` applies to the retained text
+  (the raw `.ipynb` may be up to 8 times larger; beyond that, or beyond the text limit, one
+  `file_too_large` warning), and ANSI escape sequences are stripped from outputs, in the
+  `jupyter` surface too. A notebook location and a surface location at the same cell and line
+  collapse into the surface one. New fuzz target `FuzzReadNotebook`. A notebook with several
+  non-empty cells counts as several files in `meta.files_scanned`. See `docs/surfaces.md`.
+- Binary, oversize, partial and deterministic scans (Story 1.23). Files with a NUL byte in
+  their first 8 KiB (working tree and surface files; not stdin, git history or staged lines, and
+  not `.ipynb`) are skipped without a warning and counted in the new optional Report field
+  `meta.binary_skipped` (additive, schema version 1; also shown in the terminal meta line). The
+  binary check runs before the size check, so a huge image is a quiet skip. Decision: a file over
+  `limits.max_file_bytes` is still skipped with `file_too_large` (no scan of a prefix, because a
+  key cut at the boundary would be wrong or missed silently); with `CI=true`, `fail_on.warnings`
+  now defaults to `[timeout, file_too_large]` and a project `tokenhound.yaml` cannot drop either
+  (ADR 0002). Surface statuses gain `not_visited`: a scan stopped by a timeout or cancel no longer
+  reports unvisited agents as `not_installed` (`agents` prints "not visited"). Surface walks of
+  one run share one 200000-entry budget, one source reads at most 64 times
+  `limits.max_file_bytes` of surface files (new `surface_parse_failed` detail `budget`), and each
+  surface file is read once per run, deduped by resolved path. A corpus test over a generated
+  repository (working tree, stdin, history, staged, machine and project surfaces, notebooks)
+  proves the `--deterministic` JSON Report is byte-identical across runs, worker counts, source
+  order and OSes, against `internal/engine/testdata/determinism/report.golden.json`
+  (`.gitattributes` never converts it). New `make cover-core` (`tools/covercore`, `COVER_MIN`,
+  default 85) and a CI `coverage` job fail when a core package is below 85% statement coverage.
+  Library: `tokenhound.SurfaceNotVisited`, `Meta.BinarySkipped`. See `docs/adr/0002`, `README.md`
+  and `docs/surfaces.md`.
+
+[Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

@@ -1,0 +1,25 @@
+id: foo
+name: Foo AI
+docs_url: https://foo.example.com/docs
+revoke_url: https://foo.example.com/keys
+rotate_doc: https://foo.example.com/rotate
+usage_url: https://foo.example.com/usage
+credential:
+  parts:
+    - {name: api_key, pattern: api-key}
+    - {name: resource, pattern: endpoint}
+  pairing: same-file
+patterns:
+  - name: api-key
+    regex: '[a-f0-9]{32}'
+    confidence: medium
+  - name: endpoint
+    regex: 'https://([a-z0-9-]{1,63})\.foo\.example\.com'
+    secret_group: 1
+    confidence: high
+verify:
+  method: GET
+  url: https://<resource>.foo.example.com/v1/models
+  auth: {scheme: azure-key}
+  live_when: {status: [200]}
+  dead_when: {status: [401]}

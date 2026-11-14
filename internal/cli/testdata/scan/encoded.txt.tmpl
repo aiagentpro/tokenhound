@@ -1,0 +1,7 @@
+# Encoded keys (generated test keys, expanded at test time), one per encoding
+base64: {{b64 (key "openai" 1)}}
+base64url: {{b64url (key "anthropic" 1)}}
+percent: https://example.com/cb?u={{pct (key "openai" 2)}}
+json: {"k": "{{jsonesc (key "openai" 3)}}"}
+export OPENAI_API_KEY="{{key "openai" 4}}" # inline comment
+nested: {{b64 (b64 (b64 (key "openai" 5)))}}

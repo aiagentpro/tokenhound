@@ -1,0 +1,46 @@
+PROVIDER       TIER         LIMIT/MIN  UNIT      MODEL                                                       PRICE USD  PER      CAP USD/DAY  AS OF
+anthropic      tier-1       50000      tokens    claude-opus                                                 75.00      1000000  3.33         2026-11-13
+anthropic      tier-2*      100000     tokens    claude-opus                                                 75.00      1000000  -            2026-11-13
+anthropic      tier-4       400000     tokens    claude-opus                                                 75.00      1000000  -            2026-11-13
+aws            default*     200000     tokens    anthropic.claude-opus on Bedrock                            75.00      1000000  -            2026-11-13
+aws            raised       1000000    tokens    anthropic.claude-opus on Bedrock                            75.00      1000000  -            2026-11-13
+azure-openai   enterprise   2000000    tokens    gpt-5                                                       10.00      1000000  -            2026-11-13
+azure-openai   standard*    240000     tokens    gpt-5                                                       10.00      1000000  -            2026-11-13
+cerebras       free*        60000      tokens    llama-4-scout                                               0.85       1000000  -            2026-11-13
+cerebras       paid         400000     tokens    qwen-3-235b                                                 1.20       1000000  -            2026-11-13
+cohere         production*  500        requests  command-a                                                   0.04       1        -            2026-11-13
+cohere         trial        20         requests  command-a                                                   0.04       1        1.00         2026-11-13
+deepseek       default*     500000     tokens    deepseek-reasoner                                           2.19       1000000  -            2026-11-13
+elevenlabs     creator*     30         requests  eleven-multilingual-v2 (about 1000 characters per request)  0.30       1        -            2026-11-13
+elevenlabs     free         15         requests  eleven-multilingual-v2 (about 1000 characters per request)  0.30       1        1.00         2026-11-13
+fireworks      tier-1*      300000     tokens    deepseek-r1                                                 8.00       1000000  -            2026-11-13
+fireworks      tier-3       1500000    tokens    deepseek-r1                                                 8.00       1000000  -            2026-11-13
+google-gemini  free         250000     tokens    gemini-2.5-pro                                              10.00      1000000  0.00         2026-11-13
+google-gemini  tier-1*      2000000    tokens    gemini-2.5-pro                                              10.00      1000000  -            2026-11-13
+google-gemini  tier-2       5000000    tokens    gemini-2.5-pro                                              10.00      1000000  -            2026-11-13
+google-vertex  default*     1000000    tokens    gemini-2.5-pro                                              10.00      1000000  -            2026-11-13
+groq           developer*   300000     tokens    deepseek-r1-distill-llama-70b                               0.99       1000000  -            2026-11-13
+groq           free         6000       tokens    llama-3.3-70b-versatile                                     0.79       1000000  -            2026-11-13
+helicone       default*     60         requests  n/a (observability data access)                             0.00       1        -            2026-11-13
+huggingface    default*     100        requests  meta-llama/Llama-3.3-70B-Instruct via inference providers   0.05       1        -            2026-11-13
+jina           free         100000     tokens    jina-embeddings-v3                                          0.05       1000000  -            2026-11-13
+jina           paid*        2000000    tokens    jina-embeddings-v3                                          0.05       1000000  -            2026-11-13
+langfuse       default*     1000       requests  n/a (observability data access)                             0.00       1        -            2026-11-13
+langsmith      default*     1000       requests  n/a (observability data access)                             0.00       1        -            2026-11-13
+mistral        free         500000     tokens    mistral-large                                               6.00       1000000  -            2026-11-13
+mistral        tier-1*      2000000    tokens    mistral-large                                               6.00       1000000  -            2026-11-13
+openai         tier-1       200000     tokens    gpt-5                                                       10.00      1000000  3.33         2026-11-13
+openai         tier-2*      2000000    tokens    gpt-5                                                       10.00      1000000  -            2026-11-13
+openai         tier-5       40000000   tokens    gpt-5                                                       10.00      1000000  -            2026-11-13
+openrouter     default*     200000     tokens    anthropic/claude-opus                                       75.00      1000000  -            2026-11-13
+perplexity     tier-0       50         requests  sonar-pro                                                   0.02       1        -            2026-11-13
+perplexity     tier-1*      50         requests  sonar-deep-research                                         0.40       1        -            2026-11-13
+pinecone       default*     600        requests  n/a (vector store data access)                              0.00       1        -            2026-11-13
+replicate      default*     600        requests  black-forest-labs/flux-1.1-pro (per image)                  0.04       1        -            2026-11-13
+stability      default*     150        requests  stable-image-ultra (per image)                              0.08       1        -            2026-11-13
+together       tier-1*      600000     tokens    deepseek-r1                                                 7.00       1000000  -            2026-11-13
+together       tier-3       3000000    tokens    deepseek-r1                                                 7.00       1000000  -            2026-11-13
+voyage         tier-1*      3000000    tokens    voyage-3-large                                              0.18       1000000  -            2026-11-13
+xai            tier-1*      480000     tokens    grok-4                                                      15.00      1000000  -            2026-11-13
+xai            tier-3       2000000    tokens    grok-4                                                      15.00      1000000  -            2026-11-13
+* default tier. Prices and limits are unconfirmed estimates; see docs/spend.md.

@@ -1,0 +1,2 @@
+error
+registry/providers/anchors.yaml:2: (root): anchors and aliases are not allowed

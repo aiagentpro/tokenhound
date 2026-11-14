@@ -1,0 +1,71 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# AWS credentials used for Amazon Bedrock. Provider id and pattern names are
+# permanent once released. An access key id (primary) pairs with its secret access
+# key within one file; Bedrock API keys are standalone bearer tokens with their own
+# verify block.
+id: aws
+name: AWS (Amazon Bedrock)
+docs_url: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access-keys.html
+revoke_url: https://console.aws.amazon.com/iam/home#/security_credentials
+rotate_doc: https://docs.aws.amazon.com/IAM/latest/UserGuide/id-credentials-access-keys-update.html
+usage_url: https://console.aws.amazon.com/billing/home
+
+credential:
+  parts:
+    - {name: access_key_id, pattern: access-key-id}
+    - {name: secret_access_key, pattern: secret-access-key}
+  pairing: same-file
+
+patterns:
+  # Long-term access key ids: AKIA followed by 16 base32 characters.
+  - name: access-key-id
+    regex: '\bAKIA[A-Z2-7]{16}\b'
+    confidence: high
+    prefix: AKIA
+    keywords: [aws]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "AWS_ACCESS_KEY_ID=AKIA-your-access-key-id"
+
+  # Secret access keys: 40 base64 characters (group 1), only with AWS keyword context.
+  # The entropy minimum is above that of any 40-character hex value (at most 4.0
+  # bits), so a git commit or SHA-1 hash next to an AWS key id is never its secret.
+  - name: secret-access-key
+    regex: '(?:^|[^A-Za-z0-9/+])([A-Za-z0-9/+]{40})(?:$|[^A-Za-z0-9/+=])'
+    confidence: medium
+    secret_group: 1
+    keywords: [aws, secret_access_key]
+    requires_keywords: true
+    entropy: {min: 4.1}
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "AWS_SECRET_ACCESS_KEY=your-secret-access-key-here"
+
+  # Amazon Bedrock API keys: base64 of "BedrockAPIKey-" behind the ABSK prefix.
+  - name: bedrock-api-key
+    regex: '\bABSKQmVkcm9ja0FQSUtleS[A-Za-z0-9+/]{40,300}={0,2}'
+    confidence: high
+    prefix: ABSKQmVkcm9ja0FQSUtleS
+    keywords: [bedrock, aws]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "AWS_BEARER_TOKEN_BEDROCK=ABSK-your-bedrock-api-key"
+    # Read-only: lists the foundation models with the key as a bearer token.
+    verify:
+      method: GET
+      url: https://bedrock.us-east-1.amazonaws.com/foundation-models
+      auth: {scheme: bearer}
+      live_when: {status: [200]}
+      dead_when: {status: [401, 403]}
+      rate: {per_second: 2, burst: 2}
+
+# Read-only: Bedrock ListFoundationModels, signed with SigV4 by the access key pair.
+# Never an invoke or converse call.
+verify:
+  method: GET
+  url: https://bedrock.us-east-1.amazonaws.com/foundation-models
+  auth: {scheme: aws-sigv4}
+  live_when: {status: [200]}
+  dead_when: {status: [403]}
+  rate: {per_second: 2, burst: 2}

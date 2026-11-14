@@ -1,0 +1,20 @@
+id: foo
+name: Foo AI
+docs_url: https://foo.example.com/docs
+revoke_url: https://foo.example.com/keys
+rotate_doc: https://foo.example.com/rotate
+usage_url: https://foo.example.com/usage
+patterns:
+  - name: api-key
+    regex: '\bfoo_[A-Za-z0-9]{32}'
+    confidence: high
+    colour: blue
+verify:
+  method: DELETE
+  url: https://api.foo.example.com/v1/models
+  auth: {scheme: header}
+  headers: {"bad header": x}
+  live_when: {status: [200]}
+  dead_when: {status: [99]}
+  extract: {}
+  rate: {per_second: 0, burst: 0}

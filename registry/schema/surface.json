@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aiagentpro/tokenhound/registry/schema/surface.json",
+  "title": "TokenHound surface registry entry",
+  "description": "One agent surface: the files a coding agent keeps on disk, the format they are written in and which fields of them can hold a key. One entry has one parse format; an agent with several formats has several entries that share an id prefix.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "name", "paths", "parse", "fields", "docs_url"],
+  "properties": {
+    "id": { "$ref": "#/$defs/kebab" },
+    "name": { "$ref": "#/$defs/text" },
+    "paths": {
+      "description": "File patterns per operating system. A pattern starting with ~ or % is read on the machine (~ is the home directory; Windows entries use %USERPROFILE%, %APPDATA% and %LOCALAPPDATA%). A pattern starting with **/ is read below the scan root. ** matches any number of directories and * any run of characters inside one name.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["macos", "linux", "windows"],
+      "properties": {
+        "macos": { "$ref": "#/$defs/path_list" },
+        "linux": { "$ref": "#/$defs/path_list" },
+        "windows": { "$ref": "#/$defs/path_list" }
+      }
+    },
+    "parse": {
+      "description": "The file format. A format with no parser in the binary skips the surface with a surface_parse_failed warning (detail unsupported_format).",
+      "enum": ["json", "jsonc", "toml", "yaml", "ini", "dotenv", "shell-history", "jsonl", "ipynb"]
+    },
+    "fields": {
+      "description": "Field selectors naming the values that can hold a key: a.b for keys, [] after a name for every array element, * for every key of an object and ** as the last part for every string at any depth below that point. Examples: permissions.allow[], env.*, mcpServers.*.env.*, message.content.**.",
+      "type": "array",
+      "uniqueItems": true,
+      "items": { "$ref": "#/$defs/selector" }
+    },
+    "docs_url": { "$ref": "#/$defs/https_url" },
+    "note": { "$ref": "#/$defs/text" },
+    "tested_version": { "$ref": "#/$defs/text" }
+  },
+  "$defs": {
+    "kebab": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$",
+      "maxLength": 64
+    },
+    "text": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "https_url": {
+      "type": "string",
+      "pattern": "^https://[^\\s<>]+$",
+      "maxLength": 2048
+    },
+    "path_list": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 512,
+        "pattern": "^[^\\x00-\\x1f]+$"
+      }
+    },
+    "selector": {
+      "type": "string",
+      "maxLength": 256,
+      "pattern": "^(?:[A-Za-z0-9_-]+|\\*)(?:\\[\\])?(?:\\.(?:[A-Za-z0-9_-]+|\\*)(?:\\[\\])?)*(?:\\.\\*\\*)?$|^\\*\\*$"
+    }
+  }
+}

@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# Copy this file to registry/surfaces/<id>.yaml (the file name is the id). A surface
+# entry has one parse format; an agent that writes two formats gets two entries with
+# a shared id prefix. Files whose names start with "_" are never loaded.
+id: example-agent
+name: Example Agent
+# ~ is the home directory. Windows entries use %USERPROFILE%, %APPDATA% or
+# %LOCALAPPDATA%. A pattern starting with **/ is read below the scan root; ** matches
+# any number of directories.
+paths:
+  macos:
+    - "~/.example/settings.json"
+  linux:
+    - "~/.example/settings.json"
+  windows:
+    - '%USERPROFILE%\.example\settings.json'
+# One of: json, jsonc, toml, yaml, ini, dotenv, shell-history, jsonl, ipynb.
+parse: json
+# a.b keys, [] for every array element, * for every key of an object, and ** as the
+# last part for every string below that point.
+fields:
+  - "env.*"
+  - "commands[]"
+docs_url: https://example.com/docs/settings
+# note: optional, one sentence.
+# tested_version: optional, the agent version the paths were checked against. Say in the
+# note when it comes from vendor docs and not an install (every shipped value does).
+#
+# Notes: a project-only surface (like dotenv) lists "**/" patterns for every OS. A
+# shell-history entry reads the default path only, never an environment-derived one.

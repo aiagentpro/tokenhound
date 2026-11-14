@@ -1,0 +1,9 @@
+TokenHound
+Copyright 2026 The TokenHound Authors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The data files under registry/ (provider, surface and spend registries and their
+schemas) are dedicated to the public domain under CC0 1.0 Universal
+(see registry/LICENSE). You may copy, modify and redistribute them without
+restriction or attribution.

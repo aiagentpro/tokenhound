@@ -1,0 +1,24 @@
+{
+  "meta": {
+    "schema_version": 1,
+    "tool_version": "1.2.3",
+    "registry_snapshot": "2026.11.13",
+    "generated_at": "1970-01-01T00:00:00Z",
+    "duration_ms": 0,
+    "files_scanned": 3
+  },
+  "targets": [
+    {
+      "kind": "repo",
+      "id": "fixture-repo",
+      "visibility": "unknown"
+    }
+  ],
+  "providers": {},
+  "detectors": {},
+  "findings": [],
+  "warnings": [],
+  "grades": [],
+  "grade": "A",
+  "grade_reasons": []
+}

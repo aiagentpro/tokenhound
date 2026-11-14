@@ -1,0 +1,29 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Perplexity API keys. Provider id and pattern names are permanent once released.
+id: perplexity
+name: Perplexity
+docs_url: https://docs.perplexity.ai/guides/getting-started
+revoke_url: https://www.perplexity.ai/settings/api
+rotate_doc: https://docs.perplexity.ai/guides/getting-started
+usage_url: https://www.perplexity.ai/settings/api
+
+patterns:
+  # API keys: pplx- followed by 48 alphanumerics.
+  - name: api-key
+    regex: '\bpplx-[A-Za-z0-9]{48}\b'
+    confidence: high
+    prefix: pplx-
+    keywords: [perplexity, pplx]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "PERPLEXITY_API_KEY=pplx-your-perplexity-key"
+
+# Read-only: lists the models the key can use. Never a generation call.
+verify:
+  method: GET
+  url: https://api.perplexity.ai/models
+  auth: {scheme: bearer}
+  live_when: {status: [200]}
+  dead_when: {status: [401]}
+  rate: {per_second: 2, burst: 2}

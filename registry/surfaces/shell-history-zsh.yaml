@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# zsh history: plain lines and extended ": <timestamp>:<elapsed>;command" lines.
+id: shell-history-zsh
+name: Zsh history
+paths:
+  macos:
+    - "~/.zsh_history"
+    - "~/.zhistory"
+  linux:
+    - "~/.zsh_history"
+    - "~/.zhistory"
+  windows:
+    - '%USERPROFILE%\.zsh_history'
+    - '%USERPROFILE%\.zhistory'
+parse: shell-history
+fields:
+  - "commands[]"
+docs_url: https://zsh.sourceforge.io/Doc/Release/Options.html#History
+note: "Only the default paths are read, never $HISTFILE. tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "5.9"

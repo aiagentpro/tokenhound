@@ -1,0 +1,3 @@
+error
+registry/providers/template-two-placeholders.yaml:22: verify.url: a placeholder must be the whole first host label, followed by two or more literal labels
+registry/providers/template-two-placeholders.yaml:22: verify.url: at most one placeholder is allowed

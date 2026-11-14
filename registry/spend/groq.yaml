@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../schema/spend.json
+#
+# Groq spend model. UNCONFIRMED: prices and rate limits were written from public
+# knowledge on 2026-11-13 and have not been checked against the live pricing page
+# (https://groq.com/pricing). See docs/spend.md. Prices are per price_unit_size limit units
+# (per 1000000 tokens for token tiers).
+provider: groq
+as_of: "2026-11-13"
+source_url: https://groq.com/pricing
+default_tier: developer
+tiers:
+  - id: free
+    name: Free
+    limit_per_min: 6000
+    limit_unit: tokens
+    model: "llama-3.3-70b-versatile"
+    unit_price_usd: 0.79
+    price_unit_size: 1000000
+  - id: developer
+    name: Developer
+    limit_per_min: 300000
+    limit_unit: tokens
+    model: "deepseek-r1-distill-llama-70b"
+    unit_price_usd: 0.99
+    price_unit_size: 1000000

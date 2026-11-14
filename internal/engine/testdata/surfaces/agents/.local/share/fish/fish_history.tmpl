@@ -1,0 +1,6 @@
+- cmd: ls
+  when: 1700000000
+- cmd: curl -H "x-api-key: {{key "openai"}}" https://example.invalid
+  when: 1700000001
+  paths:
+    - /tmp

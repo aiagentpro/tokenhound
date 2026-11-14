@@ -1,0 +1,7 @@
+error
+registry/providers/http-url.yaml:1: id: value must match ^[a-z0-9]+(-[a-z0-9]+)*$
+registry/providers/http-url.yaml:2: name: value must not be empty
+registry/providers/http-url.yaml:3: docs_url: value must match ^https://[^\s]+$
+registry/providers/http-url.yaml:5: rotate_doc: value must be a valid uri
+registry/providers/http-url.yaml:7: aliases: items must be unique
+registry/providers/http-url.yaml:8: patterns: must have at least 1 item(s)

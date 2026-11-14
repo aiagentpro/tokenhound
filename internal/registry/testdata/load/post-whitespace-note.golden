@@ -1,0 +1,2 @@
+error
+registry/providers/post-whitespace-note.yaml:12: verify.method: value must be one of GET, HEAD

@@ -1,0 +1,26 @@
+id: foo
+name: Foo AI
+docs_url: https://foo.example.com/docs
+revoke_url: https://foo.example.com/keys
+rotate_doc: https://foo.example.com/rotate
+usage_url: https://foo.example.com/usage
+aliases: [foo]
+credential:
+  parts:
+    - {name: key, pattern: api-key}
+    - {name: key, pattern: nope}
+  pairing: same-file
+patterns:
+  - name: api-key
+    regex: 'foo_(?=[a-z])[a-z]{8}'
+    confidence: high
+  - name: api-key
+    regex: 'foo_[a-z]+'
+    confidence: high
+  - name: other-key
+    regex: 'foo_[a-z]{4,}'
+    confidence: high
+  - name: grouped-key
+    regex: 'foo_([a-z]{8})'
+    confidence: high
+    secret_group: 2

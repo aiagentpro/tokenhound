@@ -1,0 +1,21 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Voyage AI keys. Provider id and pattern names are permanent once released.
+# Detect-only in v1.0: no verify block (verification is Story 5.3).
+id: voyage
+name: Voyage AI
+docs_url: https://docs.voyageai.com/docs/api-key-and-installation
+revoke_url: https://dashboard.voyageai.com/organization/api-keys
+rotate_doc: https://docs.voyageai.com/docs/api-key-and-installation
+usage_url: https://dashboard.voyageai.com/organization/billing/overview
+
+patterns:
+  # API keys: pa- followed by 43 URL-safe characters.
+  - name: api-key
+    regex: '\bpa-[A-Za-z0-9_-]{43}'
+    confidence: high
+    prefix: pa-
+    keywords: [voyage]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "VOYAGE_API_KEY=pa-your-voyage-key-here"

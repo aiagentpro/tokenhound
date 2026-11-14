@@ -1,0 +1,175 @@
+# Detection: encodings, entropy, keywords, confidence and pairing
+
+This page describes how TokenHound turns file content into findings: which encodings
+the decode stage unwraps, how detect decides whether a match counts, and how the
+`confidence` of every finding is computed. Everything here is deterministic: the same
+input gives the same findings, locations and confidence on every run and OS.
+
+## Decoding
+
+The decode stage hands detect the original content first and then every piece it
+could decode from it. Decoding happens in memory only; decoded content is never
+printed, logged, written to the Report or put into a warning.
+
+| Encoding | What is decoded |
+|---|---|
+| base64 | Runs of at least 16 characters of `A-Z a-z 0-9 + / _ -`, plus up to two trailing `=`. Standard (`+ /`) and URL-safe (`- _`) alphabets, padded or not; a run that mixes both alphabets is skipped. |
+| percent | Runs of non-space, non-quote characters with at least one valid `%XX`. Invalid `%` signs are kept as they are; `+` stays `+`. |
+| JSON escapes | Runs of non-space characters other than quotes that hold a backslash: `\uXXXX` (surrogate pairs combined) and `\/ \\ \" \b \f \n \r \t`. Invalid or truncated escapes are kept as they are. |
+| env-file values | Lines `[export] NAME=value`. Single-quoted values are literal; double-quoted values unescape `\\ \" \$` and the backquote, and turn `\n \t \r` into control characters; bare values end at an inline ` #` comment. |
+
+A decoded piece is kept only when it differs from its input, is valid UTF-8, is at
+least 8 bytes long and at least 95% of its characters are printable (or tab and
+newlines). Decoding a raw key or a hash as base64 gives binary noise, which is
+dropped.
+
+Every kept piece is decoded again with all four decoders, so `base64(base64(key))`
+and `base64(percent(key))` are found. Nesting is bounded by
+`limits.decode_max_depth` (default 3, at most 10). A piece nested deeper is not
+decoded; instead the Report gets one `decode_depth_limit` warning with detail
+`max_depth` for that file. The decoded bytes of one file are also capped at 4 times
+its size (at least 64 KiB); past that, decoding of the file stops with a
+`decode_depth_limit` warning with detail `size_budget`. Corrupt input (invalid
+padding, `%G1`, a truncated `\u12`, binary bytes) is simply not decoded: no error,
+no warning and the rest of the file is still scanned.
+
+Archives are not expanded and hex is not decoded.
+
+### Locations of encoded keys
+
+A key found in decoded content is reported at the line and column (in characters,
+1-based) of the original file where its encoded form starts. For a key that was
+base64 encoded on line 3 starting at column 6, the location is line 3, column 6;
+for a percent-encoded key it is the first `%` of the key; for an env value it is
+the first character of the value. A key seen both as it is and decoded at the same
+place is reported once.
+
+## Matching
+
+Each provider pattern in the registry is a regex. A match then has to pass:
+
+- **Entropy gate.** When the pattern declares `entropy.min`, the Shannon entropy
+  of the secret (bits per byte) must be at least that value; lower is dropped,
+  equal or higher is kept.
+- **Keyword context.** A match has keyword context when one of the pattern's
+  `keywords` appears (case-insensitive) on the line of the match, the previous line
+  or the next line, outside the match itself. For decoded content the same test is
+  also applied to the original file around the encoded span, so
+  `OPENAI_API_KEY=<base64 of a key>` has keyword context.
+- **Required keywords.** A pattern with `requires_keywords: true` (meant for
+  prefix-less formats) produces no finding without keyword context.
+
+## The generic entropy detector
+
+`generic.high-entropy` (provider `generic`) is built in; it has no registry file.
+It looks for a value assigned to an identifier that contains `api_key`, `api-key`,
+`apikey`, `token` or `secret` (case-insensitive), for example
+`api_token = "..."`, `SECRET_KEY: ...` or `"client-secret": "..."`:
+
+| Parameter | Value |
+|---|---|
+| assignment | an optional quote, then `:`, `=` or `:=`, then an optional quote |
+| value | 20 to 256 characters of `A-Z a-z 0-9 + / = _ . ~ -`, not followed by another such character |
+| value must hold | at least one letter and one digit |
+| value must not hold | a placeholder word, in any case: `your`, `here`, `example`, `placeholder`, `changeme`, `replace`, `redacted`, `dummy`, `sample`, `xxxx` |
+| minimum entropy | 3.5 bits per byte |
+| medium confidence from | 4.5 bits per byte |
+
+It runs on original and decoded content. It always loses to a provider detector
+that matches the same secret: the provider detector wins and
+`generic.high-entropy` is listed in `also_matched_by`. This also holds when the
+generic value overlaps a provider match without being identical to it (for example
+a trailing `.` or `~x`). A generic value that is the base64 or percent-encoding of
+text a provider pattern matches is not a generic finding: the provider finding
+comes from the decoded content instead.
+
+## Confidence rule table
+
+Confidence levels are integers (low 1, medium 2, high 3). The rules below are added
+up and the result is clamped.
+
+| Rule | Provider pattern | Generic |
+|---|---|---|
+| base | the pattern's declared `confidence` | low |
+| entropy | gate only (see above) | +1 if entropy >= 4.5 |
+| keyword context | +1 | none (the keyword is part of the match) |
+| found in decoded content and the pattern has no `prefix` | -1 | -1 |
+| clamp | low to high | low to medium |
+
+Examples: a `medium` pattern with `OPENAI_API_KEY` on the previous line is `high`;
+the same pattern without a keyword is `medium`; a prefix-less `medium` pattern found
+only inside base64 with no keyword is `low`. A pattern with a literal `prefix`
+(such as `sk-proj-`) keeps its confidence when found in decoded content.
+
+## Which detector wins
+
+When several detectors match the same secret, one wins and the others are listed in
+`also_matched_by`. The winner is picked over every sighting of the secret, so it
+does not depend on file order:
+
+1. registry provider detectors before the generic detector;
+2. then a detector with keyword context;
+3. then the higher computed confidence;
+4. then the lexically smaller detector id.
+
+## Multi-part credentials and pairing
+
+Some credentials only work as a set: an AWS access key id with its secret access key,
+an Azure OpenAI key with the resource named in its endpoint, or a Langfuse secret key
+with its public key (a lone public key is harmless and never reported). The registry declares
+them under `credential.parts` (the first part is the primary) with a pairing scope:
+
+| Scope | Pairs within |
+|---|---|
+| `same-file` | one source file (or one stdin stream) and everything decoded from it |
+| `same-surface-entry` | one agent surface entry (surface id and field) of that file; on a plain file, which is a single entry, the whole file |
+
+Matching, entropy, keywords, confidence and the winner rule work per chunk exactly as
+above. A match whose winner is a part of such a credential is held back, and when the
+file is done its parts are paired:
+
+1. A part that fills a placeholder of the verify URL (the `resource` label of
+   `https://<resource>.openai.azure.com/...`) is dropped unless it is one lowercase
+   DNS label (`[a-z0-9-]{1,63}`).
+2. For each non-primary part, every pair of a primary value and a part value is
+   scored by the smallest line distance between any of their occurrences. Pairs are
+   taken nearest first; ties go to the earlier primary, then the earlier part. Each
+   value is used once.
+3. A primary with every part assigned is one finding. Its id covers the provider
+   and every part in declared order, its locations are those of the primary, its
+   `redacted` form is the primary's, and its `also_matched_by` lists the other
+   detectors that matched any of its parts (but not the provider's own part
+   detectors).
+4. A primary missing a part is its own finding with `confidence: low`; it cannot be
+   verified, so its status is `not-verified` with `status_reason: unpaired`.
+5. A non-primary part left over (a secret access key with no key id) is not
+   reported.
+
+Pairing depends only on the file's content, never on the order chunks are decoded
+in. Parts in two different files never pair: an access key id in `a.env` and its
+secret in `b.env` give one unpaired finding. A key id paired in one file and alone in
+another gives two findings with different ids.
+
+## Templated verify hosts
+
+A verify URL may name a host per resource: its first host label is one placeholder
+naming a credential part, followed by a literal suffix of two or more labels, and
+`verify.host_suffixes` lists that suffix. Only the paired, validated part value can
+fill the placeholder, and verification may only reach hosts of the form
+`<label>.<suffix>` (the `netx` allowlist `*.openai.azure.com`). A pattern may also
+carry its own `verify` block, which replaces the provider's for that pattern (AWS
+Bedrock API keys use `bearer` while the access key pair uses `aws-sigv4`).
+
+## Provider coverage and verification in v1.0
+
+The registry holds 26 providers. Hugging Face, OpenAI, Anthropic and the frontier set
+(Google Gemini, Google Vertex AI, Azure OpenAI, AWS, Mistral AI, Cohere, Groq, xAI,
+DeepSeek, OpenRouter, Perplexity) carry a `verify` block. Together AI, Fireworks AI,
+Replicate, ElevenLabs, Stability AI, Voyage AI, Jina AI, Pinecone, LangSmith,
+Langfuse, Helicone and Cerebras are detect-only in v1.0: their findings carry no
+verify spec, so they are never sent anywhere. Every verify URL is checked in CI
+against a denylist of generation endpoints (`/chat/completions`, `/messages`,
+`/embeddings` and similar), so verification stays read-only.
+
+How each key is checked, the auth schemes and every verify endpoint are in
+[verification.md](verification.md).

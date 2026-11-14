@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# bash history: one command per line, optionally after a "#<timestamp>" line.
+id: shell-history-bash
+name: Bash history
+paths:
+  macos:
+    - "~/.bash_history"
+  linux:
+    - "~/.bash_history"
+  windows:
+    - '%USERPROFILE%\.bash_history'
+parse: shell-history
+fields:
+  - "commands[]"
+docs_url: https://www.gnu.org/software/bash/manual/html_node/Bash-History-Facilities.html
+note: "Only the default path is read, never $HISTFILE. tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "5.2"

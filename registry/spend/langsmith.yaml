@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=../schema/spend.json
+#
+# LangSmith spend model. UNCONFIRMED: prices and rate limits were written from public
+# knowledge on 2026-11-13 and have not been checked against the live pricing page
+# (https://www.langchain.com/pricing). See docs/spend.md. Prices are per price_unit_size limit units
+# (per 1000000 tokens for token tiers).
+provider: langsmith
+as_of: "2026-11-13"
+source_url: https://www.langchain.com/pricing
+spend_kind: data-access
+data_access_note: LangSmith stores traces and datasets; a key reads and writes observability data and cannot spend on a model, so dollars at risk are 0.00.
+default_tier: default
+tiers:
+  - id: default
+    name: Default
+    limit_per_min: 1000
+    limit_unit: requests
+    model: "n/a (observability data access)"
+    unit_price_usd: 0.00

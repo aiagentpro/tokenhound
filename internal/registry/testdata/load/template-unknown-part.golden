@@ -1,0 +1,2 @@
+error
+registry/providers/template-unknown-part.yaml:22: verify.url: placeholder "region" names no credential part

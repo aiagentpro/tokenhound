@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# Jupyter notebook checkpoints below the scan root (project tier, every OS). A
+# checkpoint is a copy of a notebook that Jupyter keeps next to it, often in files that
+# git ignores. One line of a cell source or of its text outputs is one value; the
+# Location carries the 1-based cell index. The Jupyter config files are in
+# jupyter-config.yaml (json), because one entry has one parse format.
+id: jupyter
+name: Jupyter notebooks
+paths:
+  macos:
+    - "**/.ipynb_checkpoints/*.ipynb"
+  linux:
+    - "**/.ipynb_checkpoints/*.ipynb"
+  windows:
+    - "**/.ipynb_checkpoints/*.ipynb"
+parse: ipynb
+fields:
+  - "source[]"
+  - "outputs[]"
+docs_url: https://nbformat.readthedocs.io/en/latest/format_description.html
+note: "tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "4.5"

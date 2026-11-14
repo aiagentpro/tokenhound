@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# Codex CLI config: MCP server env, args, headers and bearer tokens in config.toml.
+# The auth file is codex-auth.yaml and the session transcripts are codex-transcripts.yaml,
+# because one surface entry has one parse format.
+id: codex
+name: Codex
+paths:
+  macos:
+    - "~/.codex/config.toml"
+  linux:
+    - "~/.codex/config.toml"
+  windows:
+    - '%USERPROFILE%\.codex\config.toml'
+parse: toml
+fields:
+  - "mcp_servers.*.env.*"
+  - "mcp_servers.*.args[]"
+  - "mcp_servers.*.http_headers.*"
+  - "mcp_servers.*.bearer_token"
+docs_url: https://github.com/openai/codex/blob/main/docs/config.md
+note: "tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "0.46"

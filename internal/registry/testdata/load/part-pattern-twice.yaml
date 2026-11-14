@@ -1,0 +1,15 @@
+id: foo
+name: Foo AI
+docs_url: https://foo.example.com/docs
+revoke_url: https://foo.example.com/keys
+rotate_doc: https://foo.example.com/rotate
+usage_url: https://foo.example.com/usage
+credential:
+  parts:
+    - {name: key_id, pattern: key-id}
+    - {name: key-id-again, pattern: key-id}
+  pairing: same-surface-entry
+patterns:
+  - name: key-id
+    regex: '\bFOO[A-Z0-9]{16}'
+    confidence: high

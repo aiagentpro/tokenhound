@@ -1,0 +1,34 @@
+name: Provider to add
+description: Ask TokenHound to detect and verify keys for another AI provider.
+labels: [registry, provider]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Providers are data: one YAML file under registry/providers/. Never include a
+        real key; describe the key format instead.
+  - type: input
+    id: provider
+    attributes:
+      label: Provider name and website
+    validations:
+      required: true
+  - type: textarea
+    id: format
+    attributes:
+      label: Key format
+      description: Prefix, length, character set, and a link to the provider's documentation.
+    validations:
+      required: true
+  - type: textarea
+    id: verify
+    attributes:
+      label: Read-only verification endpoint
+      description: |
+        An endpoint that confirms a key is valid without generating content or spending
+        money (for example, list models or get account). Link the API docs.
+  - type: textarea
+    id: pricing
+    attributes:
+      label: Pricing and rate limits
+      description: Links to pricing and rate-limit pages, used to estimate dollars at risk.

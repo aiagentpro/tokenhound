@@ -1,0 +1,34 @@
+name: False positive
+description: TokenHound flagged something that is not a leaked key.
+labels: [false-positive]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste the flagged value if there is any chance it is a real credential.
+        Describe its shape instead (prefix, length, character set).
+  - type: input
+    id: version
+    attributes:
+      label: TokenHound version
+    validations:
+      required: true
+  - type: input
+    id: detector
+    attributes:
+      label: Detector id
+      description: The detector that matched, e.g. openai.project-key.
+    validations:
+      required: true
+  - type: textarea
+    id: shape
+    attributes:
+      label: What was matched
+      description: The redacted value, its length and what it actually is (UUID, hash, test fixture, ...).
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Where it was found
+      description: File type and surrounding context, with any secret values removed.

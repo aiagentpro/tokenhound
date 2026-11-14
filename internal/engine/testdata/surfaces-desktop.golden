@@ -1,0 +1,7 @@
+anthropic anthropic.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.config/Code/User/mcp.json line=8 surface=vscode-mcp field=servers.x.headers
+deepseek deepseek.api-key conf=medium reason=verification_off | target=machine:local:unknown kind=surface path=~/.gemini/settings.json line=3 surface=gemini-cli field=mcpServers.tool.args[1]
+groq groq.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.config/Claude/claude_desktop_config.json line=6 surface=claude-desktop field=mcpServers.search.env
+openrouter openrouter.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.config/Code/User/settings.json line=5 surface=vscode-mcp field=mcp.servers.y.env
+perplexity perplexity.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.gemini/.env line=3 surface=gemini-cli-env field=
+together together.api-key-v1 conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.jupyter/jupyter_server_config.json line=4 surface=jupyter-config field=ServerApp.token
+xai xai.api-key conf=high reason=verification_off | target=machine:local:unknown kind=surface path=~/.codeium/windsurf/mcp_config.json line=3 surface=windsurf field=mcpServers.api.headers

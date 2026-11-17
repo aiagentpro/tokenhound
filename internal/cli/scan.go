@@ -56,7 +56,7 @@ func (a *app) scanCmd() *cobra.Command {
 			"Exit codes: 0 nothing matched fail_on (default: live keys; with CI=true also a\n" +
 			"timeout warning), 1 something did, 2 usage, config or fatal error.",
 		Args:        maxOnePath,
-		Annotations: map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON},
+		Annotations: map[string]string{formatsAnnotation: reportFormats},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := "."
 			if len(args) == 1 {
@@ -218,9 +218,10 @@ func (a *app) scanOnly(cmd *cobra.Command, opts tokenhound.Options, path string)
 }
 
 // writeReport routes each format (AD-10): one format goes to stdout, or to the -o
-// file; several formats need -o <dir>, where machine formats are written as
-// tokenhound.<ext> and terminal goes to stdout. When no terminal output reaches
-// stdout, the terminal summary also goes to stderr unless --quiet.
+// file; several formats need -o <dir>, where each format is written under the file
+// name the report registry gives it (report.Lookup) and terminal, which has none,
+// goes to stdout. When no terminal output reaches stdout, the terminal summary also
+// goes to stderr unless --quiet.
 func (a *app) writeReport(rep *tokenhound.Report) error {
 	out := a.scan.output
 	termOnStdout := false
@@ -240,14 +241,18 @@ func (a *app) writeReport(rep *tokenhound.Report) error {
 			return &fatalError{msg: "could not create directory " + strconv.Quote(out)}
 		}
 		for _, f := range a.formats {
-			if f == formatTerminal {
+			info, ok := formatInfo(f)
+			if !ok {
+				return &fatalError{msg: "could not render the " + f + " report"}
+			}
+			if info.File == "" {
 				if err := a.render(&stdout, f, rep, a.termOpts(a.stdout)); err != nil {
 					return err
 				}
-				termOnStdout = true
+				termOnStdout = termOnStdout || f == formatTerminal
 				continue
 			}
-			if err := a.writeFile(filepath.Join(out, "tokenhound."+f), f, rep, a.termOpts(nil)); err != nil {
+			if err := a.writeFile(filepath.Join(out, info.File), f, rep, a.termOpts(nil)); err != nil {
 				return err
 			}
 		}

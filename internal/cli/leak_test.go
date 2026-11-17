@@ -219,6 +219,66 @@ func TestLeakEveryOutput(t *testing.T) {
 	}
 }
 
+// TestLeakReportFrom: `report --from` re-renders a saved Report of the leak corpus to
+// stdout, to the default file and as json,terminal into a directory, and no output
+// carries more of a key than its redacted form.
+func TestLeakReportFrom(t *testing.T) {
+	dir, _, keys := leakCorpus(t)
+	modes := []struct {
+		name string
+		args []string
+	}{
+		{"stdout json", []string{"--format", "json"}},
+		{"default file", nil},
+		{"json,terminal -o dir", []string{"--format", "json,terminal", "-o", "out"}},
+		{"terminal all", []string{"--format", "terminal", "--all", "-v"}},
+	}
+	for _, include := range []bool{true, false} {
+		args := []string{"scan", dir, "--format", "json", "-o", filepath.Join(t.TempDir(), "saved.json"), "--quiet"}
+		if include {
+			args = append(args, "--include-test-keys")
+		}
+		if r := runWith(t, scanDeps(t), args...); r.code != ExitOK {
+			t.Fatalf("scan code=%d stderr=%q", r.code, r.stderr)
+		}
+		saved := args[5]
+		if include && !strings.Contains(string(readFile(t, saved)), `"id": "th_`) {
+			t.Fatal("corpus produced no findings")
+		}
+		for _, m := range modes {
+			t.Run(m.name+"/include="+strconv.FormatBool(include), func(t *testing.T) {
+				cwd := inTempDir(t)
+				r := runWith(t, reportFromDeps(t), append([]string{"report", "--from", saved}, m.args...)...)
+				if r.code != ExitOK {
+					t.Fatalf("code=%d stderr=%q", r.code, r.stderr)
+				}
+				outputs := map[string]string{"stdout": r.stdout, "stderr": r.stderr}
+				err := filepath.WalkDir(cwd, func(p string, e fs.DirEntry, err error) error {
+					if err != nil || e.IsDir() {
+						return err
+					}
+					b, err := os.ReadFile(p)
+					outputs[p] = string(b)
+					return err
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if m.args == nil || slices.Contains(m.args, "-o") {
+					if len(outputs) != 3 {
+						t.Fatalf("expected one written file, got %d outputs", len(outputs)-2)
+					}
+				}
+				for where, s := range outputs {
+					if w, ok := leaks(s, keys); ok {
+						t.Errorf("%s leaks key substring %q", where, w)
+					}
+				}
+			})
+		}
+	}
+}
+
 func TestLeakDetectorSelfCheck(t *testing.T) {
 	keys := []string{"sk-proj-abcdefghijklmnopTOKENHOUNDTEST"}
 	if _, ok := leaks("chip sk-pro...TEST (37)", keys); ok {

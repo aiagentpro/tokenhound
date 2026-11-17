@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/url"
 	"os"
@@ -37,9 +38,12 @@ type fixFlags struct {
 
 // fixUsage is a `fix` usage error with the fix correct form.
 func fixUsage(format string, args ...any) error {
-	e := usageErrorf(format, args...)
-	e.(*usageError).form = fixForm
-	return e
+	return formUsage(fixForm, format, args...)
+}
+
+// formUsage is a usage error shown with the correct form form.
+func formUsage(form, format string, args ...any) error {
+	return &usageError{msg: fmt.Sprintf(format, args...), form: form}
 }
 
 func (a *app) fixCmd() *cobra.Command {
@@ -63,7 +67,7 @@ func (a *app) fixCmd() *cobra.Command {
 		},
 	}
 	f := cmd.Flags()
-	f.StringVar(&ff.from, "from", "", "read the finding from this saved JSON Report (- for standard input) instead of scanning")
+	f.StringVar(&ff.from, flagFrom, "", "read the finding from this saved JSON Report (- for standard input) instead of scanning")
 	f.BoolVar(&ff.open, "open", false, "also open the revoke page in the browser (TokenHound never revokes)")
 	a.addScanShapeFlags(f, true)
 	return cmd
@@ -80,9 +84,9 @@ func (a *app) fixArgs(ff *fixFlags) cobra.PositionalArgs {
 			return fixUsage("fix takes an id and at most one path or -, got %d arguments", len(args))
 		case !findingID.MatchString(args[0]):
 			return fixUsage("invalid finding id %q: ids are th_ followed by 16 lowercase hex digits", args[0])
-		case len(args) == 2 && cmd.Flags().Changed("from"):
+		case len(args) == 2 && cmd.Flags().Changed(flagFrom):
 			return fixUsage("--from reads a saved report; drop the path argument")
-		case cmd.Flags().Changed("from") && ff.from == "":
+		case cmd.Flags().Changed(flagFrom) && ff.from == "":
 			return fixUsage("--from needs a report file or -")
 		}
 		return nil
@@ -96,7 +100,7 @@ func (a *app) runFix(cmd *cobra.Command, ff fixFlags, args []string) error {
 		err error
 	)
 	if ff.from != "" {
-		rep, err = a.readReport(ff.from)
+		rep, err = a.readReport(ff.from, fixForm)
 	} else {
 		path := "."
 		if len(args) == 2 {
@@ -201,17 +205,18 @@ var errTooLarge = errors.New("report too large")
 // readReport reads and checks a saved Report: readable within maxReportBytes (- is
 // standard input), JSON whose meta.schema_version is an integer no newer than this
 // binary's, valid against report.v1.json, then decoded. Error messages carry only the
-// name the user gave, never file content or foreign error text (AD-3).
-func (a *app) readReport(name string) (*tokenhound.Report, error) {
+// name the user gave, never file content or foreign error text (AD-3). Usage errors
+// show form, the correct form of the calling verb.
+func (a *app) readReport(name, form string) (*tokenhound.Report, error) {
 	q := strconv.Quote(name)
 	data, err := a.readBoundedReport(name)
 	if errors.Is(err, errTooLarge) {
-		return nil, fixUsage("%s is not a valid TokenHound report (docs/schema/report.v1.json)", q)
+		return nil, formUsage(form, "%s is not a valid TokenHound report (docs/schema/report.v1.json)", q)
 	}
 	if err != nil {
-		return nil, fixUsage("cannot read report file %s", q)
+		return nil, formUsage(form, "cannot read report file %s", q)
 	}
-	invalid := fixUsage("%s is not a valid TokenHound report (docs/schema/report.v1.json)", q)
+	invalid := formUsage(form, "%s is not a valid TokenHound report (docs/schema/report.v1.json)", q)
 
 	var head struct {
 		Meta struct {
@@ -228,7 +233,7 @@ func (a *app) readReport(name string) (*tokenhound.Report, error) {
 		return nil, invalid
 	}
 	if v > tokenhound.SchemaVersion {
-		return nil, fixUsage("%s is report schema_version %d; this tokenhound reads version %d. Upgrade tokenhound.", q, v, tokenhound.SchemaVersion)
+		return nil, formUsage(form, "%s is report schema_version %d; this tokenhound reads version %d. Upgrade tokenhound.", q, v, tokenhound.SchemaVersion)
 	}
 
 	sch, err := compiledReportSchema()

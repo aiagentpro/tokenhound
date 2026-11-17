@@ -5,12 +5,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"path"
 	"slices"
 	"strings"
 	"unicode/utf16"
 	"unicode/utf8"
 
 	"github.com/spf13/cobra"
+
+	"github.com/aiagentpro/tokenhound/report"
 )
 
 // Output formats.
@@ -24,6 +27,15 @@ var formats = []string{
 	formatTerminal, formatJSON, "csv", "junit", "sarif", "gha", "gitlab",
 	"html", "card", "badge", "slack", "teams", "webhook",
 }
+
+// reportFormats is the formatsAnnotation of the verbs that render a Report (the bare
+// command, scan, agents and report): every format the report registry implements, so
+// a newly registered format works on all of them without a CLI change.
+var reportFormats = strings.Join(report.Formats(), ",")
+
+// formatInfo describes a registered Report format: its -o <dir> file name and whether
+// it is binary. It is a variable so tests can stub a binary format.
+var formatInfo = report.Lookup
 
 // formatsAnnotation is the command annotation listing the formats a verb implements,
 // comma-separated. A command without it implements terminal only.
@@ -74,6 +86,28 @@ func parseFormat(cmd *cobra.Command, value string) ([]string, error) {
 		}
 	}
 	return names, nil
+}
+
+// checkBinaryOutput rejects a binary format (for example card, a PNG) as the only
+// format of a verb with -o when -o is not set and stdout is a terminal: binary bytes
+// never go to a TTY. A redirect or -o writes them.
+func (a *app) checkBinaryOutput(cmd *cobra.Command) error {
+	if len(a.formats) != 1 {
+		return nil
+	}
+	out := cmd.Flags().Lookup(outputFlag)
+	if out == nil || out.Value.String() != "" {
+		return nil
+	}
+	info, ok := formatInfo(a.format)
+	if !ok || !info.Binary || a.deps.isTTY == nil || !a.deps.isTTY(a.stdout) {
+		return nil
+	}
+	kind := strings.ToUpper(strings.TrimPrefix(path.Ext(info.File), "."))
+	if kind == "" {
+		kind = strings.ToUpper(info.Name)
+	}
+	return usageErrorf("%s output needs -o <dir> or a redirect", kind)
 }
 
 // asciiText replaces every rune outside printable ASCII with '?', keeping newlines

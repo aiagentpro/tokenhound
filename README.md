@@ -42,6 +42,9 @@ tokenhound scan --staged               # also the staged changes (see docs/git.m
 tokenhound scan --format json          # the JSON Report on stdout, summary on stderr
 tokenhound scan --format json -o r.json             # the JSON Report to a file
 tokenhound scan --format json,terminal -o reports   # reports/tokenhound.json, summary on stdout
+tokenhound report --from r.json        # re-render a saved Report: ./tokenhound.json, no scan, no network
+tokenhound report --from r.json --format terminal   # the summary of a saved Report
+tokenhound report --format json,terminal -o reports # scan . and route like scan
 tokenhound fix th_3f9a0c1d2e4b5a69     # the fix plan of one finding (re-scans .; add a path or scan flags)
 tokenhound fix <id> --from r.json      # the fix plan from a saved JSON Report, no scan, no network
 tokenhound fix <id> --open             # also open the revoke page in your browser
@@ -56,6 +59,31 @@ tokenhound providers --surfaces        # the agent files each surface reads, per
 
 Every command accepts `--format`, `--log-format text|json` and `-v` for debug logs.
 A usage error prints one line saying what is wrong and the correct form, and exits 2.
+
+Output routing is the same for `scan`, `agents`, `report` and the bare command. One
+`--format` goes to stdout, or to the `-o` file. Several (`--format json,terminal`)
+need `-o <dir>`; each is written there under its file name and `terminal` goes to
+stdout. When stdout carries no terminal summary, the summary goes to stderr unless
+`--quiet`. Written files have mode 0600. A binary format alone needs `-o` or a
+redirect when stdout is a terminal.
+
+| Format | File under `-o <dir>` |
+| --- | --- |
+| `terminal` | stdout |
+| `json` | `tokenhound.json` |
+
+`sarif` (`tokenhound.sarif`), `gha` (`tokenhound.gha.txt`), `card` (`tokenhound.png`)
+and `badge` (`tokenhound.svg`) arrive with their stories; until then they exit 2 with
+`format <name> is not available in this version`. `--format` takes the closed list
+`terminal, json, csv, junit, sarif, gha, gitlab, html, card, badge, slack, teams,
+webhook`; any other name exits 2.
+
+`tokenhound report [path|-]` renders a Report in any of these formats. With
+`--from <file>` (`-` for standard input) it re-renders a saved JSON Report, validated
+against the schema, with no scan and no network call; otherwise it scans path with the
+same flags as `scan`. Without `--format` it writes the JSON Report to `-o` (default
+`./tokenhound.json`) and prints `Wrote <file>`. It exits 0 or 1 by `fail_on` on the
+Report and 2 for a usage error or an unreadable, invalid or newer `--from` file.
 
 The terminal summary opens with a meta line, then one headline sentence such as
 `2 live keys, $3,100 a day at risk, grade D`, then ranked rows (status word,
@@ -86,7 +114,8 @@ the https revoke URL to your OS browser. `fix` exits 0 when the plan was printed
 key) and no warning matched `fail_on.warnings`, `1` at least one did, `2` a usage
 error, an invalid config, ignore or baseline file, a path that cannot be scanned or a fatal error. Findings from generated test keys are suppressed unless
 `--include-test-keys` is given. The JSON Report follows
-[`docs/schema/report.v1.json`](docs/schema/report.v1.json).
+[`docs/schema/report.v1.json`](docs/schema/report.v1.json) (schema version 1), and every
+Report golden and end-to-end JSON output in this repository is validated against it.
 
 Silence false positives and accepted findings with a `.tokenhound-ignore` file at the
 scan root (or the file `ignore_file` names) and inline `tokenhound:allow` comments on

@@ -1,6 +1,7 @@
 package report
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -27,12 +28,9 @@ var (
 	ErrWrite = errors.New("report: write failed")
 )
 
-// Formats returns the formats Render implements, in documented order.
-func Formats() []string { return []string{FormatTerminal, FormatJSON} }
-
-// Render writes r to w in format. It is the only output path for a Report, and every
-// reporter is a pure function of r: the same Report always renders the same bytes.
-// Output is ASCII only.
+// Render writes r to w in format, one of Formats(). It is the only output path for a
+// Report, and every reporter is a pure function of r: the same Report always renders
+// the same bytes. Output is ASCII only.
 func Render(w io.Writer, format string, r *tokenhound.Report) error {
 	return RenderWith(w, format, r, TerminalOptions{})
 }
@@ -43,22 +41,15 @@ func RenderWith(w io.Writer, format string, r *tokenhound.Report, opts TerminalO
 	if r == nil {
 		return ErrNilReport
 	}
-	var (
-		b   []byte
-		err error
-	)
-	switch format {
-	case FormatJSON:
-		b, err = renderJSON(r)
-	case FormatTerminal:
-		b = []byte(renderTerminal(r, opts))
-	default:
+	f, ok := lookup(format)
+	if !ok {
 		return fmt.Errorf("%w: %q", ErrUnknownFormat, ascii(format))
 	}
-	if err != nil {
+	var buf bytes.Buffer
+	if err := f.render(&buf, r, opts); err != nil {
 		return err
 	}
-	if _, err := w.Write(b); err != nil {
+	if _, err := w.Write(buf.Bytes()); err != nil {
 		return fmt.Errorf("%w: %w", ErrWrite, err)
 	}
 	return nil

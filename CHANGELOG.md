@@ -371,5 +371,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `FailOn.NewOnly`, `CodeBaselineMissing`, `ErrInvalidBaseline`; `config.Load` fills
   `Options.Baseline` (skip with `Input.SkipBaseline`), `config.BaselinePath` and
   `config.Flags.NewOnly`; `report.TerminalOptions.NewOnly`.
+- `tokenhound report [path|-] [--from <report.json>]`: re-renders a saved Report
+  (`--from <file|->`, validated against `docs/schema/report.v1.json`; no scan and no
+  network call) or a new scan of path with the scan flags and `--new-only`, in any
+  registered format, and exits by `fail_on` on the Report (0 or 1; 2 for usage and
+  input errors). Without `--format` it writes the JSON Report to `-o` (default
+  `./tokenhound.json`, mode 0600) and prints `Wrote <file>`. Output routing is shared
+  with `scan`, `agents` and the bare command: one format goes to stdout or `-o <file>`,
+  several need `-o <dir>` and are written under each format's file name
+  (`tokenhound.json`; terminal goes to stdout), and the summary goes to stderr when
+  stdout carries no terminal output, unless `--quiet`. A binary format alone with no
+  `-o` and a terminal stdout exits 2. The report package gains a format registry:
+  `report.Lookup` and `report.FormatInfo` (name, `-o <dir>` file name, binary), and
+  `report.Formats()` and `Render` read it; SARIF, GitHub annotations, card and badge
+  register with their stories. Every JSON golden in the repository is validated
+  against `report.v1.json` or `baseline.v1.json` (`tests/schema`).
 
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

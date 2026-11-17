@@ -10,11 +10,12 @@ Where things live, and where new code goes. Follow this for every change.
 | `model/`, `report/`, `config/` | Public packages with stable contracts (types, report rendering, config resolution). |
 | `registry/` | CC0 data (providers, surfaces, spend) plus its embed package. |
 | `docs/` | Documentation, `adr/` decisions and `schema/` JSON schemas. |
-| `tools/` | Go programs used for development and CI (linters, gates, test-key generator), including the release helpers `workflowcheck` (pinned actions, least-privilege permissions), `changelogrelease` (cut and print CHANGELOG.md sections) and `releasecredits` (registry contributor credits). |
-| `scripts/` | Shell scripts only (`lint-selftest.sh`, `fuzz.sh`, `reproducible-build.sh`, `reproducible-build-selftest.sh`). |
+| `tools/` | Go programs used for development and CI (linters, gates, test-key generator), including the release helpers `workflowcheck` (pinned actions, least-privilege permissions, no npm token outside `npm-bootstrap.yml`), `changelogrelease` (cut and print CHANGELOG.md sections) and `releasecredits` (registry contributor credits). |
+| `packaging/npm/` | npm packaging (Node, no dependencies): `build.mjs` (seven packages from a release's verified archives), `publish.mjs` (publish order, re-run skip, backport tag, name bootstrap), `lib.mjs`, `templates/`, the main package source `tokenhound/` (launcher `bin/tokenhound.js` and README) and `test/` (`node --test`). Built packages go to `bin/npm/`. |
+| `scripts/` | Shell scripts only (`lint-selftest.sh`, `fuzz.sh`, `reproducible-build.sh`, `reproducible-build-selftest.sh`, `npm-e2e.sh`). |
 | `tests/` | Black-box tests that use only the public API (`tests/api`), plus future end-to-end suites. |
 | `testdata/` | Fixtures and goldens live inside the package that uses them, never at the root. |
-| `.github/` | Workflows (`ci.yml`, `codeql.yml`, `release.yml`), templates, Dependabot. |
+| `.github/` | Workflows (`ci.yml`, `codeql.yml`, `release.yml`, `npm-bootstrap.yml`), templates, Dependabot. |
 | `.goreleaser.yaml`, `release-please-config.json`, `.release-please-manifest.json` | The release chain: GoReleaser build, SBOM and signing config, and release-please config and version manifest. See `RELEASING.md`. |
 | `RELEASING.md` | How releases are cut, maintainer setup and how to verify a release. |
 

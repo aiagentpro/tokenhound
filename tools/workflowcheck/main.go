@@ -6,7 +6,11 @@
 //     references need no pin;
 //   - the top-level `permissions` is exactly `contents: read`;
 //   - write scopes (and `write-all`) appear only at job level, and a job never asks
-//     for `write-all`.
+//     for `write-all`;
+//   - no workflow other than npm-bootstrap.yml references NPM_TOKEN,
+//     NPM_BOOTSTRAP_TOKEN or NODE_AUTH_TOKEN, or gives actions/setup-node a
+//     registry-url (which writes a token .npmrc): npm publishes through OIDC trusted publishing, and the
+//     one-time bootstrap token is confined to that workflow (Story 4.5).
 //
 // Each problem is reported as "file:line: message". With no arguments it checks
 // .github/workflows/*.yml and *.yaml; with arguments it checks those files instead.
@@ -20,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -31,9 +36,13 @@ import (
 
 const workflowsDir = ".github/workflows"
 
+// npmBootstrap is the only workflow allowed to reference an npm token.
+const npmBootstrap = "npm-bootstrap.yml"
+
 var (
 	shaPin    = regexp.MustCompile(`@[0-9a-f]{40}$`)
 	digestPin = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
+	npmToken  = regexp.MustCompile(`NPM_(BOOTSTRAP_)?TOKEN|NODE_AUTH_TOKEN`)
 )
 
 func main() {
@@ -126,6 +135,7 @@ func check(name string, data []byte) ([]problem, error) {
 	if empty {
 		return []problem{{file: name, line: 1, msg: "workflow is empty"}}, nil
 	}
+	probs = append(probs, npmTokenProblems(name, data)...)
 	for _, doc := range f.Docs {
 		root := doc.Body
 		if root == nil {
@@ -160,11 +170,32 @@ func check(name string, data []byte) ([]problem, error) {
 					if msg := pinProblem(u); msg != "" {
 						add(u, "job %q: %s", jobName, msg)
 					}
+					if ref, _ := scalar(u); strings.HasPrefix(ref, "actions/setup-node@") && path.Base(name) != npmBootstrap {
+						with, _ := lookup(step, "with")
+						if r, ok := lookup(with, "registry-url"); ok {
+							add(r, "job %q: setup-node registry-url writes a token .npmrc; npm publishes with OIDC trusted publishing and only %s may use a token", jobName, npmBootstrap)
+						}
+					}
 				}
 			}
 		}
 	}
 	return probs, nil
+}
+
+// npmTokenProblems reports every line that references an npm token, unless the file
+// is npm-bootstrap.yml. It reads the raw text, so comments and expressions count too.
+func npmTokenProblems(name string, data []byte) []problem {
+	if path.Base(name) == npmBootstrap {
+		return nil
+	}
+	var probs []problem
+	for i, line := range strings.Split(string(data), "\n") {
+		for _, m := range npmToken.FindAllString(line, -1) {
+			probs = append(probs, problem{file: name, line: i + 1, msg: fmt.Sprintf("%s is referenced; npm publishes with OIDC trusted publishing and only %s may use a token", m, npmBootstrap)})
+		}
+	}
+	return probs
 }
 
 // pinProblem returns why a uses: value is not pinned, or "" when it is.

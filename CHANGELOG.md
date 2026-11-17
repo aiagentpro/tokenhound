@@ -187,6 +187,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   lint (pinned actionlint and `tools/workflowcheck`), `goreleaser check` and a
   reproducible-build check; `make workflow-check` and `make release-check` run them
   locally.
+- npm packages so `npx tokenhound` works (`packaging/npm/`): the main package
+  `tokenhound` is a launcher with no install scripts that runs the native binary from
+  one of six exact-pinned optional platform packages `tokenhound-<os>-<arch>`,
+  passing arguments, stdio, SIGINT, SIGTERM, SIGHUP and exit codes through. The
+  packages are built from the release archives after their sha256 is checked
+  against the signed `checksums.txt`, and a separate `npm-publish` release job
+  publishes them with provenance through OIDC trusted publishing (no npm token;
+  `tools/workflowcheck` rejects npm tokens outside `npm-bootstrap.yml`), skipping
+  versions already on npm and tagging backports `release-X.Y` and prereleases
+  `next`. `npm-bootstrap.yml` claims the names once. CI runs the Node tests and
+  installs the packed tarballs on every OS; `make npm-test` and
+  `make npm-install-test` run them locally.
 
 ### Changed
 

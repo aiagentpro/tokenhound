@@ -76,6 +76,98 @@ func TestCheck(t *testing.T) {
 	}
 }
 
+func TestCheckNPMToken(t *testing.T) {
+	withToken := strings.Replace(goodWorkflow, "      - run: echo hi\n",
+		"      - run: npm publish\n        env:\n          TOKEN: ${{ secrets.NPM_TOKEN }}\n", 1)
+	withBootstrap := strings.Replace(goodWorkflow, "      - run: echo hi\n",
+		"      # NPM_BOOTSTRAP_TOKEN is only for npm-bootstrap.yml\n      - run: echo hi\n", 1)
+	cases := []struct {
+		name, file, yml string
+		want            []string
+	}{
+		{"release.yml with NPM_TOKEN", ".github/workflows/release.yml", withToken,
+			[]string{".github/workflows/release.yml:17: NPM_TOKEN is referenced; npm publishes with OIDC trusted publishing and only npm-bootstrap.yml may use a token"}},
+		{"other workflow with NPM_TOKEN", "ci.yml", withToken, []string{"ci.yml:17: NPM_TOKEN is referenced"}},
+		{"bootstrap token in a comment", "release.yml", withBootstrap, []string{"release.yml:15: NPM_BOOTSTRAP_TOKEN is referenced"}},
+		{"npm-bootstrap.yml may use a token", ".github/workflows/npm-bootstrap.yml", withToken, nil},
+		{"no token", "release.yml", goodWorkflow, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check(tc.file, []byte(tc.yml))
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			if len(probs) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(probs), probs, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(probs[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, probs[i].String(), w)
+				}
+			}
+		})
+	}
+}
+
+func TestCheckNPMAuth(t *testing.T) {
+	const nodeSHA = "949feb2413d6458794dcd2491c4babbbce0c15c1"
+	step := func(body string) string {
+		return strings.Replace(goodWorkflow, "      - run: echo hi\n", body, 1)
+	}
+	cases := []struct {
+		name, file, yml string
+		want            []string
+	}{
+		{"NODE_AUTH_TOKEN", "release.yml",
+			step("      - run: npm publish\n        env:\n          NODE_AUTH_TOKEN: ${{ github.token }}\n"),
+			[]string{"release.yml:17: NODE_AUTH_TOKEN is referenced"}},
+		{"setup-node registry-url", "release.yml",
+			step("      - uses: actions/setup-node@" + nodeSHA + "\n        with:\n          registry-url: https://registry.npmjs.org\n"),
+			[]string{"release.yml:17: job \"build\": setup-node registry-url writes a token .npmrc"}},
+		{"bootstrap may use registry-url and NODE_AUTH_TOKEN", "npm-bootstrap.yml",
+			step("      - uses: actions/setup-node@" + nodeSHA + "\n        with:\n          registry-url: https://registry.npmjs.org\n      - run: npm publish\n        env:\n          NODE_AUTH_TOKEN: x\n"),
+			nil},
+		{"near miss: setup-node without registry-url", "release.yml",
+			step("      - uses: actions/setup-node@" + nodeSHA + "\n        with:\n          node-version: 22\n"), nil},
+		{"near miss: registry-url on another action", "release.yml",
+			step("      - uses: actions/setup-python@" + nodeSHA + "\n        with:\n          registry-url: https://example.test\n"), nil},
+		{"near miss: NODE_AUTH without TOKEN", "release.yml",
+			step("      - run: echo hi\n        env:\n          NODE_AUTH: x\n"), nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check(tc.file, []byte(tc.yml))
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			if len(probs) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(probs), probs, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(probs[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, probs[i].String(), w)
+				}
+			}
+		})
+	}
+}
+
+// TestRunNPMTokenFixture proves the command fails on a release.yml fixture that
+// references NPM_TOKEN.
+func TestRunNPMTokenFixture(t *testing.T) {
+	dir := t.TempDir()
+	release := filepath.Join(dir, "release.yml")
+	write(t, release, goodWorkflow+"env:\n  NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n")
+	var out, errOut bytes.Buffer
+	if code := run([]string{release}, &out, &errOut); code != 1 {
+		t.Fatalf("run(release.yml with NPM_TOKEN) = %d, want 1; out=%q", code, out.String())
+	}
+	if !strings.Contains(out.String(), "release.yml:19: NODE_AUTH_TOKEN is referenced") || !strings.Contains(out.String(), "release.yml:19: NPM_TOKEN is referenced") {
+		t.Errorf("output %q does not name the NPM_TOKEN line", out.String())
+	}
+}
+
 func TestCheckEmpty(t *testing.T) {
 	for _, yml := range []string{"", "\n\n", "# only a comment\n", "---\n# comment\n"} {
 		probs, err := check("w.yml", []byte(yml))

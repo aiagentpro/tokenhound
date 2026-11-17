@@ -40,7 +40,15 @@ build, tag or upload step. Nobody pushes tags by hand.
    draft release with `gh release upload` (GoReleaser runs with `--skip=publish`, so
    its `release.mode: keep-existing` setting does not upload anything here), set the
    notes, and finally publish the release (`gh release edit --draft=false`).
-10. Merge `main` back into `dev` after each release, so the cut `CHANGELOG.md` and the
+10. Once the release is published, the `npm-publish` job (also gated on
+    `release_created`) downloads the archives, `checksums.txt` and its bundle from the
+    release with `gh release download`, verifies the bundle with the same
+    `cosign verify-blob` identity, and runs `packaging/npm/build.mjs`, which checks
+    every archive's sha256 against `checksums.txt` before packaging the binary inside
+    it. `packaging/npm/publish.mjs` then publishes the six platform packages and the
+    main package last with `npm publish --provenance --access public` (see
+    [npm](#npm)).
+11. Merge `main` back into `dev` after each release, so the cut `CHANGELOG.md` and the
     bumped `.release-please-manifest.json` reach `dev`.
 
 To release a specific version (for example 1.0.0), add a `Release-As: 1.0.0` footer
@@ -54,6 +62,86 @@ cause and use **Re-run failed jobs** on the same workflow run: it keeps the
 release-please outputs (`release_created`, `tag_name`), so the goreleaser job runs
 again for the same tag, and uploads replace earlier assets. If the fix needs a code
 change, ship it forward as a new release. Never move, delete or force-push a tag.
+
+## npm
+
+`npx tokenhound` runs the main package `tokenhound`, a launcher with no install
+scripts and no dependencies beyond six optional platform packages
+`tokenhound-darwin-arm64`, `tokenhound-darwin-x64`, `tokenhound-linux-arm64`,
+`tokenhound-linux-x64`, `tokenhound-win32-arm64` and `tokenhound-win32-x64`, each
+pinned to the exact release version and carrying the binary from that release's
+archive. The `@tokenhound` scope stays reserved for plugins. The `npm-publish` job
+in `release.yml` runs in the protected environment `npm-publish` and authenticates
+with OIDC trusted publishing (npm 11.5.1 or later, `id-token: write`); no npm token
+is stored for it, and `tools/workflowcheck` fails if any workflow except
+`npm-bootstrap.yml` references `NPM_TOKEN`, `NPM_BOOTSTRAP_TOKEN` or
+`NODE_AUTH_TOKEN`, or gives `actions/setup-node` a `registry-url`.
+
+- **Re-runs:** a package whose version is already on npm is skipped, so
+  **Re-run failed jobs** finishes a partly published release.
+- **Backports:** a version lower than a package's current `latest` dist-tag is
+  published with `--tag release-X.Y`, so `latest` never moves backward. This takes
+  effect once release branches exist (Story 5.16); today `release.yml` runs only on
+  `main`, so every release is the newest.
+- **Prereleases:** a version such as `1.0.0-rc.1` is published under the `next`
+  dist-tag, never `latest`.
+- **Rollback:** ship forward and `npm deprecate` the bad version; never unpublish.
+
+### One-time bootstrap
+
+Trusted publishing can only be configured for a package that already exists, so the
+names are claimed once before the first release:
+
+1. On npmjs.com, create a granular access token with read and write access to
+   packages, a short expiry (one day) and no organization scope.
+2. Store it as the repository secret `NPM_BOOTSTRAP_TOKEN` (Settings, Secrets and
+   variables, Actions).
+3. Run the `npm bootstrap` workflow (`.github/workflows/npm-bootstrap.yml`, Actions
+   tab, Run workflow, from `main`; it does nothing on other branches). It publishes version `0.0.0` of each of the seven packages
+   that does not exist yet: a README pointing to this repository, no binary, no
+   scripts. It fails, publishing nothing, if every package already exists.
+4. In the repository settings (Environments), create the environment
+   `npm-publish` with required reviewers, or a deployment branch rule that allows
+   only `main`. The `npm-publish` job runs in it.
+5. For each of the seven packages on npmjs.com (package Settings, Trusted
+   publishing), add a GitHub Actions trusted publisher: organization or user
+   `aiagentpro`, repository `tokenhound`, workflow filename `release.yml`,
+   environment `npm-publish`.
+6. Delete the `NPM_BOOTSTRAP_TOKEN` secret and revoke the token on npmjs.com. Then,
+   in each package's settings, set publishing access to require two-factor
+   authentication and disallow tokens.
+7. After the first real release is published, deprecate the placeholders so nobody
+   installs them by version:
+
+   ```sh
+   for p in tokenhound tokenhound-darwin-arm64 tokenhound-darwin-x64 tokenhound-linux-arm64 tokenhound-linux-x64 tokenhound-win32-arm64 tokenhound-win32-x64; do
+     npm deprecate "$p@0.0.0" "placeholder"
+   done
+   ```
+
+### Verifying an npm release
+
+In an empty directory:
+
+```sh
+npm install tokenhound@X.Y.Z
+npm audit signatures
+npx --no-install tokenhound version
+```
+
+`npm audit signatures` must report verified registry signatures and verified
+attestations for `tokenhound` and the platform package installed for your machine.
+Each package page on npmjs.com links its provenance to the `release.yml` run that
+built it.
+
+### Testing locally
+
+`make npm-test` runs the launcher, build and publish tests (`node --test`, Node 18
+or later; skipped when node is missing). `make snapshot` followed by
+`make npm-install-test` builds the seven packages from `dist/`, packs them, installs
+this machine's platform tarball plus the main tarball into a temporary project and
+runs `npx --no-install tokenhound version` and a stdin scan. CI runs both on every
+OS. Nothing is ever published from a pull request or a local machine.
 
 ## Maintainer setup
 
@@ -70,7 +158,9 @@ change, ship it forward as a new release. Never move, delete or force-push a tag
 - Allow GitHub Actions to create pull requests (Settings, Actions, General, Workflow
   permissions).
 - No signing key, registry token or other long-lived release secret is stored:
-  cosign uses the workflow's OIDC identity.
+  cosign and npm use the workflow's OIDC identity. The only npm token ever stored
+  is the short-lived `NPM_BOOTSTRAP_TOKEN`, deleted after the one-time
+  [bootstrap](#one-time-bootstrap).
 
 ## Verifying a release
 

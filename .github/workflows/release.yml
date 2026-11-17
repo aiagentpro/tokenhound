@@ -6,7 +6,9 @@ name: Release
 # GitHub Release; the goreleaser job in the same run then builds six reproducible
 # binaries, one SPDX SBOM per archive and a cosign-signed checksums.txt, self-scans
 # dist/, verifies the signature, uploads the assets and notes, and only then publishes
-# the release, which release-please creates as a draft.
+# the release, which release-please creates as a draft. Once it is published, the
+# npm-publish job verifies the released archives against the signed checksums.txt and
+# publishes the npm packages with provenance through OIDC trusted publishing.
 # Maintainer setup and verification: RELEASING.md.
 
 on:
@@ -19,6 +21,9 @@ permissions:
 env:
   SYFT_VERSION: v1.56.0
   COSIGN_VERSION: v3.1.4
+  NODE_VERSION: "22"
+  # Trusted publishing needs npm 11.5.1 or later.
+  NPM_VERSION: 11.21.2
 
 concurrency:
   group: release
@@ -176,3 +181,51 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release edit "$TAG" --draft=false
+
+  npm-publish:
+    name: publish npm packages
+    needs: [release-please, goreleaser]
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Protected environment; each npm trusted publisher is bound to it (RELEASING.md).
+    environment: npm-publish
+    permissions:
+      contents: read # download the release assets
+      id-token: write # npm trusted publishing (OIDC) and provenance
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+      # No registry-url: the job holds no npm token; npm exchanges the OIDC token.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Upgrade npm for trusted publishing
+        run: |
+          npm install -g "npm@${NPM_VERSION}"
+          npm --version
+      - name: Download the release archives and signed checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release download "$TAG" --dir release-assets
+          --pattern '*.tar.gz' --pattern '*.zip'
+          --pattern checksums.txt --pattern checksums.txt.sigstore.json
+      - name: Verify the cosign bundle over checksums.txt
+        run: >-
+          cosign verify-blob --bundle release-assets/checksums.txt.sigstore.json
+          --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          release-assets/checksums.txt
+      - name: Build the seven packages (each archive checked against checksums.txt)
+        run: node packaging/npm/build.mjs --dist release-assets --version "${TAG#v}" --out bin/npm
+      - name: Publish platform packages, then tokenhound, with provenance
+        run: node packaging/npm/publish.mjs --out bin/npm

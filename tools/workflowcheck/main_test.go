@@ -168,6 +168,91 @@ func TestRunNPMTokenFixture(t *testing.T) {
 	}
 }
 
+func TestCheckPyPIToken(t *testing.T) {
+	const pypiSHA = "7245906fb61fa33a13554f9d5fb856fe61758086"
+	step := func(body string) string {
+		return strings.Replace(goodWorkflow, "      - run: echo hi\n", body, 1)
+	}
+	publish := "      - uses: pypa/gh-action-pypi-publish@" + pypiSHA + "\n        with:\n"
+	cases := []struct {
+		name, file, yml string
+		want            []string
+	}{
+		{"PYPI_API_TOKEN as password", "release.yml",
+			step(publish + "          password: ${{ secrets.PYPI_API_TOKEN }}\n"),
+			[]string{
+				"release.yml:17: PYPI_API_TOKEN is referenced; PyPI publishes with OIDC trusted publishing and no token",
+				"release.yml:17: job \"build\": pypa/gh-action-pypi-publish has a password",
+			}},
+		{"PYPI_TOKEN in env", "ci.yml",
+			step("      - run: twine upload dist/*\n        env:\n          TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN }}\n"),
+			[]string{"ci.yml:17: PYPI_TOKEN is referenced", "ci.yml:17: env key TWINE_PASSWORD sets a PyPI upload password"}},
+		{"TEST_PYPI_API_TOKEN in a comment", "release.yml",
+			step("      # TEST_PYPI_API_TOKEN\n      - run: echo hi\n"),
+			[]string{"release.yml:15: PYPI_API_TOKEN is referenced"}},
+		{"password from another secret", "release.yml",
+			step(publish + "          password: ${{ secrets.UPLOAD }}\n"),
+			[]string{"release.yml:17: job \"build\": pypa/gh-action-pypi-publish has a password"}},
+		{"npm-bootstrap.yml gets no PyPI exemption", "npm-bootstrap.yml",
+			step("      - run: echo ${{ secrets.PYPI_API_TOKEN }}\n"),
+			[]string{"npm-bootstrap.yml:15: PYPI_API_TOKEN is referenced"}},
+		{"lower-case pypi_api_token", "release.yml",
+			step("      - run: echo ${{ secrets.pypi_api_token }}\n"),
+			[]string{"release.yml:15: pypi_api_token is referenced"}},
+		{"mixed-case action ref with password", "release.yml",
+			step("      - uses: PyPA/gh-action-pypi-publish@" + pypiSHA + "\n        with:\n          password: ${{ secrets.UPLOAD }}\n"),
+			[]string{"release.yml:17: job \"build\": pypa/gh-action-pypi-publish has a password"}},
+		{"TWINE_PASSWORD step env", "ci.yml",
+			step("      - run: twine upload dist/*\n        env:\n          TWINE_PASSWORD: ${{ secrets.UPLOAD }}\n"),
+			[]string{"ci.yml:17: env key TWINE_PASSWORD sets a PyPI upload password"}},
+		{"INPUT_PASSWORD workflow env", "release.yml",
+			goodWorkflow + "env:\n  INPUT_PASSWORD: x\n",
+			[]string{"release.yml:19: env key INPUT_PASSWORD sets a PyPI upload password"}},
+		{"near miss: TWINE_PASSWORD_FILE and TWINE_USERNAME", "release.yml",
+			step("      - run: echo hi\n        env:\n          TWINE_USERNAME: __token__\n          TWINE_PASSWORD_FILE: x\n"), nil},
+		{"near miss: OIDC publish", "release.yml",
+			step(publish + "          packages-dir: bin/pypi/\n          skip-existing: true\n"), nil},
+		{"near miss: password on another action", "release.yml",
+			step("      - uses: docker/login-action@" + pypiSHA + "\n        with:\n          password: x\n"), nil},
+		{"near miss: PYPI without TOKEN", "release.yml",
+			step("      - run: echo hi\n        env:\n          PYPI_URL: x\n"), nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check(tc.file, []byte(tc.yml))
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			if len(probs) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(probs), probs, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(probs[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, probs[i].String(), w)
+				}
+			}
+		})
+	}
+}
+
+// TestRunPyPITokenFixture proves the command fails on a release.yml fixture that
+// passes a stored PyPI token to the publish action.
+func TestRunPyPITokenFixture(t *testing.T) {
+	dir := t.TempDir()
+	release := filepath.Join(dir, "release.yml")
+	write(t, release, strings.Replace(goodWorkflow, "      - run: echo hi\n",
+		"      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086\n        with:\n          password: ${{ secrets.PYPI_API_TOKEN }}\n", 1))
+	var out, errOut bytes.Buffer
+	if code := run([]string{release}, &out, &errOut); code != 1 {
+		t.Fatalf("run(release.yml with PYPI_API_TOKEN) = %d, want 1; out=%q", code, out.String())
+	}
+	for _, want := range []string{"release.yml:17: PYPI_API_TOKEN is referenced", "release.yml:17: job \"build\": pypa/gh-action-pypi-publish has a password"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output %q does not contain %q", out.String(), want)
+		}
+	}
+}
+
 func TestCheckEmpty(t *testing.T) {
 	for _, yml := range []string{"", "\n\n", "# only a comment\n", "---\n# comment\n"} {
 		probs, err := check("w.yml", []byte(yml))

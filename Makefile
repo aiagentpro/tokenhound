@@ -11,6 +11,7 @@ GORELEASER_VERSION    := v2.20.2
 ACTIONLINT            ?= actionlint
 ACTIONLINT_VERSION    := v1.7.12
 NODE                  ?= node
+PYTHON                ?= python3
 FUZZTIME              ?= 30s
 # Minimum statement coverage (percent) of each core package, see cover-core.
 COVER_MIN             ?= 85
@@ -20,17 +21,18 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci cross build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan fuzz cover cover-core snapshot workflow-check release-check npm-test npm-install-test tools release-tools
+.PHONY: help ci cross build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan fuzz cover cover-core snapshot workflow-check release-check npm-test npm-install-test pypi-test pypi-install-test tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
 	@echo
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-16s %s\n", $$1, $$2 }'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-18s %s\n", $$1, $$2 }'
 
 ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
-	$(MAKE) build lint lint-selftest dash-lint cross test registry-test registry-ids leak-test self-scan cover-core workflow-check npm-test
+	$(MAKE) build lint lint-selftest dash-lint cross test registry-test registry-ids leak-test self-scan cover-core workflow-check npm-test pypi-test
 	@if command -v $(GORELEASER) >/dev/null 2>&1; then $(MAKE) release-check; else echo "release-check skipped: goreleaser not found (make release-tools)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(NODE) >/dev/null 2>&1; then $(MAKE) npm-install-test; else echo "npm-install-test skipped: needs goreleaser and node (release-check leaves dist/ for it)"; fi
+	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(PYTHON) >/dev/null 2>&1 && command -v uvx >/dev/null 2>&1; then $(MAKE) pypi-install-test; else echo "pypi-install-test skipped: needs goreleaser, python3 and uvx (release-check leaves dist/ for it)"; fi
 	$(GO) mod tidy -diff
 	$(GO) mod verify
 
@@ -96,6 +98,12 @@ npm-test: ## Run the npm launcher, build and publish tests (skipped when node is
 
 npm-install-test: ## Build, pack and install the npm packages from dist/ (run make snapshot first)
 	sh scripts/npm-e2e.sh dist
+
+pypi-test: ## Run the PyPI wheel builder and launcher tests (skipped when python3 is absent)
+	@if command -v $(PYTHON) >/dev/null 2>&1; then $(PYTHON) -m unittest discover packaging/pypi/tests; else echo "pypi-test skipped: python3 not found (Python 3.9 or later runs packaging/pypi tests)"; fi
+
+pypi-install-test: ## Build, check and install the PyPI wheels from dist/ (run make snapshot first; needs uv)
+	PYTHON=$(PYTHON) sh scripts/pypi-e2e.sh dist
 
 tools: ## Install the pinned golangci-lint into GOBIN
 	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)

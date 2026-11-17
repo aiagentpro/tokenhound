@@ -8,7 +8,8 @@ name: Release
 # dist/, verifies the signature, uploads the assets and notes, and only then publishes
 # the release, which release-please creates as a draft. Once it is published, the
 # npm-publish job verifies the released archives against the signed checksums.txt and
-# publishes the npm packages with provenance through OIDC trusted publishing.
+# publishes the npm packages with provenance through OIDC trusted publishing, and the
+# pypi-publish job does the same for the PyPI wheels (PEP 740 attestations, no token).
 # Maintainer setup and verification: RELEASING.md.
 
 on:
@@ -24,6 +25,11 @@ env:
   NODE_VERSION: "22"
   # Trusted publishing needs npm 11.5.1 or later.
   NPM_VERSION: 11.21.2
+  PYTHON_VERSION: "3.13"
+  UV_VERSION: "0.13.6"
+  # Same pins as scripts/pypi-e2e.sh.
+  TWINE_VERSION: 7.0.0
+  CHECK_WHEEL_CONTENTS_VERSION: 0.6.3
 
 concurrency:
   group: release
@@ -229,3 +235,71 @@ jobs:
         run: node packaging/npm/build.mjs --dist release-assets --version "${TAG#v}" --out bin/npm
       - name: Publish platform packages, then tokenhound, with provenance
         run: node packaging/npm/publish.mjs --out bin/npm
+
+  pypi-publish:
+    name: publish PyPI wheels
+    needs: [release-please, goreleaser]
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Protected environment; the PyPI trusted publisher is bound to it (RELEASING.md).
+    environment: pypi-publish
+    permissions:
+      contents: read # download the release assets
+      id-token: write # PyPI trusted publishing (OIDC) and PEP 740 attestations
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Download the release archives and signed checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release download "$TAG" --dir release-assets
+          --pattern '*.tar.gz' --pattern '*.zip'
+          --pattern checksums.txt --pattern checksums.txt.sigstore.json
+      - name: Verify the cosign bundle over checksums.txt
+        run: >-
+          cosign verify-blob --bundle release-assets/checksums.txt.sigstore.json
+          --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          release-assets/checksums.txt
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      # The wheel version is derived from the tag: X.Y.Z, or X.Y.ZrcN for X.Y.Z-rc.N.
+      - name: Build the eight wheels (each archive checked against checksums.txt)
+        run: |
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          export SOURCE_DATE_EPOCH
+          python packaging/pypi/build_wheels.py --dist release-assets \
+            --archive-version "${TAG#v}" --out bin/pypi
+      - name: twine check and check-wheel-contents (pinned)
+        run: |
+          uvx --from "twine==${TWINE_VERSION}" twine check --strict bin/pypi/*.whl
+          uvx --from "check-wheel-contents==${CHECK_WHEEL_CONTENTS_VERSION}" check-wheel-contents bin/pypi
+      - name: Install the manylinux x86_64 wheel and check the version
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --disable-pip-version-check --no-index --no-deps bin/pypi/tokenhound-*-py3-none-manylinux_2_17_x86_64.*.whl
+          "$RUNNER_TEMP/venv/bin/tokenhound" version | tee "$RUNNER_TEMP/version.txt"
+          head -n 1 "$RUNNER_TEMP/version.txt" | grep -qx "tokenhound ${TAG#v}"
+          "$RUNNER_TEMP/venv/bin/python" -m tokenhound version | head -n 1 | grep -qx "tokenhound ${TAG#v}"
+      # No password input and no stored token: the action exchanges the OIDC token.
+      - name: Upload the wheels with PEP 740 attestations (no sdist; existing files skipped)
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: bin/pypi/
+          skip-existing: true
+          attestations: true

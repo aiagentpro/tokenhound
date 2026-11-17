@@ -82,6 +82,7 @@ node_modules/
 /packaging/pypi/**/build/
 /packaging/pypi/**/dist/
 /packaging/pypi/**/*.egg-info/
+/packaging/pypi/**/*.whl
 __pycache__/
 *.pyc
 .venv/

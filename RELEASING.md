@@ -48,7 +48,16 @@ build, tag or upload step. Nobody pushes tags by hand.
     it. `packaging/npm/publish.mjs` then publishes the six platform packages and the
     main package last with `npm publish --provenance --access public` (see
     [npm](#npm)).
-11. Merge `main` back into `dev` after each release, so the cut `CHANGELOG.md` and the
+11. In parallel, the `pypi-publish` job (also gated on `release_created`) downloads
+    and verifies the same assets the same way, runs `packaging/pypi/build_wheels.py`
+    (same sha256 check against `checksums.txt`, `SOURCE_DATE_EPOCH` set to the tag's
+    commit time, wheel version derived from the tag: `X.Y.Z`, or `X.Y.ZrcN`, `bN`,
+    `aN` for `-rc.N`, `-beta.N`, `-alpha.N`), runs the pinned `twine check --strict`
+    and `check-wheel-contents`, installs the manylinux x86_64 wheel and checks that
+    `tokenhound version` prints the tag version, and only then uploads the eight
+    wheels with `pypa/gh-action-pypi-publish`
+    through OIDC trusted publishing, with PEP 740 attestations (see [PyPI](#pypi)).
+12. Merge `main` back into `dev` after each release, so the cut `CHANGELOG.md` and the
     bumped `.release-please-manifest.json` reach `dev`.
 
 To release a specific version (for example 1.0.0), add a `Release-As: 1.0.0` footer
@@ -143,6 +152,85 @@ this machine's platform tarball plus the main tarball into a temporary project a
 runs `npx --no-install tokenhound version` and a stdin scan. CI runs both on every
 OS. Nothing is ever published from a pull request or a local machine.
 
+## PyPI
+
+`uvx tokenhound`, `pipx run tokenhound` and `pip install tokenhound` install one of
+eight `py3-none` platform wheels, each carrying the binary from that release's
+archive as the `tokenhound` script, plus a `tokenhound` package whose `__main__.py`
+only runs that binary (`python -m tokenhound`):
+
+| Wheel platform tag | Archive |
+|---|---|
+| `macosx_12_0_arm64` | `darwin_arm64` |
+| `macosx_12_0_x86_64` | `darwin_amd64` |
+| `manylinux_2_17_x86_64.manylinux2014_x86_64`, `musllinux_1_2_x86_64` | `linux_amd64` |
+| `manylinux_2_17_aarch64.manylinux2014_aarch64`, `musllinux_1_2_aarch64` | `linux_arm64` |
+| `win_amd64` | `windows_amd64` |
+| `win_arm64` | `windows_arm64` |
+
+macOS wheels need macOS 12 or later because Go 1.25 and later binaries do; older
+macOS, 32-bit ARM and other platforms get pip's "no matching distribution" instead
+of a binary that cannot start. There is no sdist, no build backend and no runtime
+dependency; wheels require Python 3.9 or later and their version equals the tag.
+The `pypi-publish` job runs in the protected environment `pypi-publish` and
+authenticates with OIDC trusted publishing (`id-token: write`); no PyPI token is
+stored, and `tools/workflowcheck` fails if any workflow references `PYPI_API_TOKEN`
+or `PYPI_TOKEN` (any case), sets a `TWINE_PASSWORD` or `INPUT_PASSWORD` env key, or
+gives `pypa/gh-action-pypi-publish` a `password`. `python -m tokenhound` runs only
+the binary its own installed distribution lists (or the scripts, user or `--target`
+directory next to it), never another `tokenhound` on PATH.
+
+- **Re-runs:** `skip-existing: true` skips wheels already on PyPI, so
+  **Re-run failed jobs** finishes a partly uploaded release and a full re-run
+  succeeds.
+- **Rollback:** ship forward and yank the bad version on pypi.org; never delete a
+  release (PyPI never accepts the same file name twice).
+
+### One-time setup: pending publisher
+
+PyPI can trust a workflow before the project exists (a pending publisher), so the
+first release creates the `tokenhound` project:
+
+1. In the repository settings (Environments), create the environment
+   `pypi-publish` with required reviewers, or a deployment branch rule that allows
+   only `main`. The `pypi-publish` job runs in it.
+2. On pypi.org, signed in as a maintainer with two-factor authentication, open
+   Account settings, Publishing, and add a pending GitHub publisher: PyPI project
+   name `tokenhound`, owner `aiagentpro`, repository `tokenhound`, workflow name
+   `release.yml`, environment name `pypi-publish`.
+3. The first release's `pypi-publish` job creates the project and turns the pending
+   publisher into a normal trusted publisher. Then add a second maintainer to the
+   project on pypi.org. No API token is ever created.
+
+### Verifying a PyPI release
+
+In an empty directory:
+
+```sh
+python3 -m pip download --no-deps --only-binary=:all: tokenhound==X.Y.Z -d wheels
+uvx pypi-attestations verify pypi --repository https://github.com/aiagentpro/tokenhound pypi:"$(basename wheels/tokenhound-*.whl)"
+uvx tokenhound@X.Y.Z version
+```
+
+`pip download` must fetch the wheel for your platform without building anything,
+`pypi-attestations` must report the PEP 740 attestation verified against this
+repository's `release.yml`, and `version` must print `tokenhound X.Y.Z`. The
+project's file pages on pypi.org also show each wheel's provenance.
+
+### Testing locally
+
+`make pypi-test` runs the builder and launcher tests (`python3 -m unittest`,
+Python 3.9 or later; skipped when python3 is missing). `make snapshot` followed by
+`make pypi-install-test` (needs uv) builds the eight wheels from `dist/` twice and
+compares the bytes, runs pinned `twine check --strict` and `check-wheel-contents`,
+installs this machine's wheel into a fresh venv and runs `tokenhound version`,
+`python -m tokenhound version`, a stdin scan, `uvx --from <wheel> tokenhound version`
+and, when pipx exists, `pipx run --spec <wheel> tokenhound version`. A snapshot
+version such as `0.0.1-snapshot+abc1234` is not PEP 440, so those wheels are
+versioned `0.0.1.dev0+abc1234`. CI runs both on every OS, the unit tests on Python
+3.9 and on the default Python. Nothing is ever uploaded from a pull request or a
+local machine.
+
 ## Maintainer setup
 
 - **The repository must be public before the first signed release.** Keyless signing
@@ -158,7 +246,7 @@ OS. Nothing is ever published from a pull request or a local machine.
 - Allow GitHub Actions to create pull requests (Settings, Actions, General, Workflow
   permissions).
 - No signing key, registry token or other long-lived release secret is stored:
-  cosign and npm use the workflow's OIDC identity. The only npm token ever stored
+  cosign, npm and PyPI use the workflow's OIDC identity. The only npm token ever stored
   is the short-lived `NPM_BOOTSTRAP_TOKEN`, deleted after the one-time
   [bootstrap](#one-time-bootstrap).
 

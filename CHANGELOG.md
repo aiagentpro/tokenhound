@@ -199,6 +199,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `next`. `npm-bootstrap.yml` claims the names once. CI runs the Node tests and
   installs the packed tarballs on every OS; `make npm-test` and
   `make npm-install-test` run them locally.
+- PyPI wheels so `uvx tokenhound`, `pipx run tokenhound` and `python -m tokenhound`
+  work (`packaging/pypi/`): `build_wheels.py` (stdlib only) turns the release
+  archives, after their sha256 is checked against the signed `checksums.txt`, into
+  eight byte-reproducible `py3-none` wheels for macOS 12 or later (arm64, x86_64),
+  manylinux 2.17 and musllinux 1.2 (x86_64, aarch64) and Windows (x64, arm64). Each
+  installs the native binary as the `tokenhound` script; the `tokenhound` package's
+  `__main__.py` only runs it with arguments and exit codes unchanged. No sdist,
+  Python 3.9 or later. A separate `pypi-publish` release job uploads them with
+  `pypa/gh-action-pypi-publish` through OIDC trusted publishing with PEP 740
+  attestations, skipping files already on PyPI (no PyPI token;
+  `tools/workflowcheck` rejects PyPI tokens and a publish `password`). CI runs the
+  Python tests on 3.9 and the default Python, `twine check`, `check-wheel-contents`
+  and installs each OS's wheel; `make pypi-test` and `make pypi-install-test` run
+  them locally.
 
 ### Changed
 

@@ -10,7 +10,11 @@
 //   - no workflow other than npm-bootstrap.yml references NPM_TOKEN,
 //     NPM_BOOTSTRAP_TOKEN or NODE_AUTH_TOKEN, or gives actions/setup-node a
 //     registry-url (which writes a token .npmrc): npm publishes through OIDC trusted publishing, and the
-//     one-time bootstrap token is confined to that workflow (Story 4.5).
+//     one-time bootstrap token is confined to that workflow (Story 4.5);
+//   - no workflow references PYPI_API_TOKEN or PYPI_TOKEN in any case (TEST_PYPI_*
+//     included), sets a TWINE_PASSWORD or INPUT_PASSWORD env key, or gives
+//     pypa/gh-action-pypi-publish a password: PyPI wheels upload through OIDC trusted
+//     publishing only (Story 4.6).
 //
 // Each problem is reported as "file:line: message". With no arguments it checks
 // .github/workflows/*.yml and *.yaml; with arguments it checks those files instead.
@@ -43,6 +47,8 @@ var (
 	shaPin    = regexp.MustCompile(`@[0-9a-f]{40}$`)
 	digestPin = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
 	npmToken  = regexp.MustCompile(`NPM_(BOOTSTRAP_)?TOKEN|NODE_AUTH_TOKEN`)
+	pypiToken = regexp.MustCompile(`(?i)PYPI_(API_)?TOKEN`)
+	pypiPass  = regexp.MustCompile(`(?i)^\s*(TWINE_PASSWORD|INPUT_PASSWORD)\s*:`)
 )
 
 func main() {
@@ -136,6 +142,7 @@ func check(name string, data []byte) ([]problem, error) {
 		return []problem{{file: name, line: 1, msg: "workflow is empty"}}, nil
 	}
 	probs = append(probs, npmTokenProblems(name, data)...)
+	probs = append(probs, pypiTokenProblems(name, data)...)
 	for _, doc := range f.Docs {
 		root := doc.Body
 		if root == nil {
@@ -176,6 +183,12 @@ func check(name string, data []byte) ([]problem, error) {
 							add(r, "job %q: setup-node registry-url writes a token .npmrc; npm publishes with OIDC trusted publishing and only %s may use a token", jobName, npmBootstrap)
 						}
 					}
+					if ref, _ := scalar(u); strings.HasPrefix(strings.ToLower(ref), "pypa/gh-action-pypi-publish@") {
+						with, _ := lookup(step, "with")
+						if p, ok := lookup(with, "password"); ok {
+							add(p, "job %q: pypa/gh-action-pypi-publish has a password; PyPI publishes with OIDC trusted publishing and no token", jobName)
+						}
+					}
 				}
 			}
 		}
@@ -193,6 +206,22 @@ func npmTokenProblems(name string, data []byte) []problem {
 	for i, line := range strings.Split(string(data), "\n") {
 		for _, m := range npmToken.FindAllString(line, -1) {
 			probs = append(probs, problem{file: name, line: i + 1, msg: fmt.Sprintf("%s is referenced; npm publishes with OIDC trusted publishing and only %s may use a token", m, npmBootstrap)})
+		}
+	}
+	return probs
+}
+
+// pypiTokenProblems reports every line that references a PyPI token or sets a
+// TWINE_PASSWORD or INPUT_PASSWORD key, in any workflow.
+// It reads the raw text, so comments and expressions count too.
+func pypiTokenProblems(name string, data []byte) []problem {
+	var probs []problem
+	for i, line := range strings.Split(string(data), "\n") {
+		for _, m := range pypiToken.FindAllString(line, -1) {
+			probs = append(probs, problem{file: name, line: i + 1, msg: fmt.Sprintf("%s is referenced; PyPI publishes with OIDC trusted publishing and no token", m)})
+		}
+		if m := pypiPass.FindStringSubmatch(line); m != nil {
+			probs = append(probs, problem{file: name, line: i + 1, msg: fmt.Sprintf("env key %s sets a PyPI upload password; PyPI publishes with OIDC trusted publishing and no token", m[1])})
 		}
 	}
 	return probs

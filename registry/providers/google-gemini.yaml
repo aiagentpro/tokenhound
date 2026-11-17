@@ -9,6 +9,7 @@ docs_url: https://ai.google.dev/gemini-api/docs/api-key
 revoke_url: https://aistudio.google.com/app/apikey
 rotate_doc: https://cloud.google.com/docs/authentication/api-keys-best-practices
 usage_url: https://aistudio.google.com/usage
+env_vars: [GEMINI_API_KEY]
 
 patterns:
   # Google API keys: AIza followed by 35 URL-safe characters.

@@ -7,6 +7,7 @@ docs_url: https://docs.x.ai/docs/overview
 revoke_url: https://console.x.ai/
 rotate_doc: https://docs.x.ai/docs/overview
 usage_url: https://console.x.ai/
+env_vars: [XAI_API_KEY]
 
 patterns:
   # API keys: xai- followed by 80 alphanumerics.

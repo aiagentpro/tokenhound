@@ -42,6 +42,16 @@
       ],
       "confidence": "high",
       "redacted": "sk-pro...a1b2 (51)",
+      "credential_parts": [
+        {
+          "name": "access_key_id",
+          "redacted": "sk-pro...a1b2 (51)"
+        },
+        {
+          "name": "secret_access_key",
+          "redacted": "abcd...yz (16)"
+        }
+      ],
       "locations": [
         {
           "target": {
@@ -93,7 +103,7 @@
         }
       ],
       "suppressed": true,
-      "suppression_reason": "test_key",
+      "suppression_reason": "test_marker",
       "new_vs_baseline": true,
       "status": "live",
       "status_reason": "verified",
@@ -139,14 +149,30 @@
       "fix_plan": {
         "steps": [
           {
+            "n": 1,
             "kind": "revoke",
-            "text": "Revoke the key.",
+            "title": "Revoke the key",
+            "detail": "Revoke the key.",
             "url": "https://platform.openai.com/api-keys"
           },
           {
+            "n": 2,
             "kind": "purge",
-            "text": "Remove the key from history.",
-            "command": "git filter-repo --path src/config.py --invert-paths"
+            "title": "Remove the key from history",
+            "command": "git filter-repo --path src/config.py --invert-paths",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "github.com/example/app",
+                  "visibility": "public"
+                },
+                "kind": "commit",
+                "path": "src/config.py",
+                "line": 3,
+                "commit": "0123456789abcdef0123456789abcdef01234567"
+              }
+            ]
           }
         ]
       }

@@ -8,6 +8,7 @@ docs_url: https://huggingface.co/docs/hub/security-tokens
 revoke_url: https://huggingface.co/settings/tokens
 rotate_doc: https://huggingface.co/docs/hub/security-tokens
 usage_url: https://huggingface.co/settings/billing
+env_vars: [HF_TOKEN]
 
 patterns:
   # User access tokens: hf_ followed by 34 alphanumerics.

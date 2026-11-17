@@ -200,3 +200,24 @@ func logLine(handler string, attrs ...slog.Attr) string {
 	slog.New(h).LogAttrs(context.Background(), slog.LevelInfo, "m", attrs...)
 	return b.String()
 }
+
+// TestSplit pins the visible prefix and suffix lengths readers of a redacted form rely
+// on, and that the redacted form shows exactly that many runes.
+func TestSplit(t *testing.T) {
+	for _, c := range []struct{ n, pre, suf int }{
+		{0, 0, 0}, {1, 0, 0}, {2, 1, 0}, {4, 1, 1}, {11, 3, 2}, {12, 4, 2}, {19, 4, 2}, {20, 6, 4}, {164, 6, 4},
+	} {
+		pre, suf := secret.Split(c.n)
+		if pre != c.pre || suf != c.suf {
+			t.Errorf("Split(%d) = %d, %d, want %d, %d", c.n, pre, suf, c.pre, c.suf)
+		}
+		if c.n == 0 {
+			continue
+		}
+		key := strings.Repeat("g", c.n)
+		want := strings.Repeat("g", pre) + "..." + strings.Repeat("g", suf) + " (" + strconv.Itoa(c.n) + ")"
+		if got := secret.New(key).Redacted(); got != want {
+			t.Errorf("Redacted of %d runes = %q, want %q", c.n, got, want)
+		}
+	}
+}

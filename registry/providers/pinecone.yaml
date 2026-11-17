@@ -8,6 +8,7 @@ docs_url: https://docs.pinecone.io/guides/projects/manage-api-keys
 revoke_url: https://app.pinecone.io/organizations/-/projects/-/keys
 rotate_doc: https://docs.pinecone.io/guides/projects/manage-api-keys
 usage_url: https://app.pinecone.io/organizations/-/billing/usage
+env_vars: [PINECONE_API_KEY]
 
 patterns:
   # API keys: pcsk_, a 6 character id, an underscore and 60 to 70 alphanumerics.

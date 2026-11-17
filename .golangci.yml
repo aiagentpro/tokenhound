@@ -48,11 +48,12 @@ linters:
         - pattern: ^httputil\.(ReverseProxy|NewSingleHostReverseProxy)$
           pkg: ^net/http/httputil$
           msg: "[AD-7 dial] network connections are opened only in internal/netx"
-        # Only internal/gitx runs processes (git), and tools/ for dev tooling. Everything
-        # else stays out so no stage can shell out.
+        # Only internal/gitx runs processes (git), internal/browser starts the OS
+        # browser opener for `fix --open`, and tools/ holds dev tooling. Everything else
+        # stays out so no stage can shell out.
         - pattern: ^exec\.(Command|CommandContext)$
           pkg: ^os/exec$
-          msg: "[AD-14 exec] processes are started only in internal/gitx and tools"
+          msg: "[AD-14 exec] processes are started only in internal/gitx, internal/browser and tools"
         # AD-3 text hygiene: foreign error text never reaches warnings or logs.
         # Matches err.Error() on the error interface and on concrete *Error types.
         - pattern: ^(error|[A-Za-z0-9_]+\.[A-Za-z0-9_]*Error)\.Error$
@@ -343,7 +344,8 @@ linters:
             - pkg: github.com/aiagentpro/tokenhound
               desc: "[spine] netx and gitx import only the model package and internal/secret"
         # Spine: report imports only the root package, the model package, the
-        # standard library and internal/netx (for alert reporters).
+        # standard library, internal/netx (for alert reporters) and the
+        # golang.org/x/image font packages (share card rendering, Story 2.11).
         report-imports:
           list-mode: strict
           files:
@@ -354,6 +356,10 @@ linters:
             - github.com/aiagentpro/tokenhound
             - github.com/aiagentpro/tokenhound/model
             - github.com/aiagentpro/tokenhound/internal/netx
+            - golang.org/x/image/font
+            - golang.org/x/image/font/opentype
+            - golang.org/x/image/font/sfnt
+            - golang.org/x/image/math/fixed
           deny:
             - pkg: github.com/aiagentpro/tokenhound/
               desc: "[spine] report imports only the root package, the model package, stdlib and internal/netx"
@@ -367,7 +373,7 @@ linters:
       - path: ^internal/netx/
         linters: [forbidigo]
         text: "AD-7 "
-      - path: ^(internal/gitx|tools)/
+      - path: ^(internal/gitx|internal/browser|tools)/
         linters: [forbidigo]
         text: "AD-14 exec"
       - path: ^internal/warnx/

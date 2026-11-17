@@ -10,6 +10,7 @@ docs_url: https://learn.microsoft.com/en-us/azure/ai-services/openai/reference
 revoke_url: https://portal.azure.com/
 rotate_doc: https://learn.microsoft.com/en-us/azure/ai-services/rotate-keys
 usage_url: https://portal.azure.com/
+env_vars: [AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT]
 
 credential:
   parts:

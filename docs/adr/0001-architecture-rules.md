@@ -66,9 +66,13 @@ Outside `internal/netx`, forbidigo bans `http.DefaultClient`, `http.DefaultTrans
 `-c core.hooksPath=<null device>`, `-c core.quotePath=false` and, for `log` and `diff`,
 `--no-ext-diff --no-textconv --no-color`; builds the child environment from a short
 allowlist plus `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0` and `GIT_PAGER=cat`; and
-validates every user-supplied ref. Outside `internal/gitx` and `scripts/`, forbidigo
-bans `exec.Command` and `exec.CommandContext` (`AD-14 exec`). A test repository with
-hostile `core.fsmonitor`, `diff.external`, textconv and hooks config proves none runs.
+validates every user-supplied ref. The one other process TokenHound starts is the OS
+browser opener of `tokenhound fix --open` (`open`, `xdg-open` or `rundll32
+url.dll,FileProtocolHandler`), in `internal/browser`, with an argument slice and only
+for an https revoke URL. Outside `internal/gitx`, `internal/browser` and `tools/`,
+forbidigo bans `exec.Command` and `exec.CommandContext` (`AD-14 exec`). A test
+repository with hostile `core.fsmonitor`, `diff.external`, textconv and hooks config
+proves none runs.
 
 ### AD-12 and AD-24: Config is resolved once, in trust tiers
 

@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"bytes"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -11,19 +13,23 @@ import (
 	"testing"
 
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
+	"github.com/aiagentpro/tokenhound/tools/testkeys/leakcheck"
 )
-
-// leakWindow is the longest run of key characters any output may contain. The
-// redacted form shows at most 6 leading and 4 trailing characters.
-const leakWindow = 10
 
 // leakCorpus writes every registry detector key (several seeds) into several files
 // plus the expanded scan fixture, and returns the corpus dir, the stdin stream and
 // every generated key.
 func leakCorpus(t *testing.T) (dir, stream string, keys []string) {
 	t.Helper()
-	reg := embeddedRegistry(t)
 	dir = t.TempDir()
+	stream, keys = leakCorpusIn(t, dir)
+	return dir, stream, keys
+}
+
+// leakCorpusIn is leakCorpus into an existing directory.
+func leakCorpusIn(t *testing.T, dir string) (stream string, keys []string) {
+	t.Helper()
+	reg := embeddedRegistry(t)
 	var all strings.Builder
 	for _, d := range reg.Detectors() {
 		for seed := uint64(1); seed <= 3; seed++ {
@@ -52,7 +58,7 @@ func leakCorpus(t *testing.T) (dir, stream string, keys []string) {
 		// decoded content reaching any output is caught.
 		keys = append(keys, templateKeys(t, seed)...)
 	}
-	return dir, all.String(), secretsOf(t, keys)
+	return all.String(), secretsOf(t, keys)
 }
 
 // secretsOf narrows each generated key to the secret a detector reports: for a
@@ -123,16 +129,23 @@ func fixtureKeys(t *testing.T, text string) []string {
 	return out
 }
 
-// leaks returns the first key substring longer than leakWindow found in s.
-func leaks(s string, keys []string) (string, bool) {
-	for _, k := range keys {
-		for i := 0; i+leakWindow+1 <= len(k); i++ {
-			if w := k[i : i+leakWindow+1]; strings.Contains(s, w) {
-				return w, true
-			}
-		}
+// leakHits returns every leak of keys in the named outputs (a PNG is also checked per
+// chunk), attributed to format. The hits name the place, never the key text.
+func leakHits(format string, outputs map[string]string, keys []string) []leakcheck.Hit {
+	ks := leakcheck.Keys(keys...)
+	var hits []leakcheck.Hit
+	for _, where := range slices.Sorted(maps.Keys(outputs)) {
+		hits = append(hits, leakcheck.CheckOutput(format, filepath.Base(where), []byte(outputs[where]), ks)...)
 	}
-	return "", false
+	return hits
+}
+
+// assertNoLeaks fails the test once per leak of keys in the named outputs.
+func assertNoLeaks(t *testing.T, label string, outputs map[string]string, keys []string) {
+	t.Helper()
+	for _, h := range leakHits(label, outputs, keys) {
+		t.Errorf("%s", h)
+	}
 }
 
 func TestLeakEveryOutput(t *testing.T) {
@@ -141,23 +154,35 @@ func TestLeakEveryOutput(t *testing.T) {
 		t.Fatalf("corpus has %d keys", len(keys))
 	}
 	type mode struct {
-		name string
-		args []string
-		out  string // "dir": -o <dir>; "file": -o <file>; "": no -o
+		name  string
+		args  []string
+		out   string // "dir": -o <dir>; "file": -o <file>; "": no -o
+		files int    // files written under -o
+		env   map[string]string
 	}
 	modes := []mode{
-		{"json", []string{"--format", "json"}, ""},
-		{"terminal", []string{"--format", "terminal"}, ""},
-		{"json,terminal -o dir", []string{"--format", "json,terminal"}, "dir"},
-		{"json -o file", []string{"--format", "json"}, "file"},
-		{"json log-format json", []string{"--format", "json", "--log-format", "json"}, ""},
+		{"json", []string{"--format", "json"}, "", 0, nil},
+		{"terminal", []string{"--format", "terminal"}, "", 0, nil},
+		{"json,terminal -o dir", []string{"--format", "json,terminal"}, "dir", 1, nil},
+		{"json -o file", []string{"--format", "json"}, "file", 1, nil},
+		{"json log-format json", []string{"--format", "json", "--log-format", "json"}, "", 0, nil},
+		{"card piped", []string{"--format", "card"}, "", 0, nil},
+		{"card -o file", []string{"--format", "card", "--card-label", "label"}, "file", 1, nil},
+		{"badge", []string{"--format", "badge"}, "", 0, nil},
+		{"badge -o file", []string{"--format", "badge"}, "file", 1, nil},
+		{"json,card,badge -o dir", []string{"--format", "json,card,badge"}, "dir", 3, nil},
+		{"sarif", []string{"--format", "sarif"}, "", 0, nil},
+		{"sarif -o file", []string{"--format", "sarif"}, "file", 1, nil},
+		{"gha", []string{"--format", "gha"}, "", 0, nil},
+		{"gha,terminal -o dir", []string{"--format", "gha,terminal"}, "dir", 1, nil},
+		{"GITHUB_ACTIONS terminal", nil, "", 0, map[string]string{"GITHUB_ACTIONS": "true"}},
 	}
 	for _, target := range []string{"dir", "stdin"} {
 		for _, m := range modes {
 			for _, include := range []bool{true, false} {
 				name := target + "/" + m.name + "/include=" + strconv.FormatBool(include)
 				t.Run(name, func(t *testing.T) {
-					d := scanDeps(t)
+					d := withEnv(scanDeps(t), m.env)
 					args := []string{"scan", dir, "-v"}
 					if target == "stdin" {
 						d.stdin = strings.NewReader(stream)
@@ -177,7 +202,15 @@ func TestLeakEveryOutput(t *testing.T) {
 					if outPath != "" {
 						args = append(args, "-o", outPath)
 					}
-					r := runWith(t, d, args...)
+					var out, errOut bytes.Buffer
+					code := run(args, &out, &errOut, d)
+					r := result{code: code, stdout: out.String(), stderr: errOut.String()}
+					// stdout carries a PNG for the piped card; every text stream is ASCII.
+					if slices.Contains(m.args, "card") {
+						assertASCII(t, args, result{stderr: r.stderr})
+					} else {
+						assertASCII(t, args, r)
+					}
 					if r.code != ExitOK {
 						t.Fatalf("code=%d stderr=%q", r.code, r.stderr)
 					}
@@ -185,8 +218,14 @@ func TestLeakEveryOutput(t *testing.T) {
 					if !strings.Contains(all, "TokenHound 1.2.3") && !strings.Contains(all, `"id": "th_`) {
 						t.Fatalf("no report was printed:\n%s", all)
 					}
-					if include && strings.Contains(all, "TokenHound 1.2.3") && !strings.Contains(all, "NOT VERIFIED") {
+					if include && strings.Contains(all, "TokenHound 1.2.3") && !strings.Contains(all, "UNVER") {
 						t.Fatalf("corpus produced no finding rows:\n%s", all)
+					}
+					if include && m.args == nil && !strings.Contains(r.stdout, "\n::warning ") {
+						t.Fatalf("GITHUB_ACTIONS=true printed no gha lines:\n%s", r.stdout)
+					}
+					if include && m.name == "gha" && !strings.HasPrefix(r.stdout, "::warning ") {
+						t.Fatalf("--format gha printed no gha lines:\n%s", r.stdout)
 					}
 					outputs := map[string]string{"stdout": r.stdout, "stderr": r.stderr}
 					if outPath != "" {
@@ -204,27 +243,80 @@ func TestLeakEveryOutput(t *testing.T) {
 						if err != nil {
 							t.Fatalf("read written output: %v", err)
 						}
-						if len(outputs) != 3 {
-							t.Fatalf("expected one written file, got %d outputs", len(outputs)-2)
+						if len(outputs) != 2+m.files {
+							t.Fatalf("expected %d written files, got %d", m.files, len(outputs)-2)
 						}
 					}
-					for where, s := range outputs {
-						if w, ok := leaks(s, keys); ok {
-							t.Errorf("%s leaks key substring %q", where, w)
-						}
-					}
+					// A PNG is checked as raw bytes and again per chunk payload.
+					assertNoLeaks(t, m.name, outputs, keys)
 				})
 			}
 		}
 	}
 }
 
+// TestLeakReportFrom: `report --from` re-renders a saved Report of the leak corpus to
+// stdout, to the default file and as json,terminal into a directory, and no output
+// carries more of a key than its redacted form.
+func TestLeakReportFrom(t *testing.T) {
+	dir, _, keys := leakCorpus(t)
+	modes := []struct {
+		name string
+		args []string
+	}{
+		{"stdout json", []string{"--format", "json"}},
+		{"default file", nil},
+		{"json,terminal -o dir", []string{"--format", "json,terminal", "-o", "out"}},
+		{"terminal all", []string{"--format", "terminal", "--all", "-v"}},
+	}
+	for _, include := range []bool{true, false} {
+		args := []string{"scan", dir, "--format", "json", "-o", filepath.Join(t.TempDir(), "saved.json"), "--quiet"}
+		if include {
+			args = append(args, "--include-test-keys")
+		}
+		if r := runWith(t, scanDeps(t), args...); r.code != ExitOK {
+			t.Fatalf("scan code=%d stderr=%q", r.code, r.stderr)
+		}
+		saved := args[5]
+		if include && !strings.Contains(string(readFile(t, saved)), `"id": "th_`) {
+			t.Fatal("corpus produced no findings")
+		}
+		for _, m := range modes {
+			t.Run(m.name+"/include="+strconv.FormatBool(include), func(t *testing.T) {
+				cwd := inTempDir(t)
+				r := runWith(t, reportFromDeps(t), append([]string{"report", "--from", saved}, m.args...)...)
+				if r.code != ExitOK {
+					t.Fatalf("code=%d stderr=%q", r.code, r.stderr)
+				}
+				outputs := map[string]string{"stdout": r.stdout, "stderr": r.stderr}
+				err := filepath.WalkDir(cwd, func(p string, e fs.DirEntry, err error) error {
+					if err != nil || e.IsDir() {
+						return err
+					}
+					b, err := os.ReadFile(p)
+					outputs[p] = string(b)
+					return err
+				})
+				if err != nil {
+					t.Fatal(err)
+				}
+				if m.args == nil || slices.Contains(m.args, "-o") {
+					if len(outputs) != 3 {
+						t.Fatalf("expected one written file, got %d outputs", len(outputs)-2)
+					}
+				}
+				assertNoLeaks(t, m.name, outputs, keys)
+			})
+		}
+	}
+}
+
 func TestLeakDetectorSelfCheck(t *testing.T) {
-	keys := []string{"sk-proj-abcdefghijklmnopTOKENHOUNDTEST"}
-	if _, ok := leaks("chip sk-pro...TEST (37)", keys); ok {
+	keys := []string{"sk-proj-abcdefghijklmnoTOKENHOUNDTEST"}
+	if hits := leakHits("self", map[string]string{"stdout": "chip sk-pro...TEST (37)"}, keys); len(hits) != 0 {
 		t.Error("redacted form flagged as a leak")
 	}
-	if _, ok := leaks("x sk-proj-abcd x", keys); !ok {
+	if hits := leakHits("self", map[string]string{"stdout": "x sk-proj-abc x"}, keys); len(hits) != 1 {
 		t.Error("11-character key substring not flagged")
 	}
 	if got := fixtureKeys(t, `A="`+keys[0]+`", B=plain`); len(got) != 1 || got[0] != keys[0] {
@@ -296,10 +388,8 @@ func TestLeakShellHistoryAndAgents(t *testing.T) {
 				if include && !strings.Contains(r.stdout+r.stderr, "shell-history") && !strings.Contains(r.stdout+r.stderr, "~/.") {
 					t.Errorf("%v: no surface location in the output", args)
 				}
+				assertNoLeaks(t, strings.Join(args, " "), outputs, keys)
 				for where, s := range outputs {
-					if w, ok := leaks(s, keys); ok {
-						t.Errorf("%v: %s leaks key substring %q", args, where, w)
-					}
 					if strings.Contains(s, marker) {
 						t.Errorf("%v: %s shows command text", args, where)
 					}

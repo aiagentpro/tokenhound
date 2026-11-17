@@ -1,0 +1,62 @@
+{
+  "steps": [
+    {
+      "n": 1,
+      "kind": "revoke",
+      "title": "Revoke the key",
+      "detail": "Revoke it at the service that issued it."
+    },
+    {
+      "n": 2,
+      "kind": "replace",
+      "title": "Replace the key everywhere it is used",
+      "detail": "Create a new key and update every location below.",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example",
+            "visibility": "private"
+          },
+          "kind": "commit",
+          "path": "src/config.py",
+          "line": 7,
+          "commit": "8c1e2f0"
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "kind": "purge",
+      "title": "Purge the key from git history",
+      "detail": "Save these lines as tokenhound-purge-th_3333333333333333.txt:\nregex:a8Kx2Q[A-Za-z0-9+/=_.~-]{22}m4Zt==>TOKENHOUND_REMOVED_generic\nThen run the command. Rewriting history needs a force-push, and every collaborator must re-clone.",
+      "command": "git filter-repo --replace-text tokenhound-purge-th_3333333333333333.txt",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example",
+            "visibility": "private"
+          },
+          "kind": "commit",
+          "path": "src/config.py",
+          "line": 7,
+          "commit": "8c1e2f0"
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "kind": "check_usage",
+      "title": "Check usage for abuse",
+      "detail": "Check usage at the service that issued it."
+    },
+    {
+      "n": 5,
+      "kind": "scopekeeper",
+      "title": "Replace the raw key with a ScopeKeeper credential",
+      "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+      "url": "https://github.com/aiagentpro/scopekeeper"
+    }
+  ]
+}

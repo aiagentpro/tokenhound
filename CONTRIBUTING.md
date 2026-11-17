@@ -102,6 +102,10 @@ Rules the schema and loader enforce:
   skipped with a `registry_entry_skipped` warning.
 - Links (`docs_url`, `revoke_url`, `rotate_doc`, `usage_url`) are `https` URLs.
   TokenHound never calls revoke or rotate URLs; it only shows them.
+- `env_vars` (optional) lists the conventional environment variable names of the
+  key (`^[A-Z][A-Z0-9_]*$`, unique), one per credential part in part order for a
+  multi-part credential. Fix plans suggest them in the replace step.
+- `snapshot.yaml` holds `links.scopekeeper`, the https link that ends every fix plan.
 - Files whose names start with `_` are never embedded or loaded.
 
 ### Test keys
@@ -119,6 +123,15 @@ go run ./tools/testkeys fixture.tmpl      # expand a template to stdout
 ```
 
 The same seed gives byte-identical output on every OS. Never commit the output.
+
+### Leak gate
+
+`make leak-test` runs every `TestLeak*` test. Its cross-reporter harness
+(`internal/cli/leakgate_test.go`) iterates `report.Formats()`, so a new format is
+covered automatically (and the gate fails if it renders no output from a Report with
+findings). Every output goes through `tools/testkeys/leakcheck`, which flags more of a
+key than its redacted form raw, JSON-escaped, URL-encoded or base64-encoded. New
+output kinds (alerts, archives, image sources) extend the harness corpus.
 
 ## Licensing
 

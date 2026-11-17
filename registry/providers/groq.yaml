@@ -7,6 +7,7 @@ docs_url: https://console.groq.com/docs/quickstart
 revoke_url: https://console.groq.com/keys
 rotate_doc: https://console.groq.com/docs/quickstart
 usage_url: https://console.groq.com/settings/usage
+env_vars: [GROQ_API_KEY]
 
 patterns:
   # API keys: gsk_ followed by 52 alphanumerics.

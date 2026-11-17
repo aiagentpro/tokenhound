@@ -8,6 +8,7 @@ docs_url: https://jina.ai/api-dashboard/
 revoke_url: https://jina.ai/api-dashboard/key-manager
 rotate_doc: https://jina.ai/api-dashboard/key-manager
 usage_url: https://jina.ai/api-dashboard/usage
+env_vars: [JINA_API_KEY]
 
 patterns:
   # API keys: jina_ followed by 60 to 70 alphanumerics.

@@ -25,7 +25,9 @@ import (
 // the scan is stopping) with a finding-detected event; later sightings only add
 // locations to the dedupe record, with a location-added event each. After the engine
 // barrier, Merged(first-sight id) returns the detect-owned fields of a finding with
-// every location, computed from the best winner over every sighting.
+// every location, computed from the best winner over every sighting, and MergedCtx
+// its suppression context with the inline allow facts of every location. Detect only
+// records facts; it never sets Suppressed.
 //
 // Begin starts a Batch: one source chunk plus every chunk decoded from it. Parts of a
 // multi-part credential are paired only within one Batch, at End; Detect equals
@@ -36,6 +38,10 @@ type Detector interface {
 	Detect(ctx context.Context, c candidate.Chunk, emit func(candidate.Candidate) bool, event func(model.Event))
 	Begin() Batch
 	Merged(id string) (model.Finding, bool)
+	// MergedCtx returns the suppression context of the finding forwarded under the
+	// first-sight id, merged over every sighting: the test marker, the first-sight id
+	// and the inline allow facts of every location Merged returns.
+	MergedCtx(id string) (candidate.SuppressCtx, bool)
 }
 
 // Batch detects in the chunks of one source chunk. Detect handles one chunk (the
@@ -127,6 +133,9 @@ type record struct {
 	names     []string        // part names; nil for a single-part key
 	unpaired  bool
 	ctx       candidate.SuppressCtx
+	// allows holds the inline allow facts by place, merged over every sighting; a
+	// file location that collapses into a surface location keeps its facts.
+	allows map[placeKey]allowFact
 }
 
 // Pattern is the registry pattern detector.
@@ -267,6 +276,7 @@ generic:
 		return
 	}
 	lines := v.lineIndex()
+	marked := bytes.Contains(v.root, []byte(allowMarker))
 	for _, raw := range order {
 		g := groups[raw]
 		starts := make([]int, 0, len(g.starts))
@@ -276,17 +286,21 @@ generic:
 		slices.Sort(starts)
 		locs := make([]model.Location, len(starts))
 		lineNos := make([]int, len(starts))
+		allows := make([]allowFact, len(starts))
 		for i, s := range starts {
 			loc := c.Location
 			loc.Line, loc.Column = lines.position(v.root, s)
 			locs[i] = loc
 			lineNos[i] = loc.Line
+			if marked {
+				allows[i] = allowAt(v.root, s)
+			}
 		}
 		if ref, ok := p.parts[g.winner.id]; ok {
-			b.buffer(ref, g, starts, lineNos, locs, c.Location)
+			b.buffer(ref, g, starts, lineNos, locs, allows, c.Location)
 			continue
 		}
-		if !p.record(credential{parts: []string{g.raw}, winner: g.winner, matched: g.matched}, locs, emit, event) {
+		if !p.record(credential{parts: []string{g.raw}, winner: g.winner, matched: g.matched}, locs, allows, emit, event) {
 			b.stopped = true
 			return
 		}
@@ -366,9 +380,10 @@ type credential struct {
 	unpaired bool
 }
 
-// record merges one credential into the dedupe map. It emits a candidate on first
-// sight and returns false when emit reports that the scan is stopping.
-func (p *Pattern) record(cr credential, locs []model.Location, emit func(candidate.Candidate) bool, event func(model.Event)) bool {
+// record merges one credential into the dedupe map, with the inline allow fact of
+// each location (allows is parallel to locs). It emits a candidate on first sight and
+// returns false when emit reports that the scan is stopping.
+func (p *Pattern) record(cr credential, locs []model.Location, allows []allowFact, emit func(candidate.Candidate) bool, event func(model.Event)) bool {
 	h := sha256.Sum256([]byte(strings.Join(cr.parts, "\x00")))
 
 	p.mu.Lock()
@@ -393,6 +408,7 @@ func (p *Pattern) record(cr credential, locs []model.Location, emit func(candida
 			names:     slices.Clone(cr.names),
 			unpaired:  cr.unpaired,
 			ctx:       candidate.SuppressCtx{TestMarker: marker},
+			allows:    map[placeKey]allowFact{},
 		}
 		p.records[h] = rec
 		p.byFirst[rec.firstID] = rec
@@ -402,14 +418,20 @@ func (p *Pattern) record(cr credential, locs []model.Location, emit func(candida
 	for d := range cr.matched {
 		rec.matched[d] = true
 	}
-	for _, l := range locs {
+	for i, l := range locs {
 		if rec.add(l) {
 			added = append(added, l)
+		}
+		if i < len(allows) && !allows[i].zero() {
+			k := placeOf(l)
+			f := rec.allows[k]
+			f.merge(allows[i])
+			rec.allows[k] = f
 		}
 	}
 	var cand candidate.Candidate
 	if !seen {
-		cand = candidate.Candidate{Finding: rec.finding(locs[:1]), Key: rec.parts[0], Unpaired: rec.unpaired, Ctx: rec.ctx}
+		cand = candidate.Candidate{Finding: rec.finding(locs[:1]), Key: rec.parts[0], Unpaired: rec.unpaired, Ctx: rec.firstCtx(locs[0])}
 		if rec.names != nil {
 			cand.Parts = make([]candidate.Part, len(rec.parts))
 			for i, k := range rec.parts {
@@ -498,15 +520,73 @@ func (r *record) finding(locs []model.Location) model.Finding {
 	for i, k := range r.parts {
 		raws[i] = k.Reveal()
 	}
-	return model.Finding{
-		ID:            Fingerprint(r.winner.provider, raws...),
-		Provider:      r.winner.provider,
-		Detector:      r.winner.id,
-		AlsoMatchedBy: also,
-		Confidence:    r.winner.confidence,
-		Redacted:      r.redacted,
-		Locations:     locs,
+	var parts []model.CredentialPart
+	if r.names != nil {
+		parts = make([]model.CredentialPart, len(r.parts))
+		for i, k := range r.parts {
+			parts[i] = model.CredentialPart{Name: r.names[i], Redacted: k.Redacted()}
+		}
 	}
+	return model.Finding{
+		ID:              Fingerprint(r.winner.provider, raws...),
+		Provider:        r.winner.provider,
+		Detector:        r.winner.id,
+		AlsoMatchedBy:   also,
+		Confidence:      r.winner.confidence,
+		Redacted:        r.redacted,
+		CredentialParts: parts,
+		Locations:       locs,
+	}
+}
+
+// firstCtx is the suppression context of the candidate emitted on first sight: the
+// test marker, the first-sight id and the inline allow fact of its first location.
+// Call with p.mu held.
+func (r *record) firstCtx(first model.Location) candidate.SuppressCtx {
+	ctx := candidate.SuppressCtx{TestMarker: r.ctx.TestMarker, FirstID: r.firstID}
+	if f, ok := r.allows[placeOf(first)]; ok {
+		a := locationAllow(first, f)
+		ctx.Allows = []candidate.LocationAllow{a}
+		ctx.InlineAllow = a.Covers(r.firstID)
+	}
+	return ctx
+}
+
+// MergedCtx returns the suppression context of the finding forwarded under the
+// first-sight id: the test marker, the first-sight id and the inline allow fact of
+// every location Merged returns that has one, in the same order. InlineAllow is set
+// when at least one location is covered for the first-sight or the final id.
+func (p *Pattern) MergedCtx(id string) (candidate.SuppressCtx, bool) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	rec, ok := p.byFirst[id]
+	if !ok {
+		return candidate.SuppressCtx{}, false
+	}
+	ctx := candidate.SuppressCtx{TestMarker: rec.ctx.TestMarker, FirstID: rec.firstID}
+	if len(rec.allows) == 0 {
+		return ctx, true
+	}
+	final := rec.finding(nil).ID
+	for _, l := range rec.sortedLocations() {
+		if f, ok := rec.allows[placeOf(l)]; ok {
+			a := locationAllow(l, f)
+			ctx.Allows = append(ctx.Allows, a)
+			ctx.InlineAllow = ctx.InlineAllow || a.Covers(rec.firstID, final)
+		}
+	}
+	return ctx, true
+}
+
+// sortedLocations returns every location of the record in compareLocation order.
+// Call with p.mu held.
+func (r *record) sortedLocations() []model.Location {
+	locs := make([]model.Location, 0, len(r.locations))
+	for l := range r.locations {
+		locs = append(locs, l)
+	}
+	slices.SortFunc(locs, compareLocation)
+	return locs
 }
 
 // Merged returns the detect-owned fields of the finding forwarded under the first-sight
@@ -520,12 +600,7 @@ func (p *Pattern) Merged(id string) (model.Finding, bool) {
 	if !ok {
 		return model.Finding{}, false
 	}
-	locs := make([]model.Location, 0, len(rec.locations))
-	for l := range rec.locations {
-		locs = append(locs, l)
-	}
-	slices.SortFunc(locs, compareLocation)
-	return rec.finding(locs), true
+	return rec.finding(rec.sortedLocations()), true
 }
 
 // compareLocation is a total order on locations, so Merged is deterministic. The engine

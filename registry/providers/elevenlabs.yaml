@@ -8,6 +8,7 @@ docs_url: https://elevenlabs.io/docs/api-reference/authentication
 revoke_url: https://elevenlabs.io/app/settings/api-keys
 rotate_doc: https://elevenlabs.io/docs/api-reference/authentication
 usage_url: https://elevenlabs.io/app/subscription
+env_vars: [ELEVENLABS_API_KEY]
 
 patterns:
   # API keys: sk_ followed by 48 lowercase hex characters.

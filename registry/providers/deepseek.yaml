@@ -7,6 +7,7 @@ docs_url: https://api-docs.deepseek.com/
 revoke_url: https://platform.deepseek.com/api_keys
 rotate_doc: https://api-docs.deepseek.com/
 usage_url: https://platform.deepseek.com/usage
+env_vars: [DEEPSEEK_API_KEY]
 
 patterns:
   # API keys: sk- followed by 32 lowercase hex characters.

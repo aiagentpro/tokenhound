@@ -75,10 +75,12 @@ type partOcc struct {
 	starts  map[int]partPos
 }
 
-// partPos is one occurrence of a part: its root line and its location.
+// partPos is one occurrence of a part: its root line, its location and its inline
+// allow fact.
 type partPos struct {
-	line int
-	loc  model.Location
+	line  int
+	loc   model.Location
+	allow allowFact
 }
 
 // scopeKey returns the pairing scope of a chunk at loc: the whole batch for
@@ -93,7 +95,7 @@ func scopeKey(pairing string, loc model.Location) string {
 
 // buffer adds the occurrences of one group whose winner is a credential part. A part
 // that fills a verify URL placeholder is discarded when it is not a valid label.
-func (b *batch) buffer(ref partRef, g *group, starts, lines []int, locs []model.Location, at model.Location) {
+func (b *batch) buffer(ref partRef, g *group, starts, lines []int, locs []model.Location, allows []allowFact, at model.Location) {
 	if ref.spec.label[ref.index] && !registry.ValidLabel(g.raw) {
 		return
 	}
@@ -113,7 +115,7 @@ func (b *batch) buffer(ref partRef, g *group, starts, lines []int, locs []model.
 	}
 	for i, s := range starts {
 		if _, ok := o.starts[s]; !ok {
-			o.starts[s] = partPos{line: lines[i], loc: locs[i]}
+			o.starts[s] = partPos{line: lines[i], loc: locs[i], allow: allows[i]}
 		}
 	}
 }
@@ -186,17 +188,19 @@ func (b *batch) End(ctx context.Context, emit func(candidate.Candidate) bool, ev
 			return
 		}
 		for _, cr := range pair(byScope[k]) {
-			if !b.p.record(cr.credential, cr.locs, emit, event) {
+			if !b.p.record(cr.credential, cr.locs, cr.allows, emit, event) {
 				return
 			}
 		}
 	}
 }
 
-// paired is one credential produced by pairing, with the primary's locations.
+// paired is one credential produced by pairing, with the primary's locations and
+// their inline allow facts.
 type paired struct {
 	credential
-	locs []model.Location
+	locs   []model.Location
+	allows []allowFact
 }
 
 // pair pairs the occurrences of one provider in one scope. The result depends only
@@ -281,10 +285,12 @@ func pair(occs []*partOcc) []paired {
 			}
 		}
 		locs := make([]model.Location, 0, len(pr.starts))
+		allows := make([]allowFact, 0, len(pr.starts))
 		for _, s := range pr.sortedStarts() {
 			locs = append(locs, pr.starts[s].loc)
+			allows = append(allows, pr.starts[s].allow)
 		}
-		out = append(out, paired{credential: cr, locs: locs})
+		out = append(out, paired{credential: cr, locs: locs, allows: allows})
 	}
 	return out
 }

@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"io/fs"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -15,6 +17,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/report"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
+	"github.com/aiagentpro/tokenhound/tools/testkeys/leakcheck"
 )
 
 // TestLeakSurfaceScan scans a fake home with generated keys in every Claude Code file
@@ -98,19 +101,25 @@ func TestLeakSurfaceScan(t *testing.T) {
 	if !strings.Contains(outputs["terminal"], "claude-code") && !strings.Contains(outputs["terminal"], "~/.claude") {
 		t.Errorf("terminal summary does not show the surface location:\n%s", outputs["terminal"])
 	}
+	assertNoKeyLeak(t, outputs, keys)
 	for where, s := range outputs {
-		for _, k := range keys {
-			for i := 0; i+11 <= len(k); i++ {
-				if strings.Contains(s, k[i:i+11]) {
-					t.Errorf("%s leaks key substring %q", where, k[i:i+11])
-					break
-				}
-			}
-		}
 		for _, content := range []string{"set up the project please", "Reading the env file", "bedrock-mcp", "numStartups", "this line is not json"} {
 			if strings.Contains(s, content) {
 				t.Errorf("%s shows file content %q", where, content)
 			}
+		}
+	}
+}
+
+// assertNoKeyLeak fails once per place an output holds more of a key than its
+// redacted form (raw or encoded); the message names the output, offset and encoding,
+// never the key text.
+func assertNoKeyLeak(t *testing.T, outputs map[string]string, keys []string) {
+	t.Helper()
+	ks := leakcheck.Keys(keys...)
+	for _, where := range slices.Sorted(maps.Keys(outputs)) {
+		for _, h := range leakcheck.Check("engine", where, []byte(outputs[where]), ks) {
+			t.Errorf("%s", h)
 		}
 	}
 }
@@ -206,15 +215,8 @@ func TestLeakNotebookAndMCPScan(t *testing.T) {
 	if !strings.Contains(outputs["json"], `"cell": 3`) {
 		t.Errorf("the JSON report lacks the notebook cell:\n%s", outputs["json"])
 	}
+	assertNoKeyLeak(t, outputs, keys)
 	for where, s := range outputs {
-		for _, k := range keys {
-			for i := 0; i+11 <= len(k); i++ {
-				if strings.Contains(s, k[i:i+11]) {
-					t.Errorf("%s leaks key substring %q", where, k[i:i+11])
-					break
-				}
-			}
-		}
 		for _, content := range []string{"client_key", "first line", "corrupt notebook text", "mcp.example.invalid"} {
 			if strings.Contains(s, content) {
 				t.Errorf("%s shows file content %q", where, content)

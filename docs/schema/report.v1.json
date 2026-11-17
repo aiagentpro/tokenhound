@@ -133,12 +133,24 @@
     "fix_step": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "text"],
+      "required": ["n", "kind", "title"],
       "properties": {
-        "kind": {"type": "string"},
-        "text": {"type": "string"},
+        "n": {"type": "integer", "minimum": 1},
+        "kind": {"enum": ["revoke", "replace", "purge", "check_usage", "scopekeeper"]},
+        "title": {"type": "string"},
+        "detail": {"type": "string"},
         "url": {"type": "string"},
-        "command": {"type": "string"}
+        "command": {"type": "string"},
+        "locations": {"type": "array", "items": {"$ref": "#/$defs/location"}}
+      }
+    },
+    "credential_part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "redacted"],
+      "properties": {
+        "name": {"type": "string"},
+        "redacted": {"type": "string"}
       }
     },
     "fix_plan": {
@@ -160,10 +172,11 @@
         "also_matched_by": {"type": "array", "items": {"type": "string"}},
         "confidence": {"$ref": "#/$defs/confidence"},
         "redacted": {"type": "string"},
+        "credential_parts": {"type": "array", "items": {"$ref": "#/$defs/credential_part"}},
         "locations": {"type": "array", "items": {"$ref": "#/$defs/location"}},
         "suppressed": {"type": "boolean"},
-        "suppression_reason": {"type": "string"},
-        "new_vs_baseline": {"type": "boolean"},
+        "suppression_reason": {"type": "string", "enum": ["ignore_id", "ignore_detector", "ignore_path", "ignore_loc", "inline_allow", "test_marker", "imported_allowlist"]},
+        "new_vs_baseline": {"type": "boolean", "description": "Set on unsuppressed findings when a baseline is loaded: false when the final id is in the baseline, true otherwise. Absent when no baseline is loaded and on suppressed findings."},
         "status": {"$ref": "#/$defs/status"},
         "status_reason": {"type": "string"},
         "verified": {"type": "boolean"},
@@ -184,7 +197,7 @@
       "additionalProperties": false,
       "required": ["code", "location", "detail_code"],
       "properties": {
-        "code": {"enum": ["config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "git_not_found", "internal_error", "notebook_parse_failed", "read_failed", "registry_entry_skipped", "surface_parse_failed", "timeout", "untrusted_config_key"]},
+        "code": {"enum": ["baseline_missing", "config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "git_not_found", "internal_error", "notebook_parse_failed", "read_failed", "registry_entry_skipped", "surface_parse_failed", "timeout", "untrusted_config_key"]},
         "location": {"type": "string"},
         "detail_code": {"type": "string", "pattern": "^([a-z][a-z0-9_]*)?$", "description": "Why, in a fixed vocabulary. surface_parse_failed uses parse_error (corrupt file, skipped), unsupported_format (no parser for the surface's format yet), partial_parse (a dotenv file had lines that are not KEY=value; they were skipped and the rest was read) and walk_limit (the search for files stopped at its entry budget) and budget (the surface files read reached the byte budget, 64 times limits.max_file_bytes per surface source; the rest were not read). notebook_parse_failed uses parse_error (a .ipynb file in the working tree was not a readable notebook and was scanned as plain text). file_unreadable adds not_regular_file for a surface path that is a symlink or another non-regular file."}
       }

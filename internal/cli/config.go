@@ -19,17 +19,22 @@ const (
 	flagFailOnMinDollars = "fail-on-min-dollars"
 	flagTimeout          = "timeout"
 	flagNoVerify         = "no-verify"
+	flagNewOnly          = "new-only"
+	flagFrom             = "from"
 )
 
 // loadConfig resolves the config once for this run into a.opts and logs its
 // warnings. The project root is the scan path (a file's parent directory) for
-// `scan <path>`, and the working directory otherwise.
+// `scan <path>` and `baseline <path>`, and the working directory otherwise. Only
+// scan and the bare command read the baseline file; the baseline verb resolves
+// where to write it instead.
 func (a *app) loadConfig(cmd *cobra.Command, args []string) error {
 	in := config.Input{
 		Root:          configRoot(cmd, args),
 		ConfigFile:    a.flags.config,
 		LookupEnv:     a.deps.lookupEnv,
 		UserConfigDir: a.deps.userConfigDir,
+		SkipBaseline:  !readsBaseline(cmd),
 	}
 	fl := cmd.Flags()
 	// --no-verify sets the flag layer only when true: --no-verify=false is a no-op,
@@ -52,18 +57,19 @@ func (a *app) loadConfig(cmd *cobra.Command, args []string) error {
 	in.Flags.FailOnWarnings = str(flagFailOnWarnings, &a.scan.failOnWarnings)
 	in.Flags.FailOnMinDollars = str(flagFailOnMinDollars, &a.scan.failOnMinDollars)
 	in.Flags.Timeout = str(flagTimeout, &a.scan.timeout)
+	if fl.Lookup(flagNewOnly) != nil && fl.Changed(flagNewOnly) {
+		v := a.scan.newOnly
+		in.Flags.NewOnly = &v
+	}
 
 	opts, err := config.Load(in)
 	if err != nil {
-		var ce *config.Error
-		if !errors.As(err, &ce) || len(ce.Issues) == 0 {
-			return &fatalError{msg: "configuration cannot be resolved"}
+		return cliConfigError(err)
+	}
+	if cmd.Name() == baselineVerb {
+		if a.baselinePath, err = config.BaselinePath(in); err != nil {
+			return cliConfigError(err)
 		}
-		lines := make([]string, len(ce.Issues))
-		for i, is := range ce.Issues {
-			lines[i] = is.String()
-		}
-		return &configError{lines: lines}
 	}
 	for _, w := range opts.Warnings {
 		a.log.Warn("config value ignored",
@@ -75,12 +81,46 @@ func (a *app) loadConfig(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// configRoot is the project root of this run.
+// readsBaseline reports whether cmd scans with the baseline file: scan, the bare
+// command and `report` when it re-scans (not with --from, which reads a saved
+// Report that already carries new_vs_baseline).
+func readsBaseline(cmd *cobra.Command) bool {
+	switch {
+	case cmd == cmd.Root() || cmd.Name() == "scan":
+		return true
+	case cmd.Name() == reportVerb:
+		return !cmd.Flags().Changed(flagFrom)
+	}
+	return false
+}
+
+// cliConfigError turns a config.Load error into the error run prints.
+func cliConfigError(err error) error {
+	var ce *config.Error
+	if !errors.As(err, &ce) || len(ce.Issues) == 0 {
+		return &fatalError{msg: "configuration cannot be resolved"}
+	}
+	lines := make([]string, len(ce.Issues))
+	for i, is := range ce.Issues {
+		lines[i] = is.String()
+	}
+	return &configError{lines: lines}
+}
+
+// configRoot is the project root of this run: the path of `scan <path>`,
+// `baseline <path>`, `report <path>` or `fix <id> <path>`, else "" (the working
+// directory).
 func configRoot(cmd *cobra.Command, args []string) string {
-	if cmd.Name() != "scan" || len(args) != 1 || args[0] == stdinPath {
+	var p string
+	switch {
+	case (cmd.Name() == "scan" || cmd.Name() == baselineVerb || cmd.Name() == reportVerb) && len(args) == 1:
+		p = args[0]
+	case cmd.Name() == "fix" && len(args) == 2:
+		p = args[1]
+	}
+	if p == "" || p == stdinPath {
 		return ""
 	}
-	p := args[0]
 	if info, err := os.Stat(p); err == nil && !info.IsDir() {
 		return filepath.Dir(p)
 	}

@@ -2,6 +2,8 @@ package config
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 
@@ -31,6 +33,10 @@ type Input struct {
 	// UserConfigDir returns the user config directory (nil means
 	// os.UserConfigDir); an error skips the user tier.
 	UserConfigDir func() (string, error)
+	// SkipBaseline leaves the baseline file unread: Options.Baseline stays nil and no
+	// baseline_missing warning is added. The baseline verb sets it, because the
+	// baseline it writes must never depend on the one it replaces.
+	SkipBaseline bool
 }
 
 // Flags are command line overrides. A nil field is not set; string fields hold the
@@ -49,6 +55,8 @@ type Flags struct {
 	FailOnMinDollars *string
 	// Timeout is --timeout.
 	Timeout *string
+	// NewOnly is --new-only.
+	NewOnly *bool
 }
 
 // Issue is one config problem.
@@ -101,7 +109,14 @@ func (e *Error) Error() string {
 // defaults. The project file is untrusted: it cannot set network, alerts, hook or
 // ping, disable verification, set a timeout or lower a limit, and its fail_on is
 // unioned on top of every other layer (tighten only); each ignored value is an
-// untrusted_config_key warning. The Options carry parsed values only (a CA bundle as its bytes, never
+// untrusted_config_key warning. The project ignore file (ignore_file, or
+// <Root>/.tokenhound-ignore) and the user machine ignore file
+// <user config dir>/tokenhound/ignore are parsed into Options.Ignore; a configured
+// ignore file that is missing, or a malformed rule, is an *Error. The baseline file
+// (baseline, or <Root>/.tokenhound-baseline.json) is parsed into Options.Baseline
+// unless SkipBaseline is set; an absent file is no baseline (with new_only on, a
+// baseline_missing warning), an invalid or newer one is an *Error. new_only sets
+// FailOn.NewOnly and is ignored from the project tier. The Options carry parsed values only (a CA bundle as its bytes, never
 // a path), every value explicitly, Network.FromEnv set, and the config warnings in
 // Warnings. Sources and run settings (IncludeTestKeys, Deterministic, ToolVersion)
 // are left for the caller. A bad configuration returns an *Error.
@@ -115,22 +130,65 @@ func Load(in Input) (tokenhound.Options, error) {
 			FailOnWarnings:   in.Flags.FailOnWarnings,
 			FailOnMinDollars: in.Flags.FailOnMinDollars,
 			Timeout:          in.Flags.Timeout,
+			NewOnly:          in.Flags.NewOnly,
 		},
 		LookupEnv:     in.LookupEnv,
 		UserConfigDir: in.UserConfigDir,
+		SkipBaseline:  in.SkipBaseline,
 	})
 	if err != nil {
-		var ce *iconfig.Error
-		if !errors.As(err, &ce) {
-			return tokenhound.Options{}, &Error{Issues: []Issue{{Message: "configuration cannot be resolved"}}}
-		}
-		out := &Error{Issues: make([]Issue, len(ce.Issues))}
-		for i, is := range ce.Issues {
-			out.Issues[i] = Issue{File: is.File, Line: is.Line, Field: is.Field, Message: is.Message}
-		}
-		return tokenhound.Options{}, out
+		return tokenhound.Options{}, publicError(err)
 	}
 	return options(res, warns), nil
+}
+
+// BaselineFile is the default baseline file name at the scan root.
+const BaselineFile = iconfig.BaselineFile
+
+// BaselinePath returns the absolute path of the baseline file the configuration of in
+// names: the baseline key (a project-tier value only when it stays inside Root), or
+// <Root>/.tokenhound-baseline.json. The baseline file itself is never read. A bad
+// configuration returns an *Error, as Load does, and so does a project-tier or
+// default path that leads outside Root through a symlink.
+func BaselinePath(in Input) (string, error) {
+	cwd, err := os.Getwd()
+	if err != nil {
+		cwd = "."
+	}
+	res, _, err := iconfig.Resolve(iconfig.Input{
+		Root:          in.Root,
+		ConfigFile:    in.ConfigFile,
+		Flags:         iconfig.Flags{NewOnly: in.Flags.NewOnly},
+		LookupEnv:     in.LookupEnv,
+		UserConfigDir: in.UserConfigDir,
+		Cwd:           cwd,
+		SkipBaseline:  true,
+	})
+	if err != nil {
+		return "", publicError(err)
+	}
+	root := in.Root
+	if !filepath.IsAbs(root) {
+		root = filepath.Join(cwd, root)
+	}
+	p, perr := iconfig.BaselinePath(res, filepath.Clean(root), cwd)
+	if perr != nil {
+		return "", publicError(perr)
+	}
+	return p, nil
+}
+
+// publicError maps an internal config error to *Error.
+func publicError(err error) error {
+	var ce *iconfig.Error
+	if !errors.As(err, &ce) {
+		return &Error{Issues: []Issue{{Message: "configuration cannot be resolved"}}}
+	}
+	out := &Error{Issues: make([]Issue, len(ce.Issues))}
+	for i, is := range ce.Issues {
+		out.Issues[i] = Issue{File: is.File, Line: is.Line, Field: is.Field, Message: is.Message}
+	}
+	return out
 }
 
 // options maps a resolved configuration onto Options. Paths are not copied.
@@ -146,6 +204,7 @@ func options(r iconfig.Resolved, warns []tokenhound.Warning) tokenhound.Options 
 			Statuses:         r.FailOn.Statuses,
 			MinDollarsAtRisk: r.FailOn.MinDollarsAtRisk,
 			Warnings:         r.FailOn.Warnings,
+			NewOnly:          r.NewOnly,
 		},
 		Grade: tokenhound.GradeOptions{FThresholdUSDPerDay: r.Grade.FThresholdUSDPerDay},
 		Limits: tokenhound.Limits{
@@ -171,6 +230,8 @@ func options(r iconfig.Resolved, warns []tokenhound.Warning) tokenhound.Options 
 			Timeout:         r.Alerts.Timeout,
 		},
 		Ping:     r.Ping,
+		Ignore:   r.Ignore,
+		Baseline: r.Baseline,
 		Warnings: warns,
 	}
 }

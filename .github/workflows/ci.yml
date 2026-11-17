@@ -80,7 +80,8 @@ jobs:
         with:
           go-version-file: go.mod
       - name: No key substring in any output (AD-3)
-        run: go test -count=1 -run '^TestLeak' ./internal/cli/ ./internal/engine/
+        # Same command as `make leak-test` (the AD-3 gate the release gates call).
+        run: go test -count=1 -run '^TestLeak' ./internal/cli/ ./internal/engine/ ./internal/netx/ ./tools/testkeys/leakcheck/
 
   coverage:
     name: coverage (core packages)

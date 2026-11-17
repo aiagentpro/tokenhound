@@ -1,0 +1,157 @@
+exit: 0
+--- stdout
+{
+  "meta": {
+    "schema_version": 1,
+    "tool_version": "1.2.3",
+    "registry_snapshot": "2026.11.17",
+    "generated_at": "1970-01-01T00:00:00Z",
+    "duration_ms": 0,
+    "files_scanned": 1,
+    "verification": "off"
+  },
+  "targets": [
+    {
+      "kind": "repo",
+      "id": "fixture-repo",
+      "visibility": "unknown"
+    }
+  ],
+  "providers": {
+    "generic": {
+      "name": "Generic"
+    },
+    "openai": {
+      "name": "OpenAI",
+      "revoke_url": "https://platform.openai.com/api-keys",
+      "rotate_doc": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
+      "verify_host": "api.openai.com",
+      "verify_note": "read-only GET call to api.openai.com (models)"
+    }
+  },
+  "detectors": {
+    "generic.high-entropy": {
+      "provider": "generic",
+      "name": "high-entropy"
+    },
+    "openai.project-key": {
+      "provider": "openai",
+      "name": "project-key"
+    }
+  },
+  "findings": [
+    {
+      "id": "th_a9872d45f2a53920",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": ".env",
+          "line": 1,
+          "column": 16
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 28800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 2000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 10.00,
+        "price_unit_size": 1000000,
+        "model": "gpt-5",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.openai.com/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": ".env",
+                "line": 1,
+                "column": 16
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.openai.com/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    }
+  ],
+  "warnings": [],
+  "grades": [
+    {
+      "target": {
+        "kind": "repo",
+        "id": "fixture-repo",
+        "visibility": "unknown"
+      },
+      "grade": "C",
+      "reasons": [
+        "unverified_high_confidence: 1 high-confidence key not verified live or dead."
+      ]
+    }
+  ],
+  "grade": "C",
+  "grade_reasons": [
+    "unverified_high_confidence: In repo fixture-repo: 1 high-confidence key not verified live or dead."
+  ]
+}
+--- stderr
+TokenHound 1.2.3  registry 2026.11.17  scanned fixture-repo (1 file) in 0.0s
+  verification off  history not scanned: add --history
+
+  No live keys confirmed. 1 key not verified, potential $28,800 a day at risk, grade C.
+
+  UNVER  OpenAI  sk-pro...TEST (56)  potential $28,800/day  .env:1
+
+  Why C: In repo fixture-repo: 1 high-confidence key not verified live or dead.
+  Next:  tokenhound scan

@@ -1,7 +1,10 @@
+Partial results: scan stopped at 120s. 3 sources incomplete.
 TokenHound 1.2.3  registry 2026.11.13
   scanned fixture-repo (300 files, 0 commits) in 120.0s
-Partial results: scan stopped at 120s. 3 sources incomplete.
-1 live key, $50 a day at risk, grade [33;1mD[0m
-[31mLIVE[0m  OpenAI  sk-pro...a1b2 (164)  $50/day  a.env:1
-Why [33;1mD[0m: In repo fixture-repo: 1 live key, $50 a day at risk, under the $5,000.00 threshold.
-Next: review the rows above and rotate live keys at the provider
+
+  1 live key, $50 a day at risk, grade [33;1mD[0m
+
+  [31mLIVE[0m  OpenAI  sk-pro...a1b2 (164)  $50/day  a.env:1
+
+  Why [33;1mD[0m: In repo fixture-repo: 1 live key, $50 a day at risk, under the $5,000.00 threshold.
+  Next:  tokenhound fix th_0000000000000001

@@ -1,6 +1,8 @@
 TokenHound 1.2.3  registry 2026.11.13
-  scanned fixture-repo (120 files, 40 commits) in 1.3s
+scanned fixture-repo (120 files, 40 commits) in 1.3s
+
 2 live keys, $3,100 a day at risk, grade D
+
 status: LIVE
 provider: OpenAI
 key: sk-pro...a1b2 (164)
@@ -16,7 +18,8 @@ location: c.env:3
 status: UNKNOWN
 provider: Groq
 key: gsk_ab...cdef (56)
-dollars: potential $0/day
+dollars: potential $95/day
 location: d.env:4
+
 Why D: In repo fixture-repo: 2 live keys, $3,100 a day at risk, under the $5,000.00 threshold.
-Next: review the rows above and rotate live keys at the provider
+Next: tokenhound fix th_0000000000000001

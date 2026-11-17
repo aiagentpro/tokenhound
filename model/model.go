@@ -230,12 +230,44 @@ func (p FixPlan) MarshalJSON() ([]byte, error) {
 	return json.Marshal(plain(p))
 }
 
-// FixStep is one fix plan step.
+// FixKind is the kind of a fix plan step.
+type FixKind string
+
+// Fix step kinds, in plan order. The set is closed.
+const (
+	FixRevoke      FixKind = "revoke"
+	FixReplace     FixKind = "replace"
+	FixPurge       FixKind = "purge"
+	FixCheckUsage  FixKind = "check_usage"
+	FixScopeKeeper FixKind = "scopekeeper"
+)
+
+var fixKinds = []FixKind{FixRevoke, FixReplace, FixPurge, FixCheckUsage, FixScopeKeeper}
+
+// Valid reports whether k is a known fix step kind.
+func (k FixKind) Valid() bool { return slices.Contains(fixKinds, k) }
+
+// FixStep is one fix plan step. It holds links and commands only, never key material
+// beyond the redacted form.
 type FixStep struct {
-	Kind    string `json:"kind"`
-	Text    string `json:"text"`
+	// N is the 1-based step number.
+	N     int     `json:"n"`
+	Kind  FixKind `json:"kind"`
+	Title string  `json:"title"`
+	// Detail is plain text; lines are separated by "\n".
+	Detail  string `json:"detail,omitempty"`
 	URL     string `json:"url,omitempty"`
 	Command string `json:"command,omitempty"`
+	// Locations are the places the step applies to, in Report location order.
+	Locations []Location `json:"locations,omitempty"`
+}
+
+// CredentialPart is the redacted form of one part of a multi-part credential.
+type CredentialPart struct {
+	// Name is the registry credential part name, for example "access_key_id".
+	Name string `json:"name"`
+	// Redacted is the display form of the part, for example "AKIAAB...TEST (20)".
+	Redacted string `json:"redacted"`
 }
 
 // Finding is one unique credential with every place it was seen. It never holds key
@@ -248,26 +280,141 @@ type Finding struct {
 	AlsoMatchedBy []string   `json:"also_matched_by,omitempty"`
 	Confidence    Confidence `json:"confidence"`
 	// Redacted is the display form, for example "sk-pro...a1b2 (51)".
-	Redacted          string          `json:"redacted"`
-	Locations         []Location      `json:"locations"`
-	Suppressed        bool            `json:"suppressed"`
-	SuppressionReason string          `json:"suppression_reason,omitempty"`
-	NewVsBaseline     *bool           `json:"new_vs_baseline,omitempty"`
-	Status            Status          `json:"status"`
-	StatusReason      string          `json:"status_reason,omitempty"`
-	Verified          bool            `json:"verified"`
-	VerifyEvidence    *VerifyEvidence `json:"verify_evidence,omitempty"`
-	Tier              string          `json:"tier,omitempty"`
-	Scopes            []string        `json:"scopes,omitempty"`
-	Org               string          `json:"org,omitempty"`
-	FirstSeen         *FirstSeen      `json:"first_seen,omitempty"`
-	AgeDays           *int            `json:"age_days,omitempty"`
+	Redacted string `json:"redacted"`
+	// CredentialParts are the redacted forms of every part of a multi-part credential,
+	// in registry part order; empty for a single-part key.
+	CredentialParts   []CredentialPart `json:"credential_parts,omitempty"`
+	Locations         []Location       `json:"locations"`
+	Suppressed        bool             `json:"suppressed"`
+	SuppressionReason string           `json:"suppression_reason,omitempty"`
+	NewVsBaseline     *bool            `json:"new_vs_baseline,omitempty"`
+	Status            Status           `json:"status"`
+	StatusReason      string           `json:"status_reason,omitempty"`
+	Verified          bool             `json:"verified"`
+	VerifyEvidence    *VerifyEvidence  `json:"verify_evidence,omitempty"`
+	Tier              string           `json:"tier,omitempty"`
+	Scopes            []string         `json:"scopes,omitempty"`
+	Org               string           `json:"org,omitempty"`
+	FirstSeen         *FirstSeen       `json:"first_seen,omitempty"`
+	AgeDays           *int             `json:"age_days,omitempty"`
 	// DollarsAtRiskPerDay is set for verified keys; dead keys carry 0.
 	DollarsAtRiskPerDay *USD `json:"dollars_at_risk_per_day,omitempty"`
 	// PotentialDollarsAtRiskPerDay is set for unverified keys and never graded.
 	PotentialDollarsAtRiskPerDay *USD           `json:"potential_dollars_at_risk_per_day,omitempty"`
 	DollarsMethod                *DollarsMethod `json:"dollars_method,omitempty"`
 	FixPlan                      *FixPlan       `json:"fix_plan,omitempty"`
+}
+
+// Suppression reasons of Finding.SuppressionReason, in precedence order: when several
+// apply, the first one in this order is reported.
+const (
+	// ReasonIgnoreID: an id: rule of an ignore file names the finding.
+	ReasonIgnoreID = "ignore_id"
+	// ReasonIgnoreDetector: a detector: rule names the winning detector.
+	ReasonIgnoreDetector = "ignore_detector"
+	// ReasonIgnorePath: every location is covered, at least one by a path: rule.
+	ReasonIgnorePath = "ignore_path"
+	// ReasonIgnoreLoc: every location is covered, at least one by a loc: rule.
+	ReasonIgnoreLoc = "ignore_loc"
+	// ReasonInlineAllow: every location is covered, at least one by an inline
+	// tokenhound:allow comment.
+	ReasonInlineAllow = "inline_allow"
+	// ReasonTestMarker: the key carries the generated test key marker (AD-16).
+	ReasonTestMarker = "test_marker"
+	// ReasonImportedAllowlist: an imported gitleaks or TruffleHog allowlist entry
+	// matched (reserved; no importer sets it yet).
+	ReasonImportedAllowlist = "imported_allowlist"
+)
+
+// suppressionReasons lists every suppression reason in precedence order.
+var suppressionReasons = []string{
+	ReasonIgnoreID, ReasonIgnoreDetector, ReasonIgnorePath, ReasonIgnoreLoc,
+	ReasonInlineAllow, ReasonTestMarker, ReasonImportedAllowlist,
+}
+
+// SuppressionReasons returns every suppression reason in precedence order.
+func SuppressionReasons() []string { return slices.Clone(suppressionReasons) }
+
+// IgnoreKind is the kind of an ignore rule.
+type IgnoreKind string
+
+// Ignore rule kinds (docs/schema/ignore.v1.md).
+const (
+	// IgnorePath matches locations whose path matches a glob (location-level).
+	IgnorePath IgnoreKind = "path"
+	// IgnoreID matches a finding by its id (finding-level).
+	IgnoreID IgnoreKind = "id"
+	// IgnoreDetector matches a finding by its winning detector (finding-level).
+	IgnoreDetector IgnoreKind = "detector"
+	// IgnoreLoc matches locations by exact path and line (location-level).
+	IgnoreLoc IgnoreKind = "loc"
+)
+
+var ignoreKinds = []IgnoreKind{IgnorePath, IgnoreID, IgnoreDetector, IgnoreLoc}
+
+// Valid reports whether k is a known ignore rule kind.
+func (k IgnoreKind) Valid() bool { return slices.Contains(ignoreKinds, k) }
+
+// IgnoreScope says which locations the path: and loc: rules of an ignore file match.
+type IgnoreScope string
+
+// Ignore scopes.
+const (
+	// IgnoreScopeProject rules match locations whose target is not the machine.
+	IgnoreScopeProject IgnoreScope = "project"
+	// IgnoreScopeMachine rules (the user-tier ignore file) match machine locations.
+	IgnoreScopeMachine IgnoreScope = "machine"
+)
+
+var ignoreScopes = []IgnoreScope{IgnoreScopeProject, IgnoreScopeMachine}
+
+// Valid reports whether s is a known ignore scope.
+func (s IgnoreScope) Valid() bool { return slices.Contains(ignoreScopes, s) }
+
+// IgnoreRule is one parsed ignore rule. Pattern is the forward-slash glob of a path
+// rule (relative to the scan root, "~/"-prefixed for the machine scope), the exact
+// path of a loc rule, the id of an id rule or the detector id of a detector rule.
+// Line is the line of a loc rule. Source and SourceLine say where the rule was
+// written, for display only.
+type IgnoreRule struct {
+	Kind       IgnoreKind  `json:"kind"`
+	Pattern    string      `json:"pattern"`
+	Line       int         `json:"line,omitempty"`
+	Scope      IgnoreScope `json:"scope"`
+	Source     string      `json:"source,omitempty"`
+	SourceLine int         `json:"source_line,omitempty"`
+}
+
+// BaselineSchemaVersion is the version of the baseline file schema
+// (docs/schema/baseline.v1.json) this model reads and writes.
+const BaselineSchemaVersion = 1
+
+// Baseline is an accepted set of findings (docs/schema/baseline.v1.json), written by
+// `tokenhound baseline` and compared by the suppress stage: a finding whose final id
+// is in it is not new (Finding.NewVsBaseline false). It holds no status, locations,
+// dollars or timestamps, and never more of a key than its redacted form.
+type Baseline struct {
+	SchemaVersion    int               `json:"schema_version"`
+	ToolVersion      string            `json:"tool_version"`
+	RegistrySnapshot string            `json:"registry_snapshot"`
+	Findings         []BaselineFinding `json:"findings"`
+}
+
+// BaselineFinding is one accepted finding of a Baseline.
+type BaselineFinding struct {
+	ID       string `json:"id"`
+	Provider string `json:"provider"`
+	Detector string `json:"detector"`
+	Redacted string `json:"redacted"`
+}
+
+// MarshalJSON marshals findings as [] when nil.
+func (b Baseline) MarshalJSON() ([]byte, error) {
+	type plain Baseline
+	if b.Findings == nil {
+		b.Findings = []BaselineFinding{}
+	}
+	return json.Marshal(plain(b))
 }
 
 // MarshalJSON marshals locations as [] when nil.
@@ -450,7 +597,7 @@ const (
 	// CodeUntrustedConfigKey is a project-tier config value that was not honoured as
 	// written. The detail says why: project_tier (a key only the user tier may set:
 	// network.*, alerts.*, hook.*, ping), gate_loosening (verification off, timeout,
-	// a lower limits.* or verify.timeout, a higher grade.f_threshold_usd_per_day or
+	// new_only on, a lower limits.* or verify.timeout, a higher grade.f_threshold_usd_per_day or
 	// verify.max_concurrency), project_limit_cap (a limit raised above 4x its
 	// default) and fail_on_loosening (a fail_on that would loosen the policy) mean
 	// the value was ignored; env_reference means a ${NAME} reference was kept as a
@@ -484,6 +631,10 @@ const (
 	// was scanned as plain text instead, without cell locations. The detail is
 	// parse_error. The scan continues.
 	CodeNotebookParseFailed = "notebook_parse_failed"
+	// CodeBaselineMissing is a run with new_only (--new-only) on and no baseline file
+	// at the expected path (the location). Every finding then counts for fail_on: the
+	// check fails closed. The detail is not_found.
+	CodeBaselineMissing = "baseline_missing"
 )
 
 // The built-in generic entropy detector. It has no registry entry; the engine adds
@@ -493,6 +644,9 @@ const (
 	ProviderGeneric = "generic"
 	// ProviderGenericName is the display name of ProviderGeneric.
 	ProviderGenericName = "Generic"
+	// GenericValueClass is the character class of a value the generic detector
+	// accepts, as a regex bracket expression valid in Go RE2 and Python re.
+	GenericValueClass = "[A-Za-z0-9+/=_.~-]"
 	// DetectorGenericHighEntropy is the detector id of the generic entropy detector.
 	DetectorGenericHighEntropy = "generic.high-entropy"
 	// DetectorGenericHighEntropyName is the pattern name of DetectorGenericHighEntropy.
@@ -504,6 +658,7 @@ func WarningCodes() []string {
 	codes := []string{
 		CodeConfigPathOutsideRoot, CodeDecodeDepthLimit, CodeFileTooLarge, CodeFileUnreadable, CodeGitNotFound, CodeInternalError,
 		CodeReadFailed, CodeRegistryEntrySkipped, CodeTimeout, CodeUntrustedConfigKey, CodeSurfaceParseFailed, CodeNotebookParseFailed,
+		CodeBaselineMissing,
 	}
 	slices.Sort(codes)
 	return codes

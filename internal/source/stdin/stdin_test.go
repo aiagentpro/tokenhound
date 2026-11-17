@@ -120,3 +120,18 @@ func TestMaxBytes(t *testing.T) {
 		}
 	}
 }
+
+func TestTargetID(t *testing.T) {
+	s := newStdin(t, source.Spec{Name: "hook", TargetID: "hook:claude-code", Reader: strings.NewReader("x")})
+	want := model.Target{Kind: model.TargetStdin, ID: "hook:claude-code", Visibility: model.VisibilityUnknown}
+	if s.Target() != want {
+		t.Errorf("target %+v", s.Target())
+	}
+	var got []candidate.Chunk
+	if err := s.Scan(context.Background(), func(c candidate.Chunk) bool { got = append(got, c); return true }, func(model.Warning) {}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Location.Target != want {
+		t.Errorf("chunks = %v", got)
+	}
+}

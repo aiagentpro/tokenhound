@@ -21,50 +21,58 @@
       "revoke_url": "https://console.anthropic.com/settings/keys",
       "rotate_doc": "https://support.anthropic.com/en/articles/9767949-api-key-best-practices-keeping-your-keys-safe-and-secure",
       "verify_host": "api.anthropic.com",
-      "verify_note": "read-only GET call to api.anthropic.com (models)"
+      "verify_note": "read-only GET call to api.anthropic.com (models)",
+      "env_var": "ANTHROPIC_API_KEY"
     },
     "aws": {
       "name": "AWS (Amazon Bedrock)",
       "revoke_url": "https://console.aws.amazon.com/iam/home#/security_credentials",
       "rotate_doc": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id-credentials-access-keys-update.html",
       "verify_host": "bedrock.us-east-1.amazonaws.com",
-      "verify_note": "read-only GET call to bedrock.us-east-1.amazonaws.com (foundation models)"
+      "verify_note": "read-only GET call to bedrock.us-east-1.amazonaws.com (foundation models)",
+      "env_var": "AWS_ACCESS_KEY_ID"
     },
     "azure-openai": {
       "name": "Azure OpenAI",
       "revoke_url": "https://portal.azure.com/",
       "rotate_doc": "https://learn.microsoft.com/en-us/azure/ai-services/rotate-keys",
       "verify_host": "*.openai.azure.com",
-      "verify_note": "read-only GET call to *.openai.azure.com (models)"
+      "verify_note": "read-only GET call to *.openai.azure.com (models)",
+      "env_var": "AZURE_OPENAI_API_KEY"
     },
     "cerebras": {
       "name": "Cerebras",
       "revoke_url": "https://cloud.cerebras.ai/platform",
-      "rotate_doc": "https://inference-docs.cerebras.ai/introduction"
+      "rotate_doc": "https://inference-docs.cerebras.ai/introduction",
+      "env_var": "CEREBRAS_API_KEY"
     },
     "cohere": {
       "name": "Cohere",
       "revoke_url": "https://dashboard.cohere.com/api-keys",
       "rotate_doc": "https://docs.cohere.com/reference/about",
       "verify_host": "api.cohere.com",
-      "verify_note": "read-only GET call to api.cohere.com (models)"
+      "verify_note": "read-only GET call to api.cohere.com (models)",
+      "env_var": "CO_API_KEY"
     },
     "deepseek": {
       "name": "DeepSeek",
       "revoke_url": "https://platform.deepseek.com/api_keys",
       "rotate_doc": "https://api-docs.deepseek.com/",
       "verify_host": "api.deepseek.com",
-      "verify_note": "read-only GET call to api.deepseek.com (models)"
+      "verify_note": "read-only GET call to api.deepseek.com (models)",
+      "env_var": "DEEPSEEK_API_KEY"
     },
     "elevenlabs": {
       "name": "ElevenLabs",
       "revoke_url": "https://elevenlabs.io/app/settings/api-keys",
-      "rotate_doc": "https://elevenlabs.io/docs/api-reference/authentication"
+      "rotate_doc": "https://elevenlabs.io/docs/api-reference/authentication",
+      "env_var": "ELEVENLABS_API_KEY"
     },
     "fireworks": {
       "name": "Fireworks AI",
       "revoke_url": "https://app.fireworks.ai/settings/users/api-keys",
-      "rotate_doc": "https://docs.fireworks.ai/getting-started/quickstart"
+      "rotate_doc": "https://docs.fireworks.ai/getting-started/quickstart",
+      "env_var": "FIREWORKS_API_KEY"
     },
     "generic": {
       "name": "Generic"
@@ -74,7 +82,8 @@
       "revoke_url": "https://aistudio.google.com/app/apikey",
       "rotate_doc": "https://cloud.google.com/docs/authentication/api-keys-best-practices",
       "verify_host": "generativelanguage.googleapis.com",
-      "verify_note": "read-only GET call to generativelanguage.googleapis.com (models)"
+      "verify_note": "read-only GET call to generativelanguage.googleapis.com (models)",
+      "env_var": "GEMINI_API_KEY"
     },
     "google-vertex": {
       "name": "Google Vertex AI",
@@ -88,94 +97,110 @@
       "revoke_url": "https://console.groq.com/keys",
       "rotate_doc": "https://console.groq.com/docs/quickstart",
       "verify_host": "api.groq.com",
-      "verify_note": "read-only GET call to api.groq.com (models)"
+      "verify_note": "read-only GET call to api.groq.com (models)",
+      "env_var": "GROQ_API_KEY"
     },
     "helicone": {
       "name": "Helicone",
       "revoke_url": "https://us.helicone.ai/developer",
-      "rotate_doc": "https://docs.helicone.ai/helicone-headers/helicone-auth"
+      "rotate_doc": "https://docs.helicone.ai/helicone-headers/helicone-auth",
+      "env_var": "HELICONE_API_KEY"
     },
     "huggingface": {
       "name": "Hugging Face",
       "revoke_url": "https://huggingface.co/settings/tokens",
       "rotate_doc": "https://huggingface.co/docs/hub/security-tokens",
       "verify_host": "huggingface.co",
-      "verify_note": "read-only GET call to huggingface.co (whoami v2)"
+      "verify_note": "read-only GET call to huggingface.co (whoami v2)",
+      "env_var": "HF_TOKEN"
     },
     "jina": {
       "name": "Jina AI",
       "revoke_url": "https://jina.ai/api-dashboard/key-manager",
-      "rotate_doc": "https://jina.ai/api-dashboard/key-manager"
+      "rotate_doc": "https://jina.ai/api-dashboard/key-manager",
+      "env_var": "JINA_API_KEY"
     },
     "langfuse": {
       "name": "Langfuse",
       "revoke_url": "https://cloud.langfuse.com/",
-      "rotate_doc": "https://langfuse.com/faq/all/where-are-langfuse-api-keys"
+      "rotate_doc": "https://langfuse.com/faq/all/where-are-langfuse-api-keys",
+      "env_var": "LANGFUSE_SECRET_KEY"
     },
     "langsmith": {
       "name": "LangSmith",
       "revoke_url": "https://smith.langchain.com/settings",
-      "rotate_doc": "https://docs.smith.langchain.com/administration/how_to_guides/organization_management/create_account_api_key"
+      "rotate_doc": "https://docs.smith.langchain.com/administration/how_to_guides/organization_management/create_account_api_key",
+      "env_var": "LANGSMITH_API_KEY"
     },
     "mistral": {
       "name": "Mistral AI",
       "revoke_url": "https://console.mistral.ai/api-keys",
       "rotate_doc": "https://docs.mistral.ai/getting-started/quickstart/",
       "verify_host": "api.mistral.ai",
-      "verify_note": "read-only GET call to api.mistral.ai (models)"
+      "verify_note": "read-only GET call to api.mistral.ai (models)",
+      "env_var": "MISTRAL_API_KEY"
     },
     "openai": {
       "name": "OpenAI",
       "revoke_url": "https://platform.openai.com/api-keys",
       "rotate_doc": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
       "verify_host": "api.openai.com",
-      "verify_note": "read-only GET call to api.openai.com (models)"
+      "verify_note": "read-only GET call to api.openai.com (models)",
+      "env_var": "OPENAI_API_KEY"
     },
     "openrouter": {
       "name": "OpenRouter",
       "revoke_url": "https://openrouter.ai/settings/keys",
       "rotate_doc": "https://openrouter.ai/docs/api-reference/authentication",
       "verify_host": "openrouter.ai",
-      "verify_note": "read-only GET call to openrouter.ai (key)"
+      "verify_note": "read-only GET call to openrouter.ai (key)",
+      "env_var": "OPENROUTER_API_KEY"
     },
     "perplexity": {
       "name": "Perplexity",
       "revoke_url": "https://www.perplexity.ai/settings/api",
       "rotate_doc": "https://docs.perplexity.ai/guides/getting-started",
       "verify_host": "api.perplexity.ai",
-      "verify_note": "read-only GET call to api.perplexity.ai (models)"
+      "verify_note": "read-only GET call to api.perplexity.ai (models)",
+      "env_var": "PERPLEXITY_API_KEY"
     },
     "pinecone": {
       "name": "Pinecone",
       "revoke_url": "https://app.pinecone.io/organizations/-/projects/-/keys",
-      "rotate_doc": "https://docs.pinecone.io/guides/projects/manage-api-keys"
+      "rotate_doc": "https://docs.pinecone.io/guides/projects/manage-api-keys",
+      "env_var": "PINECONE_API_KEY"
     },
     "replicate": {
       "name": "Replicate",
       "revoke_url": "https://replicate.com/account/api-tokens",
-      "rotate_doc": "https://replicate.com/docs/reference/http"
+      "rotate_doc": "https://replicate.com/docs/reference/http",
+      "env_var": "REPLICATE_API_TOKEN"
     },
     "stability": {
       "name": "Stability AI",
       "revoke_url": "https://platform.stability.ai/account/keys",
-      "rotate_doc": "https://platform.stability.ai/docs/api-reference"
+      "rotate_doc": "https://platform.stability.ai/docs/api-reference",
+      "env_var": "STABILITY_API_KEY"
     },
     "together": {
       "name": "Together AI",
       "revoke_url": "https://api.together.ai/settings/api-keys",
-      "rotate_doc": "https://docs.together.ai/docs/quickstart"
+      "rotate_doc": "https://docs.together.ai/docs/quickstart",
+      "env_var": "TOGETHER_API_KEY"
     },
     "voyage": {
       "name": "Voyage AI",
       "revoke_url": "https://dashboard.voyageai.com/organization/api-keys",
-      "rotate_doc": "https://docs.voyageai.com/docs/api-key-and-installation"
+      "rotate_doc": "https://docs.voyageai.com/docs/api-key-and-installation",
+      "env_var": "VOYAGE_API_KEY"
     },
     "xai": {
       "name": "xAI",
       "revoke_url": "https://console.x.ai/",
       "rotate_doc": "https://docs.x.ai/docs/overview",
       "verify_host": "api.x.ai",
-      "verify_note": "read-only GET call to api.x.ai (models)"
+      "verify_note": "read-only GET call to api.x.ai (models)",
+      "env_var": "XAI_API_KEY"
     }
   },
   "detectors": {

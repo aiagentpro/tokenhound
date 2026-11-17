@@ -38,9 +38,11 @@ type live struct {
 	reg     *registry.Registry
 	client  *netx.Client
 	timeout time.Duration
-	clock   func() time.Time
-	sleep   func(context.Context, time.Duration) error
-	sem     chan struct{}
+	// deadline ends all verification (zero: none).
+	deadline time.Time
+	clock    func() time.Time
+	sleep    func(context.Context, time.Duration) error
+	sem      chan struct{}
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
@@ -75,12 +77,13 @@ func newLive(o Options) (Verifier, error) {
 		return nil, err
 	}
 	l := &live{
-		reg:     reg,
-		timeout: o.Timeout,
-		clock:   o.Clock,
-		sleep:   o.Sleeper,
-		buckets: map[string]*bucket{},
-		cache:   map[string]*flight{},
+		reg:      reg,
+		timeout:  o.Timeout,
+		deadline: o.Deadline,
+		clock:    o.Clock,
+		sleep:    o.Sleeper,
+		buckets:  map[string]*bucket{},
+		cache:    map[string]*flight{},
 	}
 	if l.timeout <= 0 {
 		l.timeout = defaultTimeout
@@ -160,7 +163,22 @@ func (l *live) Verify(ctx context.Context, c candidate.Candidate) model.Finding 
 		f.StatusReason = ReasonNoVerifySpec
 		return f
 	}
-	res := l.once(ctx, f.ID, func() result { return l.check(ctx, provider, v, c) })
+	vctx := ctx
+	if !l.deadline.IsZero() {
+		var cancel context.CancelFunc
+		vctx, cancel = context.WithDeadline(ctx, l.deadline)
+		defer cancel()
+		if vctx.Err() != nil && ctx.Err() == nil {
+			f.Status, f.StatusReason = model.StatusUnknown, ReasonDeadline
+			return f
+		}
+	}
+	res := l.once(vctx, f.ID, func() result { return l.check(vctx, provider, v, c) })
+	// A call the verify deadline cut short is reported as such, not as a timeout or
+	// network error of the provider.
+	if !res.verified && ctx.Err() == nil && errors.Is(vctx.Err(), context.DeadlineExceeded) {
+		res = result{status: model.StatusUnknown, reason: ReasonDeadline}
+	}
 	f.Status, f.StatusReason, f.Verified, f.VerifyEvidence = res.status, res.reason, res.verified, res.evidence
 	slog.Debug("verify", "provider", provider, "status", string(res.status), "reason", res.reason)
 	return f

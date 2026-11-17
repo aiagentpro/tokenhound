@@ -1,0 +1,134 @@
+package cli
+
+import (
+	"log/slog"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	tokenhound "github.com/aiagentpro/tokenhound"
+	"github.com/aiagentpro/tokenhound/config"
+	"github.com/aiagentpro/tokenhound/internal/hook"
+)
+
+// hookVerb is the parent verb of the agent hook commands.
+const hookVerb = "hook"
+
+// Environment variables of the hook block, read here only to choose on_error when the
+// configuration itself is invalid.
+const envHookOnError = "TOKENHOUND_HOOK_ON_ERROR"
+
+// hookFlags are the flags of `tokenhound hook run`.
+type hookFlags struct {
+	agent   string
+	mode    string
+	onError string
+}
+
+func (a *app) hookCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   hookVerb,
+		Short: "Run TokenHound as a coding agent hook",
+		Args:  noArgs,
+		// The hook speaks the agent's protocol: it resolves config itself, so a bad
+		// config becomes a protocol answer instead of exit 2.
+		PersistentPreRunE: func(*cobra.Command, []string) error { return nil },
+	}
+	cmd.AddCommand(a.hookRunCmd())
+	return cmd
+}
+
+func (a *app) hookRunCmd() *cobra.Command {
+	cmd := &cobra.Command{
+		Use:   "run --agent claude-code",
+		Short: "Check one proposed agent tool call (pre-tool hook) for AI keys",
+		Long: "Check one proposed agent tool call for AI keys. The agent's hook payload is read\n" +
+			"from standard input; only the proposed content is scanned (a Bash command, a\n" +
+			"file write or edit, or an MCP call's input). Live keys and high-confidence\n" +
+			"unverified keys are blocked, dead and lower-confidence keys warn (hook.mode warn\n" +
+			"turns every block into a warning). Verification stops after 3 seconds.\n\n" +
+			"hook.mode and hook.on_error come only from flags, TOKENHOUND_HOOK_* and the user\n" +
+			"config file; a project tokenhound.yaml cannot set them. Inline tokenhound:allow in\n" +
+			"the proposed content is not honoured.\n\n" +
+			"The answer follows the agent's hook protocol and the exit code is 0; only a\n" +
+			"usage error (such as an unknown --agent) exits 2.",
+		Args: noArgs,
+		RunE: a.runHook,
+	}
+	f := cmd.Flags()
+	f.StringVar(&a.hook.agent, "agent", "", "the agent whose hook protocol to speak (claude-code)")
+	f.StringVar(&a.hook.mode, "mode", "", "block (default) or warn")
+	f.StringVar(&a.hook.onError, "on-error", "", "on an internal failure: warn-allow (default) or block")
+	return cmd
+}
+
+// runHook runs one pre-tool hook decision. Past the --agent check every outcome,
+// errors included, is an answer in the agent's protocol.
+func (a *app) runHook(cmd *cobra.Command, _ []string) error {
+	switch a.hook.agent {
+	case hook.AgentClaudeCode:
+	case "":
+		return usageErrorf("--agent is required (claude-code)")
+	default:
+		return usageErrorf("unknown agent %q (use claude-code)", a.hook.agent)
+	}
+	// Stage log lines would interleave with the protocol streams.
+	slog.SetDefault(slog.New(slog.DiscardHandler))
+
+	cfg := a.hookConfig(cmd)
+	cfg.Scan = a.deps.scan
+	ad := hook.NewClaudeCode(a.stdout, a.stderr)
+	if code := hook.Run(cmd.Context(), ad, a.deps.stdin, cfg); code != 0 {
+		return &exitError{code: code}
+	}
+	return nil
+}
+
+// hookConfig resolves the hook configuration: the scan options of the user and
+// project tiers (the project tier never sets hook.*), then the hook flags. An
+// invalid configuration or flag makes the run a config_invalid failure, whose
+// on_error is the flag, else TOKENHOUND_HOOK_ON_ERROR, else warn-allow.
+func (a *app) hookConfig(cmd *cobra.Command) hook.Config {
+	fl := cmd.Flags()
+	modeSet, onErrorSet := fl.Changed("mode"), fl.Changed("on-error")
+	invalid := (modeSet && !validHookMode(a.hook.mode)) || (onErrorSet && !validOnError(a.hook.onError))
+
+	opts, err := config.Load(config.Input{
+		ConfigFile:    a.flags.config,
+		LookupEnv:     a.deps.lookupEnv,
+		UserConfigDir: a.deps.userConfigDir,
+	})
+	if err != nil || invalid {
+		onError := hook.OnErrorWarnAllow
+		if v, ok := a.deps.lookupEnv(envHookOnError); ok && validOnError(strings.TrimSpace(v)) {
+			onError = strings.TrimSpace(v)
+		}
+		if onErrorSet && validOnError(a.hook.onError) {
+			onError = a.hook.onError
+		}
+		return hook.Config{ConfigInvalid: true, OnError: onError}
+	}
+	version, _, _ := a.deps.buildInfo()
+	opts.ToolVersion = version
+	cfg := hook.Config{Mode: opts.Hook.Mode, OnError: opts.Hook.OnError, Options: opts}
+	if modeSet {
+		cfg.Mode = a.hook.mode
+	}
+	if onErrorSet {
+		cfg.OnError = a.hook.onError
+	}
+	for _, w := range opts.Warnings {
+		if w.Code != tokenhound.CodeUntrustedConfigKey {
+			continue
+		}
+		key := w.Location[strings.LastIndex(w.Location, ":")+1:]
+		if strings.HasPrefix(key, hookVerb+".") {
+			cfg.Notices = append(cfg.Notices, "TokenHound hook warning: "+w.Code+" ("+key+")")
+		}
+	}
+	return cfg
+}
+
+func validHookMode(s string) bool { return s == hook.ModeBlock || s == hook.ModeWarn }
+
+func validOnError(s string) bool { return s == hook.OnErrorWarnAllow || s == hook.OnErrorBlock }

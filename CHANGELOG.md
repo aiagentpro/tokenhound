@@ -249,6 +249,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registered format, the terminal modes, `report --from`, `fix`, the baseline file and
   the debug log over the full generated corpus with the shared `tools/testkeys/leakcheck`
   checker (raw, JSON-escaped, URL-encoded and base64 forms).
+- `tokenhound hook run --agent claude-code`: a Claude Code PreToolUse hook that scans
+  only the proposed content (Bash command, Write content, Edit and MultiEdit new
+  strings, NotebookEdit new source, every string value of an MCP tool's input) and
+  answers in Claude Code's hook protocol. One shared policy in `internal/hook`
+  (`hook.mode: block` by default) blocks live and high-confidence unverified keys and
+  warns on dead and lower-confidence keys; a warning never grants permission.
+  Verification stops after 3 s (`unknown` / `deadline`); internal failures follow
+  `hook.on_error` (`warn-allow` by default) and show only a warning code. Inline
+  `tokenhound:allow` in proposed content is not honoured; project `hook.*` keys are
+  ignored with `untrusted_config_key`. See `docs/hooks/policy.md`.
+- Library: `VerifyOptions.Deadline`, `Options.NoInlineAllow` and
+  `Source.WithTargetID` for Reader sources; status reason `deadline`.
+- Report: `providers.<id>.env_var`, the provider's conventional environment variable
+  from the registry's `env_vars` (additive to schema v1).
 
 ### Changed
 

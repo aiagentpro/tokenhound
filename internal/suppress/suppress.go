@@ -44,6 +44,8 @@ type Options struct {
 	Rules []model.IgnoreRule
 	// Baseline is the accepted set of findings Compare uses; nil means none.
 	Baseline *model.Baseline
+	// NoInlineAllow ignores inline tokenhound:allow markers: they cover no location.
+	NoInlineAllow bool
 }
 
 // Factory builds a Suppressor.
@@ -75,7 +77,7 @@ func init() {
 
 // New compiles the rules once and returns the default suppressor.
 func New(o Options) (Suppressor, error) {
-	s := &rules{include: o.IncludeTestKeys, ids: map[string]bool{}, detectors: map[string]bool{}}
+	s := &rules{include: o.IncludeTestKeys, noInline: o.NoInlineAllow, ids: map[string]bool{}, detectors: map[string]bool{}}
 	for i, r := range o.Rules {
 		if err := ignore.Check(r); err != nil {
 			return nil, fmt.Errorf("%w %d: %w", ErrInvalidRule, i, err)
@@ -124,6 +126,7 @@ type locRule struct {
 // rules is the default suppressor.
 type rules struct {
 	include   bool
+	noInline  bool
 	ids       map[string]bool
 	detectors map[string]bool
 	paths     []pathRule
@@ -161,6 +164,9 @@ func (s *rules) cover(l model.Location, allows []candidate.LocationAllow, ids []
 			cv.loc = true
 			break
 		}
+	}
+	if s.noInline {
+		allows = nil
 	}
 	for _, a := range allows {
 		if a.Location == l && a.Covers(ids...) {
@@ -232,7 +238,7 @@ func (s *rules) Hold(c candidate.Candidate) bool {
 	}
 	// An id-form marker may name the final id, which is known only after the merge:
 	// hold, and let the merged decision decide.
-	return slices.ContainsFunc(c.Ctx.Allows, func(a candidate.LocationAllow) bool {
+	return !s.noInline && slices.ContainsFunc(c.Ctx.Allows, func(a candidate.LocationAllow) bool {
 		return a.Location == first && len(a.IDs) > 0
 	})
 }

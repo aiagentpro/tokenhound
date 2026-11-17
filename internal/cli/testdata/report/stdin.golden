@@ -26,7 +26,8 @@ exit: 0
       "revoke_url": "https://platform.openai.com/api-keys",
       "rotate_doc": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
       "verify_host": "api.openai.com",
-      "verify_note": "read-only GET call to api.openai.com (models)"
+      "verify_note": "read-only GET call to api.openai.com (models)",
+      "env_var": "OPENAI_API_KEY"
     }
   },
   "detectors": {

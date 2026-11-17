@@ -20,6 +20,10 @@ type VerifyOptions struct {
 	MaxConcurrency int
 	// Timeout bounds one verification call (default 10s).
 	Timeout time.Duration
+	// Deadline bounds all verification, measured from the start of the scan; 0
+	// means none. A finding whose verification has not finished by then is reported
+	// unknown with status_reason deadline instead of being dropped.
+	Deadline time.Duration
 }
 
 // FailOn is the policy that makes a run fail (exit code 1 in the CLI).

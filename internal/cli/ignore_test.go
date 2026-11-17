@@ -224,8 +224,6 @@ func TestLeakSuppressedFindings(t *testing.T) {
 		{"scan", dir, "--all"},
 	} {
 		r := runWith(t, scanDeps(t), args...)
-		if w, ok := leaks(r.stdout+r.stderr, keys); ok {
-			t.Fatalf("%q: output holds a key substring of %d chars", args, len(w))
-		}
+		assertNoLeaks(t, strings.Join(args[2:], " "), map[string]string{"stdout": r.stdout, "stderr": r.stderr}, keys)
 	}
 }

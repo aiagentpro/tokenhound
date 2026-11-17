@@ -2,7 +2,6 @@ package cli
 
 import (
 	"bytes"
-	"encoding/binary"
 	"io/fs"
 	"maps"
 	"os"
@@ -14,19 +13,23 @@ import (
 	"testing"
 
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
+	"github.com/aiagentpro/tokenhound/tools/testkeys/leakcheck"
 )
-
-// leakWindow is the longest run of key characters any output may contain. The
-// redacted form shows at most 6 leading and 4 trailing characters.
-const leakWindow = 10
 
 // leakCorpus writes every registry detector key (several seeds) into several files
 // plus the expanded scan fixture, and returns the corpus dir, the stdin stream and
 // every generated key.
 func leakCorpus(t *testing.T) (dir, stream string, keys []string) {
 	t.Helper()
-	reg := embeddedRegistry(t)
 	dir = t.TempDir()
+	stream, keys = leakCorpusIn(t, dir)
+	return dir, stream, keys
+}
+
+// leakCorpusIn is leakCorpus into an existing directory.
+func leakCorpusIn(t *testing.T, dir string) (stream string, keys []string) {
+	t.Helper()
+	reg := embeddedRegistry(t)
 	var all strings.Builder
 	for _, d := range reg.Detectors() {
 		for seed := uint64(1); seed <= 3; seed++ {
@@ -55,7 +58,7 @@ func leakCorpus(t *testing.T) (dir, stream string, keys []string) {
 		// decoded content reaching any output is caught.
 		keys = append(keys, templateKeys(t, seed)...)
 	}
-	return dir, all.String(), secretsOf(t, keys)
+	return all.String(), secretsOf(t, keys)
 }
 
 // secretsOf narrows each generated key to the secret a detector reports: for a
@@ -126,16 +129,23 @@ func fixtureKeys(t *testing.T, text string) []string {
 	return out
 }
 
-// leaks returns the first key substring longer than leakWindow found in s.
-func leaks(s string, keys []string) (string, bool) {
-	for _, k := range keys {
-		for i := 0; i+leakWindow+1 <= len(k); i++ {
-			if w := k[i : i+leakWindow+1]; strings.Contains(s, w) {
-				return w, true
-			}
-		}
+// leakHits returns every leak of keys in the named outputs (a PNG is also checked per
+// chunk), attributed to format. The hits name the place, never the key text.
+func leakHits(format string, outputs map[string]string, keys []string) []leakcheck.Hit {
+	ks := leakcheck.Keys(keys...)
+	var hits []leakcheck.Hit
+	for _, where := range slices.Sorted(maps.Keys(outputs)) {
+		hits = append(hits, leakcheck.CheckOutput(format, filepath.Base(where), []byte(outputs[where]), ks)...)
 	}
-	return "", false
+	return hits
+}
+
+// assertNoLeaks fails the test once per leak of keys in the named outputs.
+func assertNoLeaks(t *testing.T, label string, outputs map[string]string, keys []string) {
+	t.Helper()
+	for _, h := range leakHits(label, outputs, keys) {
+		t.Errorf("%s", h)
+	}
 }
 
 func TestLeakEveryOutput(t *testing.T) {
@@ -238,16 +248,7 @@ func TestLeakEveryOutput(t *testing.T) {
 						}
 					}
 					// A PNG is checked as raw bytes and again per chunk payload.
-					for where, s := range maps.Clone(outputs) {
-						for i, c := range pngChunkData([]byte(s)) {
-							outputs[where+" chunk "+strconv.Itoa(i)] = c
-						}
-					}
-					for where, s := range outputs {
-						if w, ok := leaks(s, keys); ok {
-							t.Errorf("%s leaks key substring %q", where, w)
-						}
-					}
+					assertNoLeaks(t, m.name, outputs, keys)
 				})
 			}
 		}
@@ -304,22 +305,18 @@ func TestLeakReportFrom(t *testing.T) {
 						t.Fatalf("expected one written file, got %d outputs", len(outputs)-2)
 					}
 				}
-				for where, s := range outputs {
-					if w, ok := leaks(s, keys); ok {
-						t.Errorf("%s leaks key substring %q", where, w)
-					}
-				}
+				assertNoLeaks(t, m.name, outputs, keys)
 			})
 		}
 	}
 }
 
 func TestLeakDetectorSelfCheck(t *testing.T) {
-	keys := []string{"sk-proj-abcdefghijklmnopTOKENHOUNDTEST"}
-	if _, ok := leaks("chip sk-pro...TEST (37)", keys); ok {
+	keys := []string{"sk-proj-abcdefghijklmnoTOKENHOUNDTEST"}
+	if hits := leakHits("self", map[string]string{"stdout": "chip sk-pro...TEST (37)"}, keys); len(hits) != 0 {
 		t.Error("redacted form flagged as a leak")
 	}
-	if _, ok := leaks("x sk-proj-abcd x", keys); !ok {
+	if hits := leakHits("self", map[string]string{"stdout": "x sk-proj-abc x"}, keys); len(hits) != 1 {
 		t.Error("11-character key substring not flagged")
 	}
 	if got := fixtureKeys(t, `A="`+keys[0]+`", B=plain`); len(got) != 1 || got[0] != keys[0] {
@@ -391,10 +388,8 @@ func TestLeakShellHistoryAndAgents(t *testing.T) {
 				if include && !strings.Contains(r.stdout+r.stderr, "shell-history") && !strings.Contains(r.stdout+r.stderr, "~/.") {
 					t.Errorf("%v: no surface location in the output", args)
 				}
+				assertNoLeaks(t, strings.Join(args, " "), outputs, keys)
 				for where, s := range outputs {
-					if w, ok := leaks(s, keys); ok {
-						t.Errorf("%v: %s leaks key substring %q", args, where, w)
-					}
 					if strings.Contains(s, marker) {
 						t.Errorf("%v: %s shows command text", args, where)
 					}
@@ -402,21 +397,4 @@ func TestLeakShellHistoryAndAgents(t *testing.T) {
 			}
 		}
 	}
-}
-
-// pngChunkData returns the payload of every chunk of b when b is a PNG, else nil.
-func pngChunkData(b []byte) []string {
-	if !bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")) {
-		return nil
-	}
-	var out []string
-	for rest := b[8:]; len(rest) >= 12; {
-		n := int(binary.BigEndian.Uint32(rest))
-		if n < 0 || len(rest) < 12+n {
-			break
-		}
-		out = append(out, string(rest[8:8+n]))
-		rest = rest[12+n:]
-	}
-	return out
 }

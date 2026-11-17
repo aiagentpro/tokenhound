@@ -245,6 +245,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The report package adds `report.FormatGHA` (also through `report.Render`) and
   `report.GHA` with `GHAOptions{NewOnly}`, which lowers baselined findings to
   `::notice`.
+- `make leak-test` is the AD-3 release gate: one cross-reporter harness checks every
+  registered format, the terminal modes, `report --from`, `fix`, the baseline file and
+  the debug log over the full generated corpus with the shared `tools/testkeys/leakcheck`
+  checker (raw, JSON-escaped, URL-encoded and base64 forms).
 
 ### Changed
 

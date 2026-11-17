@@ -4,8 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net"
-	"strings"
+	"slices"
 	"sync/atomic"
 	"testing"
 
@@ -14,11 +15,8 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/warnx"
 	"github.com/aiagentpro/tokenhound/model"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
+	"github.com/aiagentpro/tokenhound/tools/testkeys/leakcheck"
 )
-
-// leakWindow matches the CLI leak test: no output may hold more than 10 characters
-// of a key.
-const leakWindow = 10
 
 func generatedKeys(t *testing.T) (key, pw string) {
 	t.Helper()
@@ -35,23 +33,6 @@ func generatedKeys(t *testing.T) (key, pw string) {
 		t.Fatal(err)
 	}
 	return key, pw
-}
-
-func leaked(s string, secrets ...string) (string, bool) {
-	for _, k := range secrets {
-		if len(k) <= leakWindow {
-			if strings.Contains(s, k) {
-				return k, true
-			}
-			continue
-		}
-		for i := 0; i+leakWindow+1 <= len(k); i++ {
-			if w := k[i : i+leakWindow+1]; strings.Contains(s, w) {
-				return w, true
-			}
-		}
-	}
-	return "", false
 }
 
 func TestLeakEveryErrorPath(t *testing.T) {
@@ -146,9 +127,10 @@ func TestLeakEveryErrorPath(t *testing.T) {
 			w2, _ := json.Marshal(warnx.From(warnx.WithDetail(model.CodeInternalError, "https://"+apiHost+"/v1"+q, "network_error", err)))
 			w3, _ := json.Marshal(warnx.From(warnx.New(model.CodeInternalError, "netx", err)))
 			outs["warnx.From"], outs["warnx.WithDetail"], outs["warnx.New"] = string(w1), string(w2), string(w3)
-			for where, s := range outs {
-				if w, ok := leaked(s, key, pw); ok {
-					t.Errorf("%s leaks %q: %s", where, w, s)
+			// The checker names the output, offset and encoding of a leak, never the text.
+			for _, where := range slices.Sorted(maps.Keys(outs)) {
+				for _, h := range leakcheck.Check("error", where, []byte(outs[where]), leakcheck.Keys(key, pw)) {
+					t.Errorf("%s", h)
 				}
 			}
 		})

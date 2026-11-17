@@ -476,19 +476,14 @@ func TestLeakBaseline(t *testing.T) {
 				t.Fatalf("%q: code=%d stderr=%q", args, r.code, r.stderr)
 			}
 			file := readFile(t, filepath.Join(target, ".tokenhound-baseline.json"))
-			for where, s := range map[string]string{"file": string(file), "stdout": r.stdout, "stderr": r.stderr} {
-				if w, ok := leaks(s, keys); ok {
-					t.Fatalf("%q: %s holds a key substring of %d chars", args, where, len(w))
-				}
-			}
+			assertNoLeaks(t, strings.Join(args, " "),
+				map[string]string{".tokenhound-baseline.json": string(file), "stdout": r.stdout, "stderr": r.stderr}, keys)
 			if args[2] == "--include-test-keys" && !strings.Contains(string(file), `"redacted": "`) {
 				t.Fatalf("%q: corpus produced no baseline entries", args)
 			}
 		}
 		// A scan with the baseline loaded and --new-only does not leak either.
 		r := runWith(t, scanDeps(t), "scan", target, "--include-test-keys", "--new-only", "--all", "-v")
-		if w, ok := leaks(r.stdout+r.stderr, keys); ok {
-			t.Fatalf("scan --new-only holds a key substring of %d chars", len(w))
-		}
+		assertNoLeaks(t, "scan --new-only", map[string]string{"stdout": r.stdout, "stderr": r.stderr}, keys)
 	}
 }

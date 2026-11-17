@@ -126,11 +126,13 @@ func BasicAuth(user, password string) string {
 
 // Proxy is a CONNECT-only test proxy. It records every CONNECT target and every
 // Proxy-Authorization value it receives, answers 407 when wantAuth is set and does
-// not match, and tunnels to the target (mapped through dialAddrs) otherwise.
+// not match, and tunnels to the target (mapped through dialAddrs) otherwise. A strict
+// proxy (NewStrictProxy) answers 502 for a target dialAddrs does not map.
 type Proxy struct {
 	srv       *httptest.Server
 	dialAddrs map[string]string
 	wantAuth  string
+	strict    bool
 
 	mu       sync.Mutex
 	connects []string
@@ -143,7 +145,19 @@ type Proxy struct {
 // wantAuth is the exact Proxy-Authorization value required ("" accepts any).
 func NewProxy(t testing.TB, dialAddrs map[string]string, wantAuth string) *Proxy {
 	t.Helper()
-	p := &Proxy{dialAddrs: dialAddrs, wantAuth: wantAuth}
+	return newProxy(t, &Proxy{dialAddrs: dialAddrs, wantAuth: wantAuth})
+}
+
+// NewStrictProxy is NewProxy that never dials a target missing from dialAddrs: it
+// answers 502 Bad Gateway instead, so a test whose code may reach any host (every
+// verify host of the registry) stays on loopback.
+func NewStrictProxy(t testing.TB, dialAddrs map[string]string, wantAuth string) *Proxy {
+	t.Helper()
+	return newProxy(t, &Proxy{dialAddrs: dialAddrs, wantAuth: wantAuth, strict: true})
+}
+
+func newProxy(t testing.TB, p *Proxy) *Proxy {
+	t.Helper()
 	p.srv = httptest.NewUnstartedServer(http.HandlerFunc(p.serve))
 	p.srv.Config.ErrorLog = log.New(io.Discard, "", 0)
 	p.srv.Start()
@@ -200,6 +214,9 @@ func (p *Proxy) serve(w http.ResponseWriter, r *http.Request) {
 	addr := r.Host
 	if a, ok := p.dialAddrs[addr]; ok {
 		addr = a
+	} else if p.strict {
+		w.WriteHeader(http.StatusBadGateway)
+		return
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
 	defer cancel()

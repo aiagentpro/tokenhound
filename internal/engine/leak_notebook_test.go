@@ -83,15 +83,8 @@ func TestLeakNotebookWorkingTree(t *testing.T) {
 	if !strings.Contains(outputs["json"], `"kind": "notebook"`) {
 		t.Errorf("the JSON report lacks the notebook location:\n%s", outputs["json"])
 	}
+	assertNoKeyLeak(t, outputs, keys)
 	for where, s := range outputs {
-		for _, k := range keys {
-			for i := 0; i+11 <= len(k); i++ {
-				if strings.Contains(s, k[i:i+11]) {
-					t.Errorf("%s leaks key substring %q", where, k[i:i+11])
-					break
-				}
-			}
-		}
 		for _, content := range []string{"intro line", "visible words", "corrupt words"} {
 			if strings.Contains(s, content) {
 				t.Errorf("%s shows notebook text %q", where, content)

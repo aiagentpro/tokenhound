@@ -124,6 +124,15 @@ go run ./tools/testkeys fixture.tmpl      # expand a template to stdout
 
 The same seed gives byte-identical output on every OS. Never commit the output.
 
+### Leak gate
+
+`make leak-test` runs every `TestLeak*` test. Its cross-reporter harness
+(`internal/cli/leakgate_test.go`) iterates `report.Formats()`, so a new format is
+covered automatically (and the gate fails if it renders no output from a Report with
+findings). Every output goes through `tools/testkeys/leakcheck`, which flags more of a
+key than its redacted form raw, JSON-escaped, URL-encoded or base64-encoded. New
+output kinds (alerts, archives, image sources) extend the harness corpus.
+
 ## Licensing
 
 By contributing, you agree that your contributions are licensed under the

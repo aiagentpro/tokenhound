@@ -188,11 +188,7 @@ func revokeStep(t *testing.T, f map[string]any) map[string]any {
 
 func assertNoLeak(t *testing.T, r result, keys ...string) {
 	t.Helper()
-	for where, s := range map[string]string{"stdout": r.stdout, "stderr": r.stderr} {
-		if w, ok := leaks(s, keys); ok {
-			t.Errorf("%s leaks key substring of length %d", where, len(w))
-		}
-	}
+	assertNoLeaks(t, "output", map[string]string{"stdout": r.stdout, "stderr": r.stderr}, keys)
 }
 
 func TestFixFromFileGoldens(t *testing.T) {

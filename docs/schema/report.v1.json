@@ -230,7 +230,8 @@
         "revoke_url": {"type": "string"},
         "rotate_doc": {"type": "string"},
         "verify_host": {"type": "string"},
-        "verify_note": {"type": "string"}
+        "verify_note": {"type": "string"},
+        "env_var": {"type": "string", "description": "The conventional environment variable of the provider's key (the registry's first env_vars entry)."}
       }
     },
     "detector_info": {

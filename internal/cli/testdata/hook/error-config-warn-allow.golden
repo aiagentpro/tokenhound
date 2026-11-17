@@ -1,0 +1,4 @@
+exit: 0
+--- stdout
+{"systemMessage":"TokenHound hook error: config invalid (config_invalid). Tool call allowed."}
+--- stderr

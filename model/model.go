@@ -454,6 +454,10 @@ type ProviderInfo struct {
 	// VerifyNote says in one short phrase how keys are checked, for example
 	// "read-only GET call to api.openai.com (models)".
 	VerifyNote string `json:"verify_note,omitempty"`
+	// EnvVar is the conventional environment variable that holds the provider's key
+	// (the registry's first env_vars entry), for messages that suggest where a key
+	// belongs.
+	EnvVar string `json:"env_var,omitempty"`
 }
 
 // DetectorInfo describes a detector referenced by a finding.

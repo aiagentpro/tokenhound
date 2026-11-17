@@ -256,3 +256,35 @@ func TestInvalidBaseline(t *testing.T) {
 }
 
 func ptr[T any](v T) *T { return &v }
+
+// TestNoInlineAllow: with NoInlineAllow, inline markers (bare or id form) neither
+// suppress nor hold a finding, while ignore rules and the test marker still apply.
+func TestNoInlineAllow(t *testing.T) {
+	srcB := loc("src/b.go", 1)
+	s, err := New(Options{NoInlineAllow: true, Rules: []model.IgnoreRule{rule(model.IgnorePath, "config/**")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	bare := withAllows(cand(srcB), candidate.LocationAllow{Location: srcB, Bare: true})
+	idForm := withAllows(cand(srcB), candidate.LocationAllow{Location: srcB, IDs: []string{idA}})
+	for name, c := range map[string]candidate.Candidate{"bare": bare, "id form": idForm} {
+		if s.Hold(c) {
+			t.Errorf("%s: held", name)
+		}
+		s.Suppress(&c)
+		if c.Finding.Suppressed {
+			t.Errorf("%s: suppressed (%s)", name, c.Finding.SuppressionReason)
+		}
+	}
+	path := cand(loc("config/a.env", 1))
+	s.Suppress(&path)
+	if path.Finding.SuppressionReason != model.ReasonIgnorePath {
+		t.Errorf("path rule reason %q", path.Finding.SuppressionReason)
+	}
+	marked := cand(srcB)
+	marked.Ctx.TestMarker = true
+	s.Suppress(&marked)
+	if marked.Finding.SuppressionReason != model.ReasonTestMarker {
+		t.Errorf("test marker reason %q", marked.Finding.SuppressionReason)
+	}
+}

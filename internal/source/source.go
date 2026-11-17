@@ -51,6 +51,8 @@ type Spec struct {
 	Name string
 	// Reader is the stream to read (stdin adapter).
 	Reader io.Reader
+	// TargetID is the target id of a stream (stdin adapter); empty means "stdin".
+	TargetID string
 	// FS replaces the operating system file system rooted at Path (tests only).
 	FS fs.FS
 	// MaxBytes is the largest file or stream read; larger ones are skipped with a

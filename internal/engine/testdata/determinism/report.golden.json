@@ -34,14 +34,16 @@
       "revoke_url": "https://console.anthropic.com/settings/keys",
       "rotate_doc": "https://support.anthropic.com/en/articles/9767949-api-key-best-practices-keeping-your-keys-safe-and-secure",
       "verify_host": "api.anthropic.com",
-      "verify_note": "read-only GET call to api.anthropic.com (models)"
+      "verify_note": "read-only GET call to api.anthropic.com (models)",
+      "env_var": "ANTHROPIC_API_KEY"
     },
     "deepseek": {
       "name": "DeepSeek",
       "revoke_url": "https://platform.deepseek.com/api_keys",
       "rotate_doc": "https://api-docs.deepseek.com/",
       "verify_host": "api.deepseek.com",
-      "verify_note": "read-only GET call to api.deepseek.com (models)"
+      "verify_note": "read-only GET call to api.deepseek.com (models)",
+      "env_var": "DEEPSEEK_API_KEY"
     },
     "generic": {
       "name": "Generic"
@@ -51,35 +53,40 @@
       "revoke_url": "https://console.groq.com/keys",
       "rotate_doc": "https://console.groq.com/docs/quickstart",
       "verify_host": "api.groq.com",
-      "verify_note": "read-only GET call to api.groq.com (models)"
+      "verify_note": "read-only GET call to api.groq.com (models)",
+      "env_var": "GROQ_API_KEY"
     },
     "huggingface": {
       "name": "Hugging Face",
       "revoke_url": "https://huggingface.co/settings/tokens",
       "rotate_doc": "https://huggingface.co/docs/hub/security-tokens",
       "verify_host": "huggingface.co",
-      "verify_note": "read-only GET call to huggingface.co (whoami v2)"
+      "verify_note": "read-only GET call to huggingface.co (whoami v2)",
+      "env_var": "HF_TOKEN"
     },
     "openai": {
       "name": "OpenAI",
       "revoke_url": "https://platform.openai.com/api-keys",
       "rotate_doc": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
       "verify_host": "api.openai.com",
-      "verify_note": "read-only GET call to api.openai.com (models)"
+      "verify_note": "read-only GET call to api.openai.com (models)",
+      "env_var": "OPENAI_API_KEY"
     },
     "openrouter": {
       "name": "OpenRouter",
       "revoke_url": "https://openrouter.ai/settings/keys",
       "rotate_doc": "https://openrouter.ai/docs/api-reference/authentication",
       "verify_host": "openrouter.ai",
-      "verify_note": "read-only GET call to openrouter.ai (key)"
+      "verify_note": "read-only GET call to openrouter.ai (key)",
+      "env_var": "OPENROUTER_API_KEY"
     },
     "xai": {
       "name": "xAI",
       "revoke_url": "https://console.x.ai/",
       "rotate_doc": "https://docs.x.ai/docs/overview",
       "verify_host": "api.x.ai",
-      "verify_note": "read-only GET call to api.x.ai (models)"
+      "verify_note": "read-only GET call to api.x.ai (models)",
+      "env_var": "XAI_API_KEY"
     }
   },
   "detectors": {

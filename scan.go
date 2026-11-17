@@ -100,6 +100,10 @@ type Options struct {
 	// kind or scope, a malformed id, an empty or whitespace detector, an invalid or
 	// absolute glob, or a loc rule without a positive line.
 	Ignore []IgnoreRule
+	// NoInlineAllow makes inline tokenhound:allow markers suppress nothing. Ignore
+	// rules, the baseline and the test marker still apply. Agent hooks set it, so
+	// content an agent proposes cannot allow its own key.
+	NoInlineAllow bool
 	// Baseline is the accepted set of findings (docs/schema/baseline.v1.json). When
 	// set, the suppress stage sets NewVsBaseline on every unsuppressed finding: false
 	// when its final id is in the baseline, true otherwise. Nil leaves the field
@@ -119,6 +123,8 @@ type Source struct {
 	since   string
 	scope   string
 	r       io.Reader
+	// target is the target id of a Reader source ("" means "stdin").
+	target string
 }
 
 // Path scans the directory p as a working tree, or the single file p. The walk skips
@@ -191,6 +197,16 @@ func Reader(name string, r io.Reader) Source {
 	return Source{adapter: engine.SourceStdin, name: name, r: r}
 }
 
+// WithTargetID returns a copy of the Reader source s whose findings are reported under
+// a stdin target with this id instead of "stdin", for example "hook:claude-code".
+// Other sources are returned unchanged.
+func (s Source) WithTargetID(id string) Source {
+	if s.adapter == engine.SourceStdin {
+		s.target = id
+	}
+	return s
+}
+
 // String returns the source's display name.
 func (s Source) String() string {
 	switch s.adapter {
@@ -216,7 +232,7 @@ func (s Source) spec() (engine.SourceSpec, bool) {
 		return engine.SourceSpec{}, false
 	}
 	return engine.SourceSpec{Adapter: s.adapter, Path: s.path, Name: s.name, Since: s.since, Reader: s.r,
-		Scope: s.scope, Root: s.path}, true
+		Scope: s.scope, Root: s.path, TargetID: s.target}, true
 }
 
 // Results is a running scan, returned by Scan. Its methods are safe for concurrent use.
@@ -253,6 +269,8 @@ func Scan(ctx context.Context, opts Options) (*Results, error) {
 		VerifyEnabled:        !opts.Verify.Disabled,
 		VerifyMaxConcurrency: opts.Verify.MaxConcurrency,
 		VerifyTimeout:        opts.Verify.Timeout,
+		VerifyDeadline:       opts.Verify.Deadline,
+		NoInlineAllow:        opts.NoInlineAllow,
 		Network: netx.Config{
 			HTTPSProxy: opts.Network.HTTPSProxy,
 			NoProxy:    opts.Network.NoProxy,

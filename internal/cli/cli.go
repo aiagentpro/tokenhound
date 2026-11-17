@@ -205,6 +205,7 @@ type app struct {
 	format  string
 	formats []string
 	scan    scanFlags
+	hook    hookFlags
 	log     *slog.Logger
 	// opts is the resolved configuration of this run (set in preRun).
 	opts tokenhound.Options
@@ -279,7 +280,7 @@ func (a *app) root() *cobra.Command {
 	a.addScanFlags(root.Flags(), true)
 	a.addNewOnlyFlag(root.Flags())
 
-	root.AddCommand(a.scanCmd(), a.fixCmd(), a.baselineCmd(), a.agentsCmd(), a.reportCmd(), a.versionCmd(), a.providersCmd())
+	root.AddCommand(a.scanCmd(), a.fixCmd(), a.baselineCmd(), a.agentsCmd(), a.reportCmd(), a.versionCmd(), a.providersCmd(), a.hookCmd())
 	return root
 }
 

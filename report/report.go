@@ -53,7 +53,7 @@ func RenderWith(w io.Writer, format string, r *tokenhound.Report, opts TerminalO
 	case FormatTerminal:
 		b = []byte(renderTerminal(r, opts))
 	case FormatGHA:
-		b = []byte(renderGHA(r, GHAOptions{}))
+		b = []byte(renderGHA(r, GHAOptions{NewOnly: opts.NewOnly}))
 	default:
 		return fmt.Errorf("%w: %q", ErrUnknownFormat, ascii(format))
 	}

@@ -256,3 +256,21 @@ func TestGHALeak(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderWithPassesNewOnlyToGHA(t *testing.T) {
+	r := ghaCases()["new-only"].r
+	var plain, newOnly bytes.Buffer
+	if err := RenderWith(&plain, FormatGHA, r, TerminalOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := RenderWith(&newOnly, FormatGHA, r, TerminalOptions{NewOnly: true}); err != nil {
+		t.Fatal(err)
+	}
+	var want bytes.Buffer
+	if _, err := want.WriteString(renderGHA(r, GHAOptions{NewOnly: true})); err != nil {
+		t.Fatal(err)
+	}
+	if newOnly.String() != want.String() || plain.String() == newOnly.String() {
+		t.Errorf("RenderWith did not pass NewOnly to the gha reporter")
+	}
+}

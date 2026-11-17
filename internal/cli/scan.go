@@ -255,7 +255,7 @@ func (a *app) writeReport(rep *tokenhound.Report) error {
 		}
 	}
 	if termOnStdout && a.githubActions() {
-		if err := a.render(&stdout, formatGHA, rep, report.TerminalOptions{}); err != nil {
+		if err := a.render(&stdout, formatGHA, rep, report.TerminalOptions{NewOnly: a.opts.FailOn.NewOnly}); err != nil {
 			return err
 		}
 	}

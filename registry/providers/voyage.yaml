@@ -8,6 +8,7 @@ docs_url: https://docs.voyageai.com/docs/api-key-and-installation
 revoke_url: https://dashboard.voyageai.com/organization/api-keys
 rotate_doc: https://docs.voyageai.com/docs/api-key-and-installation
 usage_url: https://dashboard.voyageai.com/organization/billing/overview
+env_vars: [VOYAGE_API_KEY]
 
 patterns:
   # API keys: pa- followed by 43 URL-safe characters.

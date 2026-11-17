@@ -8,6 +8,7 @@ docs_url: https://inference-docs.cerebras.ai/introduction
 revoke_url: https://cloud.cerebras.ai/platform
 rotate_doc: https://inference-docs.cerebras.ai/introduction
 usage_url: https://cloud.cerebras.ai/platform
+env_vars: [CEREBRAS_API_KEY]
 
 patterns:
   # API keys: csk- followed by 48 lowercase alphanumerics.

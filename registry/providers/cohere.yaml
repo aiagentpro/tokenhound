@@ -7,6 +7,7 @@ docs_url: https://docs.cohere.com/reference/about
 revoke_url: https://dashboard.cohere.com/api-keys
 rotate_doc: https://docs.cohere.com/reference/about
 usage_url: https://dashboard.cohere.com/billing
+env_vars: [CO_API_KEY]
 
 patterns:
   # API keys: 40 alphanumerics with no prefix, only with Cohere keyword context.

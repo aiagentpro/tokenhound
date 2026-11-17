@@ -10,6 +10,7 @@ import (
 	"math/rand/v2"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -337,7 +338,7 @@ func init() {
 		return spyEnrich{inner}, err
 	})
 	fixplan.Register("test-spy", func(o fixplan.Options) (fixplan.FixPlanner, error) {
-		f, _ := fixplan.Lookup(fixplan.Noop)
+		f, _ := fixplan.Lookup(fixplan.Default)
 		inner, err := f(o)
 		return spyPlan{inner}, err
 	})
@@ -789,5 +790,58 @@ func TestRegistryLoadFailure(t *testing.T) {
 	loadDefaultRegistry = func() (*registry.Registry, []model.Warning, error) { return nil, nil, nil }
 	if _, err := Start(context.Background(), Config{Sources: ok}); !errors.Is(err, ErrRegistry) {
 		t.Errorf("nil registry: %v", err)
+	}
+	if p, err := BuildFixPlan(model.Finding{}); !errors.Is(err, ErrRegistry) || p != nil {
+		t.Errorf("BuildFixPlan with a nil registry = %v, %v", p, err)
+	}
+	loadDefaultRegistry = func() (*registry.Registry, []model.Warning, error) {
+		return nil, nil, errors.New("broken snapshot")
+	}
+	if p, err := BuildFixPlan(model.Finding{}); !errors.Is(err, ErrRegistry) || p != nil {
+		t.Errorf("BuildFixPlan with a broken registry = %v, %v", p, err)
+	}
+}
+
+// TestEveryFindingHasFixPlan runs the default pipeline over live-shaped, suppressed
+// and multi-part findings: every finding gets a plan from the default fixplan stage,
+// equal to BuildFixPlan of the same finding, with ScopeKeeper last.
+func TestEveryFindingHasFixPlan(t *testing.T) {
+	reg := defaultRegistry(t)
+	text, err := keygen.Expand(reg, "{{key \"openai\"}}\n{{key \"anthropic\"}}\n"+
+		"AWS_ACCESS_KEY_ID={{keypart \"aws\" \"access_key_id\"}}\nAWS_SECRET_ACCESS_KEY={{keypart \"aws\" \"secret_access_key\"}}\n", 9)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, include := range []bool{false, true} {
+		rep, _ := run(t, Config{Sources: []SourceSpec{stdinSpec("a", text)}, IncludeTestKeys: include})
+		if len(rep.Findings) != 3 {
+			t.Fatalf("got %d findings", len(rep.Findings))
+		}
+		for _, f := range rep.Findings {
+			if f.Suppressed == include {
+				t.Errorf("%s suppressed = %v with include_test_keys %v", f.ID, f.Suppressed, include)
+			}
+			if f.FixPlan == nil || len(f.FixPlan.Steps) == 0 {
+				t.Fatalf("%s has no fix plan", f.ID)
+			}
+			steps := f.FixPlan.Steps
+			for i, s := range steps {
+				if s.N != i+1 || !s.Kind.Valid() {
+					t.Errorf("%s step %d = %+v", f.ID, i, s)
+				}
+			}
+			if steps[0].Kind != model.FixRevoke || steps[len(steps)-1].Kind != model.FixScopeKeeper {
+				t.Errorf("%s plan order = %+v", f.ID, steps)
+			}
+			bare := f
+			bare.FixPlan = nil
+			want, err := BuildFixPlan(bare)
+			if err != nil || !reflect.DeepEqual(want, f.FixPlan) {
+				t.Errorf("%s: BuildFixPlan differs from the stage plan (%v)", f.ID, err)
+			}
+			if f.Provider == "aws" && len(f.CredentialParts) != 2 {
+				t.Errorf("aws credential parts = %+v", f.CredentialParts)
+			}
+		}
 	}
 }

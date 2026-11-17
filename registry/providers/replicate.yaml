@@ -8,6 +8,7 @@ docs_url: https://replicate.com/docs/reference/http
 revoke_url: https://replicate.com/account/api-tokens
 rotate_doc: https://replicate.com/docs/reference/http
 usage_url: https://replicate.com/account/billing
+env_vars: [REPLICATE_API_TOKEN]
 
 patterns:
   # API tokens: r8_ followed by 37 alphanumerics.

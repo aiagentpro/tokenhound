@@ -202,8 +202,28 @@ func TestDeterministicCorpusGolden(t *testing.T) {
 	if err := reportSchema(t).Validate(inst); err != nil {
 		t.Errorf("corpus report does not validate: %v", err)
 	}
-	if strings.Contains(got, "\r") || strings.Contains(got, `\\`) {
+	// Fix plan purge lines are regexes and hold backslashes by design; every other
+	// part of the report must not.
+	noPlans := *first
+	noPlans.Findings = slices.Clone(first.Findings)
+	for i := range noPlans.Findings {
+		noPlans.Findings[i].FixPlan = nil
+	}
+	if strings.Contains(got, "\r") || strings.Contains(renderJSON(t, &noPlans), `\\`) {
 		t.Error("the report holds a carriage return or a backslash path")
+	}
+	for _, f := range first.Findings {
+		if f.FixPlan == nil {
+			t.Errorf("%s has no fix plan", f.ID)
+			continue
+		}
+		for _, s := range f.FixPlan.Steps {
+			for _, l := range s.Locations {
+				if strings.Contains(l.Path, `\`) {
+					t.Errorf("%s: fix step location path %q holds a backslash", f.ID, l.Path)
+				}
+			}
+		}
 	}
 	for _, dir := range []string{c.root, c.home, filepath.ToSlash(c.root), filepath.ToSlash(c.home)} {
 		if strings.Contains(got, dir) {

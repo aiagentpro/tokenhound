@@ -543,3 +543,23 @@ func TestSpendDataAccessProviders(t *testing.T) {
 		t.Errorf("data-access providers = %v, want %s", got, want)
 	}
 }
+
+// TestEnvVars checks the env_vars fix plans suggest: every provider but google-vertex
+// declares them, and a multi-part credential lists one name per part.
+func TestEnvVars(t *testing.T) {
+	r := loadEmbedded(t)
+	for _, p := range r.Providers() {
+		if p.ID == "google-vertex" {
+			if len(p.EnvVars) != 0 {
+				t.Errorf("google-vertex env_vars = %v, want none", p.EnvVars)
+			}
+			continue
+		}
+		if len(p.EnvVars) == 0 {
+			t.Errorf("%s: no env_vars", p.ID)
+		}
+		if p.Credential != nil && len(p.EnvVars) != len(p.Credential.Parts) {
+			t.Errorf("%s: %d env_vars for %d credential parts", p.ID, len(p.EnvVars), len(p.Credential.Parts))
+		}
+	}
+}

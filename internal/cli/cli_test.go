@@ -93,7 +93,7 @@ func fixtureRegistry(t *testing.T) *registry.Registry {
 		t.Fatalf("read embedded spend schema: %v", err)
 	}
 	fsys := fstest.MapFS{
-		"snapshot.yaml":        {Data: []byte("snapshot_version: \"2026.11.13\"\nschema_version: 1\nmin_binary_version: \"0.1.0\"\n")},
+		"snapshot.yaml":        {Data: []byte("snapshot_version: \"2026.11.13\"\nschema_version: 1\nmin_binary_version: \"0.1.0\"\nlinks:\n  scopekeeper: https://github.com/aiagentpro/scopekeeper\n")},
 		"schema/provider.json": {Data: schema},
 		"schema/spend.json":    {Data: spendSchema},
 		"spend/alpha.yaml":     {Data: []byte(fixtureSpend)},

@@ -29,6 +29,9 @@ docs_url: https://example.com/docs/authentication
 revoke_url: https://example.com/settings/api-keys
 rotate_doc: https://example.com/docs/rotate-keys
 usage_url: https://example.com/settings/usage
+# Optional: the conventional environment variable names of the key, suggested by fix
+# plans. A multi-part credential lists one name per part, in credential part order.
+# env_vars: [EXAMPLE_API_KEY]
 
 # Optional: multi-part credentials (for example a key id plus a secret). Each part
 # names a pattern below, and a pattern may back at most one part. Part names are

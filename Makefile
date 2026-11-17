@@ -17,12 +17,22 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan fuzz cover cover-core snapshot tools release-tools
+.PHONY: help ci cross build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan fuzz cover cover-core snapshot tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
 	@echo
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-14s %s\n", $$1, $$2 }'
+
+ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
+	$(MAKE) build lint lint-selftest dash-lint cross test registry-test registry-ids leak-test self-scan cover-core
+	$(GO) mod tidy -diff
+	$(GO) mod verify
+
+cross: ## Vet and compile tests for Linux and Windows from this machine
+	GOOS=linux $(GO) vet ./...
+	GOOS=windows $(GO) vet ./...
+	GOOS=windows $(GO) test -count=1 -exec=true ./... >/dev/null
 
 build: ## Build bin/tokenhound for this platform
 	$(GO) build -trimpath -o bin/tokenhound$(EXE) ./cmd/tokenhound

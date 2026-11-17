@@ -347,6 +347,7 @@ make leak-test        # no output ever shows more of a key than its redacted for
 make self-scan        # scan this repository; fails on any unsuppressed finding
 make cover            # per-package coverage
 make cover-core       # fails if a core package is below COVER_MIN (default 85) percent
+make cover-library    # fails if the public Go library is below COVER_MIN (default 85) percent
 make snapshot         # local cross-builds into dist/, nothing is published
 ```
 

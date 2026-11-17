@@ -5,6 +5,7 @@ import (
 	"go/token"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -78,12 +79,22 @@ func TestAPISurface(t *testing.T) {
 		}
 	}
 
-	checkImports(t, ".", func(name, p string) {
+	// The package directory comes from this file's path, not the working directory:
+	// the examples' TestMain changes into a fixture directory.
+	_, self, _, ok := runtime.Caller(0)
+	if !ok {
+		t.Fatal("no caller information")
+	}
+	root := filepath.Dir(self)
+	if !filepath.IsAbs(root) { // -trimpath
+		root = "."
+	}
+	checkImports(t, root, func(name, p string) {
 		if strings.HasSuffix(p, "/internal/secret") || strings.HasSuffix(p, "/internal/candidate") {
 			t.Errorf("%s imports %s", name, p)
 		}
 	})
-	checkImports(t, "model", func(name, p string) {
+	checkImports(t, filepath.Join(root, "model"), func(name, p string) {
 		if first, _, _ := strings.Cut(p, "/"); strings.Contains(first, ".") {
 			t.Errorf("%s imports %s; model imports only the standard library", name, p)
 		}

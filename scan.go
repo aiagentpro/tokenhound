@@ -14,8 +14,15 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/netx"
 )
 
-// Errors returned by Scan.
+// Errors returned by Scan. Every error caused by the Options themselves (no sources,
+// an invalid Source, a negative duration or limit, an invalid ignore rule or
+// baseline) also matches ErrInvalidOptions with errors.Is, besides its specific
+// sentinel. Error messages name the offending field or index, never a value.
 var (
+	// ErrInvalidOptions: the Options cannot be used. Scan checks them before it starts
+	// any work; the error also matches the specific sentinel below when there is one
+	// (ErrNoSources, ErrInvalidSource, ErrInvalidIgnoreRule, ErrInvalidBaseline).
+	ErrInvalidOptions = errors.New("tokenhound: invalid options")
 	// ErrNoSources: Options.Sources is empty.
 	ErrNoSources = errors.New("tokenhound: no sources to scan")
 	// ErrInvalidSource: a Source is the zero value, has no path or reader, or names a
@@ -98,7 +105,8 @@ type Options struct {
 	Baseline *Baseline
 }
 
-// Source is one thing to scan. Build it with Path, Stdin or Reader; the zero value is
+// Source is one thing to scan. Build it with Path, Staged, History, Since,
+// AgentSurfaces, MachineSurfaces, ProjectSurfaces, Stdin or Reader; the zero value is
 // invalid.
 type Source struct {
 	adapter string
@@ -136,6 +144,16 @@ type HistoryOptions struct {
 func History(repo string, opts HistoryOptions) Source {
 	return Source{adapter: engine.SourceGitHistory, path: repo, since: opts.Since}
 }
+
+// Since scans the added lines of the commits reachable from HEAD but not from ref in
+// the git repository at repo: the same Source as History(repo, HistoryOptions{Since:
+// ref}). Scan returns ErrInvalidRef when ref is not acceptable or does not resolve to
+// a commit.
+func Since(repo, ref string) Source { return History(repo, HistoryOptions{Since: ref}) }
+
+// AgentSurfaces scans the machine-wide agent surfaces in the user's home directory: the
+// same Source as MachineSurfaces, under the name the library documentation uses.
+func AgentSurfaces() Source { return MachineSurfaces() }
 
 // MachineSurfaces scans the files coding agents keep in the user's home directory:
 // Claude Code, Codex and Cursor settings, MCP config, auth files and transcripts, shell
@@ -197,17 +215,23 @@ func (s Source) spec() (engine.SourceSpec, bool) {
 		Scope: s.scope, Root: s.path}, true
 }
 
-// Results is a running scan.
+// Results is a running scan, returned by Scan. Its methods are safe for concurrent use.
 type Results struct {
 	run *engine.Run
 }
 
 // Scan starts a scan of opts.Sources and returns at once. Read progress from
 // Results.Events and the final Report from Results.Wait. The scan stops at
-// opts.Timeout or when ctx is done and then returns partial results.
+// opts.Timeout or when ctx is done; Wait then returns the partial Report with a
+// timeout warning per incomplete source, and no error is returned for it.
+//
+// Scan checks opts before it starts any work. Invalid options return nil Results and
+// an error matching ErrInvalidOptions (and the specific sentinel, if any). Scan reads
+// no config file and no environment variable; the network is used only for
+// verification, configured by opts.Network.
 func Scan(ctx context.Context, opts Options) (*Results, error) {
-	if len(opts.Sources) == 0 {
-		return nil, ErrNoSources
+	if err := validate(opts); err != nil {
+		return nil, err
 	}
 	cfg := engine.Config{
 		IncludeTestKeys: opts.IncludeTestKeys,
@@ -235,11 +259,8 @@ func Scan(ctx context.Context, opts Options) (*Results, error) {
 
 		GradeFThresholdUSDPerDay: opts.Grade.FThresholdUSDPerDay,
 	}
-	for i, s := range opts.Sources {
-		spec, ok := s.spec()
-		if !ok {
-			return nil, fmt.Errorf("%w: source %d", ErrInvalidSource, i)
-		}
+	for _, s := range opts.Sources {
+		spec, _ := s.spec() // validate checked every source
 		cfg.Sources = append(cfg.Sources, spec)
 	}
 	cleanup := func() {}
@@ -262,6 +283,39 @@ func Scan(ctx context.Context, opts Options) (*Results, error) {
 		cleanup()
 	}()
 	return &Results{run: run}, nil
+}
+
+// validate checks opts before any work starts. Errors name a field or an index, never
+// a value, so they cannot carry key material.
+func validate(opts Options) error {
+	if len(opts.Sources) == 0 {
+		return fmt.Errorf("%w: %w", ErrInvalidOptions, ErrNoSources)
+	}
+	for i, s := range opts.Sources {
+		if _, ok := s.spec(); !ok {
+			return fmt.Errorf("%w: %w: source %d", ErrInvalidOptions, ErrInvalidSource, i)
+		}
+	}
+	negative := []struct {
+		field string
+		bad   bool
+	}{
+		{"Timeout", opts.Timeout < 0},
+		{"Verify.MaxConcurrency", opts.Verify.MaxConcurrency < 0},
+		{"Verify.Timeout", opts.Verify.Timeout < 0},
+		{"Grade.FThresholdUSDPerDay", opts.Grade.FThresholdUSDPerDay < 0},
+		{"Limits.MaxFileBytes", opts.Limits.MaxFileBytes < 0},
+		{"Limits.ArchiveMaxBytes", opts.Limits.ArchiveMaxBytes < 0},
+		{"Limits.ArchiveMaxDepth", opts.Limits.ArchiveMaxDepth < 0},
+		{"Limits.ArchiveMaxEntries", opts.Limits.ArchiveMaxEntries < 0},
+		{"Limits.DecodeMaxDepth", opts.Limits.DecodeMaxDepth < 0},
+	}
+	for _, n := range negative {
+		if n.bad {
+			return fmt.Errorf("%w: %s is negative", ErrInvalidOptions, n.field)
+		}
+	}
+	return nil
 }
 
 // cloneBaseline copies b so the scan never shares the caller's slice.
@@ -311,21 +365,28 @@ func startError(err error) error {
 	case errors.Is(err, gitx.ErrBadRef):
 		return fmt.Errorf("%w: %w", ErrInvalidRef, err)
 	case errors.Is(err, engine.ErrSource):
-		return fmt.Errorf("%w: %w", ErrInvalidSource, err)
+		return fmt.Errorf("%w: %w: %w", ErrInvalidOptions, ErrInvalidSource, err)
 	case errors.Is(err, engine.ErrRegistry):
 		return fmt.Errorf("%w: %w", ErrRegistry, err)
 	case errors.Is(err, engine.ErrIgnoreRule):
-		return fmt.Errorf("%w: %w", ErrInvalidIgnoreRule, err)
+		return fmt.Errorf("%w: %w: %w", ErrInvalidOptions, ErrInvalidIgnoreRule, err)
 	case errors.Is(err, engine.ErrBaseline):
-		return fmt.Errorf("%w: %w", ErrInvalidBaseline, err)
+		return fmt.Errorf("%w: %w: %w", ErrInvalidOptions, ErrInvalidBaseline, err)
 	}
 	return err
 }
 
-// Events returns the progress events: finding-detected the first time a key is seen
-// and location-added for every later sighting. Events carry the redacted key only. The
-// channel closes after the final Report is built and every event was delivered. A
-// caller may ignore events without blocking the scan.
+// Events returns the progress event channel. Only three kinds are sent:
+// EventFindingDetected the first time a credential is seen, EventLocationAdded for
+// every later sighting and EventStatusUpdated when verification changes a status.
+// Events are progress, never final: a finding may still be suppressed, merged or
+// re-ranked before the barrier, so read results from Wait or Findings. Events carry
+// the redacted key only, never key material.
+//
+// The first call starts delivery; every call returns the same channel. It closes
+// after the final Report is built and every queued event was delivered. Events are
+// queued without bound, so a caller that never calls Events, or stops receiving,
+// never blocks or slows the scan.
 func (r *Results) Events() <-chan Event { return r.run.Events() }
 
 // Progress returns how many files and streams have reached detection so far and how
@@ -334,11 +395,15 @@ func (r *Results) Events() <-chan Event { return r.run.Events() }
 func (r *Results) Progress() (files, commits int) { return r.run.Progress() }
 
 // Wait blocks until the scan is done and returns the final Report, built once at the
-// barrier. Every call returns the same Report.
+// barrier after every source, verification and enrichment finished (or the scan
+// stopped). Findings are in final sorted order. Every call returns the same Report;
+// treat it as read-only. It never blocks on unread events.
 func (r *Results) Wait() *Report { return r.run.Wait() }
 
-// Findings yields the findings of the final Report in final order, waiting for the
-// scan first. Use it as: for f := range results.Findings { ... }.
+// Findings yields the findings of the final Report in final order. It waits for the
+// barrier (Wait) first, so it never yields a provisional finding. The method value
+// results.Findings is an iter.Seq[Finding]: use it as
+// for f := range results.Findings { ... }.
 func (r *Results) Findings(yield func(Finding) bool) {
 	for _, f := range r.Wait().Findings {
 		if !yield(f) {

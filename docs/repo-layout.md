@@ -4,7 +4,7 @@ Where things live, and where new code goes. Follow this for every change.
 
 | Path | What it holds |
 | --- | --- |
-| `*.go` at the root | The public library API only (`package tokenhound`): `doc.go`, `options.go`, `scan.go`, `model.go` (type aliases). Nothing else; only the two white-box tests (`model_test.go`, `scan_internal_test.go`) sit beside them. |
+| `*.go` at the root | The public library API only (`package tokenhound`): `doc.go`, `options.go`, `scan.go`, `model.go` (type aliases). Nothing else; only the two white-box tests (`model_test.go`, `scan_internal_test.go`) and the godoc examples (`example_test.go`) sit beside them. |
 | `cmd/tokenhound/` | The `main` package: flag wiring only, delegates to `internal/cli`. |
 | `internal/` | Everything private: pipeline stages (`source`, `decode`, `detect`, `suppress`, `verify`, `enrich`, `grade`, `fixplan`), `engine`, `cli`, and helpers. New features land here. |
 | `model/`, `report/`, `config/` | Public packages with stable contracts (types, report rendering, config resolution). |

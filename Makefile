@@ -17,7 +17,7 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci cross build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan fuzz cover cover-core snapshot tools release-tools
+.PHONY: help ci cross build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan fuzz cover cover-core cover-library snapshot tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -25,7 +25,7 @@ help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-14s %s\n", $$1, $$2 }'
 
 ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
-	$(MAKE) build lint lint-selftest dash-lint cross test registry-test registry-ids leak-test self-scan cover-core
+	$(MAKE) build lint lint-selftest dash-lint cross test registry-test registry-ids leak-test self-scan cover-core cover-library
 	$(GO) mod tidy -diff
 	$(GO) mod verify
 
@@ -71,6 +71,9 @@ cover: ## Print per-package test coverage
 
 cover-core: ## Fail if a core package has less than COVER_MIN percent test coverage (default 85)
 	$(GO) run ./tools/covercore -min $(COVER_MIN)
+
+cover-library: ## Fail if the public root package has less than COVER_MIN percent coverage (default 85)
+	GO=$(GO) COVER_MIN=$(COVER_MIN) sh scripts/cover-library.sh
 
 snapshot: ## Build snapshot binaries for 6 targets into dist/ (no publish)
 	@command -v $(GORELEASER) >/dev/null 2>&1 || { echo "goreleaser not found; run 'make release-tools'"; exit 2; }

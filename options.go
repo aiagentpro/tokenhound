@@ -86,9 +86,12 @@ type HookOptions struct {
 // AlertsOptions configures alerts. The webhook URLs are read from the named
 // environment variables when an alert is sent.
 type AlertsOptions struct {
+	// SlackWebhookEnv names the environment variable holding the Slack webhook URL.
 	SlackWebhookEnv string
+	// TeamsWebhookEnv names the environment variable holding the Teams webhook URL.
 	TeamsWebhookEnv string
-	WebhookURLEnv   string
+	// WebhookURLEnv names the environment variable holding a generic webhook URL.
+	WebhookURLEnv string
 	// OnStatuses are the statuses that trigger an alert.
 	OnStatuses []Status
 	// Timeout bounds one alert call.

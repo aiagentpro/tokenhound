@@ -19,6 +19,7 @@ func (a *app) termOpts(w io.Writer) report.TerminalOptions {
 		Quiet:      a.flags.quiet,
 		Plain:      a.flags.plain || a.githubActions(),
 		NotScanned: a.notScanned,
+		NewOnly:    a.opts.FailOn.NewOnly,
 	}
 	if w == nil || a.deps.isTTY == nil || !a.deps.isTTY(w) {
 		return o

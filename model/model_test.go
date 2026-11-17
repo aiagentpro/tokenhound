@@ -71,7 +71,7 @@ func fullReport() Report {
 				{Target: Target{Kind: TargetImage, ID: "example/app:1", Visibility: VisibilityUnknown}, Kind: LocationImage, Path: "app/.env", Layer: "sha256:abc"},
 			},
 			Suppressed:        true,
-			SuppressionReason: "test_key",
+			SuppressionReason: "test_marker",
 			NewVsBaseline:     ptr(true),
 			Status:            StatusLive,
 			StatusReason:      "verified",
@@ -275,6 +275,9 @@ func TestSchemaEnumsMatchModel(t *testing.T) {
 			t.Errorf("schema %s enum = %v, model = %v", def, got, want)
 		}
 	}
+	if got := s.Defs["finding"].Properties["suppression_reason"].Enum; !slices.Equal(got, SuppressionReasons()) {
+		t.Errorf("schema suppression_reason enum = %v, SuppressionReasons() = %v", got, SuppressionReasons())
+	}
 	got := slices.Clone(s.Defs["warning"].Properties["code"].Enum)
 	slices.Sort(got)
 	if !slices.Equal(got, WarningCodes()) {
@@ -290,9 +293,36 @@ func strs[T ~string](in []T) []string {
 	return out
 }
 
+func TestSuppressionReasonsOrder(t *testing.T) {
+	want := []string{"ignore_id", "ignore_detector", "ignore_path", "ignore_loc", "inline_allow", "test_marker", "imported_allowlist"}
+	got := SuppressionReasons()
+	if !slices.Equal(got, want) {
+		t.Errorf("SuppressionReasons() = %v", got)
+	}
+	got[0] = "mutated"
+	if SuppressionReasons()[0] == "mutated" {
+		t.Error("SuppressionReasons returns shared storage")
+	}
+}
+
+func TestIgnoreEnums(t *testing.T) {
+	for _, k := range []IgnoreKind{IgnorePath, IgnoreID, IgnoreDetector, IgnoreLoc} {
+		if !k.Valid() {
+			t.Errorf("%q not valid", k)
+		}
+	}
+	if IgnoreKind("regex").Valid() || IgnoreScope("org").Valid() || !IgnoreScopeMachine.Valid() || !IgnoreScopeProject.Valid() {
+		t.Error("ignore enum validity wrong")
+	}
+	data, err := json.Marshal(IgnoreRule{Kind: IgnoreLoc, Pattern: "a.go", Line: 3, Scope: IgnoreScopeProject, Source: ".tokenhound-ignore", SourceLine: 2})
+	if err != nil || string(data) != `{"kind":"loc","pattern":"a.go","line":3,"scope":"project","source":".tokenhound-ignore","source_line":2}` {
+		t.Errorf("marshal = %s %v", data, err)
+	}
+}
+
 func TestWarningCodesSortedAndSnake(t *testing.T) {
 	codes := WarningCodes()
-	if !slices.IsSorted(codes) || len(codes) != 12 || !slices.Contains(codes, CodeDecodeDepthLimit) {
+	if !slices.IsSorted(codes) || len(codes) != 13 || !slices.Contains(codes, CodeDecodeDepthLimit) || !slices.Contains(codes, CodeBaselineMissing) {
 		t.Errorf("WarningCodes() = %v", codes)
 	}
 	for _, c := range codes {

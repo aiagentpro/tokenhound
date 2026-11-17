@@ -204,9 +204,9 @@ func newWarnTally(r *tokenhound.Report) warnTally {
 	return w
 }
 
-// notes are the footer lines after the rows: rate limits, suppressed findings and
-// source problems.
-func notes(r *tokenhound.Report, t tally, w warnTally) []string {
+// notes are the footer lines after the rows: rate limits, suppressed findings,
+// baselined findings under --new-only and source problems.
+func notes(r *tokenhound.Report, t tally, w warnTally, newOnly bool) []string {
 	var out []string
 	byProvider := map[string]int{}
 	for _, f := range r.Findings {
@@ -223,7 +223,10 @@ func notes(r *tokenhound.Report, t tally, w warnTally) []string {
 		out = append(out, plural(byProvider[n], "key", "keys")+" rate-limited by "+n+"; rerun later.")
 	}
 	if t.suppressed > 0 {
-		out = append(out, plural(t.suppressed, "finding", "findings")+" suppressed (see --format json).")
+		out = append(out, strconv.Itoa(t.suppressed)+" suppressed (see --format json)")
+	}
+	if newOnly && t.baselined > 0 {
+		out = append(out, plural(t.baselined, "baselined finding", "baselined findings")+" not counted for failure (--new-only)")
 	}
 	if w.gitMissing > 0 {
 		out = append(out, "git not found: history skipped")

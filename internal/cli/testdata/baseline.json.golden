@@ -1,0 +1,79 @@
+{
+  "schema_version": 1,
+  "tool_version": "1.2.3",
+  "registry_snapshot": "2026.11.17",
+  "findings": [
+    {
+      "id": "th_09c75ab4f62db300",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "redacted": "sk-pro...TEST (56)"
+    },
+    {
+      "id": "th_0ad1671e9ecc564e",
+      "provider": "anthropic",
+      "detector": "anthropic.api-key",
+      "redacted": "sk-ant...VwAA (108)"
+    },
+    {
+      "id": "th_18985fde27ac1895",
+      "provider": "anthropic",
+      "detector": "anthropic.api-key",
+      "redacted": "sk-ant...sdAA (108)"
+    },
+    {
+      "id": "th_1dded6921df8becc",
+      "provider": "anthropic",
+      "detector": "anthropic.api-key",
+      "redacted": "sk-ant...x1AA (108)"
+    },
+    {
+      "id": "th_47e145ffb8cb6dbc",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "redacted": "sk-pro...TEST (56)"
+    },
+    {
+      "id": "th_4b513f50b72c1210",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "redacted": "sk-pro...TEST (56)"
+    },
+    {
+      "id": "th_5238cb24fd80a292",
+      "provider": "anthropic",
+      "detector": "anthropic.api-key",
+      "redacted": "sk-ant...BrAA (108)"
+    },
+    {
+      "id": "th_618983fd212c6e75",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "redacted": "sk-pro...TEST (56)"
+    },
+    {
+      "id": "th_63feef99384d0ab8",
+      "provider": "anthropic",
+      "detector": "anthropic.api-key",
+      "redacted": "sk-ant...uBAA (108)"
+    },
+    {
+      "id": "th_cc190bf6ddf71ac0",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "redacted": "sk-pro...TEST (56)"
+    },
+    {
+      "id": "th_cf5e2bda60bcfa91",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "redacted": "sk-pro...TEST (56)"
+    },
+    {
+      "id": "th_e810d4b078ef99c6",
+      "provider": "anthropic",
+      "detector": "anthropic.api-key",
+      "redacted": "sk-ant...HpAA (108)"
+    }
+  ]
+}

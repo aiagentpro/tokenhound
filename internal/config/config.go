@@ -11,8 +11,15 @@
 // its durations are bounded and its
 // fail_on may only tighten the policy (all applied after every other layer);
 // ${NAME} references in it stay literal and its paths must stay inside the project
-// root. Every ignored value gives a warning that names the key and
+// root. new_only: true is ignored from it too (it loosens fail_on). Every ignored
+// value gives a warning that names the key and
 // never the value.
+//
+// Ignore files (docs/schema/ignore.v1.md): the project ignore file (ignore_file, or
+// <root>/.tokenhound-ignore) and the user machine ignore file
+// <user config dir>/tokenhound/ignore are parsed into Resolved.Ignore. A configured
+// file that is missing, and a malformed rule, are issues "<file>:<line>: <message>"
+// that never repeat the rule.
 //
 // Errors and warnings never carry config values, environment values or foreign error
 // text (AD-3). The package never imports the public tokenhound package: the public
@@ -87,8 +94,8 @@ const (
 	// DetailFailOnLoosening: a project fail_on value would loosen the policy.
 	DetailFailOnLoosening = "fail_on_loosening"
 	// DetailGateLoosening: a project value would weaken the scan behind the gate
-	// (verification off, a timeout, a lower limit or verify timeout, a higher grade
-	// threshold or verify.max_concurrency).
+	// (verification off, a timeout, new_only on, a lower limit or verify timeout, a
+	// higher grade threshold or verify.max_concurrency).
 	DetailGateLoosening = "gate_loosening"
 	// DetailEnvReference: a ${NAME} reference in the project tier is kept as a
 	// literal (the value is used, not ignored).
@@ -137,6 +144,8 @@ type Flags struct {
 	FailOnWarnings   *string
 	FailOnMinDollars *string
 	Timeout          *string
+	// NewOnly is --new-only.
+	NewOnly *bool
 }
 
 // Input is what Resolve reads. Every lookup is injectable so tests are hermetic.
@@ -158,6 +167,10 @@ type Input struct {
 	ReadFile func(string) ([]byte, error)
 	// Cwd resolves relative environment and flag paths ("" means os.Getwd).
 	Cwd string
+	// SkipBaseline leaves the baseline file unread (Resolved.Baseline nil, no
+	// baseline_missing warning): for the baseline verb, which must never read the
+	// baseline it replaces (AD-25), and for verbs that do not compare findings.
+	SkipBaseline bool
 }
 
 // Resolved is the effective configuration.
@@ -176,6 +189,16 @@ type Resolved struct {
 	// it came from, so later stories can apply their own tier rules (Story 1.9 drops
 	// verify blocks from project-tier custom detectors).
 	Paths map[string]Path
+	// Ignore holds the parsed rules of the project ignore file (ignore_file, or
+	// <root>/.tokenhound-ignore) followed by those of the user machine ignore file
+	// <user config dir>/tokenhound/ignore.
+	Ignore []model.IgnoreRule
+	// NewOnly is new_only (--new-only): baselined findings do not count for fail_on.
+	NewOnly bool
+	// Baseline is the parsed baseline file (baseline, or
+	// <root>/.tokenhound-baseline.json); nil when the file is absent or SkipBaseline
+	// is set.
+	Baseline *model.Baseline
 }
 
 // Verify is the verify block.
@@ -368,6 +391,10 @@ func Resolve(in Input) (Resolved, []model.Warning, error) {
 	r.applyGated(&res, projectGated)
 	if ca != nil {
 		r.readCABundle(&res, *ca)
+	}
+	r.loadIgnore(&res)
+	if !in.SkipBaseline {
+		r.loadBaseline(&res)
 	}
 	if len(r.iss) > 0 {
 		return Resolved{}, nil, r.err()
@@ -670,7 +697,7 @@ func (r *resolver) filterProject(l layer) (failOn, gated layer) {
 			r.warn(model.CodeUntrustedConfigKey, lf, DetailProjectTier)
 			delete(l, k)
 			continue
-		case k == "timeout" || (k == "verify.enabled" && !asBool(lf.val)):
+		case k == "timeout" || (k == "verify.enabled" && !asBool(lf.val)) || (k == "new_only" && asBool(lf.val)):
 			r.warn(model.CodeUntrustedConfigKey, lf, DetailGateLoosening)
 			delete(l, k)
 			continue
@@ -760,6 +787,8 @@ func (r *resolver) apply(res *Resolved, l leaf) {
 		res.Hook.OnError = asString(l.val)
 	case "ping":
 		res.Ping = asBool(l.val)
+	case "new_only":
+		res.NewOnly = asBool(l.val)
 	case "timeout":
 		res.Timeout = r.asDuration(l)
 	case "limits.max_file_bytes":

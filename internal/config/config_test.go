@@ -36,7 +36,9 @@ type fixture struct {
 	flags   Flags
 	config  string            // Input.ConfigFile
 	files   map[string]string // extra files relative to the root
-	read    func(string) ([]byte, error)
+	// userFiles are extra files relative to the user config directory.
+	userFiles map[string]string
+	read      func(string) ([]byte, error)
 }
 
 type outcome struct {
@@ -67,6 +69,9 @@ func (f fixture) run(t *testing.T) outcome {
 	}
 	for name, s := range f.files {
 		write(filepath.Join(root, filepath.FromSlash(name)), s)
+	}
+	for name, s := range f.userFiles {
+		write(filepath.Join(userDir, filepath.FromSlash(name)), s)
 	}
 	if f.env == nil {
 		f.env = env{}
@@ -152,7 +157,7 @@ func TestCIDefault(t *testing.T) {
 }
 
 func TestPRDExampleProjectTier(t *testing.T) {
-	o := fixture{project: prdExample(t), env: env{"HTTPS_PROXY": "https://p:8080"}}.run(t).mustOK(t)
+	o := fixture{project: prdExample(t), env: env{"HTTPS_PROXY": "https://p:8080"}, files: map[string]string{IgnoreFile: ""}}.run(t).mustOK(t)
 	want := []string{
 		"untrusted_config_key tokenhound.yaml:7:alerts.slack_webhook_env project_tier",
 		"untrusted_config_key tokenhound.yaml:8:network.ca_bundle project_tier",
@@ -194,7 +199,8 @@ func TestPRDExampleUserTier(t *testing.T) {
 		}
 		return readBounded(name)
 	}
-	o := fixture{user: prdExample(t), env: env{"HTTPS_PROXY": "https://p:8080"}, read: read}.run(t).mustOK(t)
+	ign := map[string]string{"tokenhound/" + IgnoreFile: ""}
+	o := fixture{user: prdExample(t), env: env{"HTTPS_PROXY": "https://p:8080"}, read: read, userFiles: ign}.run(t).mustOK(t)
 	if len(o.warns) != 0 {
 		t.Errorf("warnings = %v", o.warns)
 	}
@@ -213,7 +219,7 @@ func TestPRDExampleUserTier(t *testing.T) {
 		t.Errorf("user baseline = %+v", got)
 	}
 	// Without the proxy variable the reference expands to empty.
-	o = fixture{user: prdExample(t), read: read}.run(t).mustOK(t)
+	o = fixture{user: prdExample(t), read: read, userFiles: ign}.run(t).mustOK(t)
 	if o.res.Network.HTTPSProxy != "" {
 		t.Errorf("unset expands to %q", o.res.Network.HTTPSProxy)
 	}
@@ -332,7 +338,7 @@ ping: true
 timeout: 1m
 limits: {max_file_bytes: 7, archive_max_bytes: 8, archive_max_depth: 2, archive_max_entries: 9, decode_max_depth: 1}
 `
-	o := fixture{user: user, env: env{"NP": "a.example"}}.run(t).mustOK(t)
+	o := fixture{user: user, env: env{"NP": "a.example"}, userFiles: map[string]string{"tokenhound/ign": ""}}.run(t).mustOK(t)
 	r := o.res
 	if r.Verify != (Verify{Enabled: false, MaxConcurrency: 3, Timeout: 2 * time.Second}) ||
 		!slices.Equal(r.FailOn.Statuses, []model.Status{model.StatusDead}) || r.FailOn.MinDollarsAtRisk != 5 ||
@@ -362,28 +368,29 @@ limits: {max_file_bytes: 7, archive_max_bytes: 8, archive_max_depth: 2, archive_
 		"TOKENHOUND_TIMEOUT": "90s", "TOKENHOUND_GRADE_F_THRESHOLD_USD_PER_DAY": "100", "TOKENHOUND_HOOK_MODE": "warn",
 		"TOKENHOUND_HOOK_ON_ERROR": "block", "TOKENHOUND_PING": "0", "TOKENHOUND_NETWORK_HTTPS_PROXY": "https://e:1",
 		"TOKENHOUND_NETWORK_NO_PROXY": "x", "TOKENHOUND_NETWORK_CA_BUNDLE": ca, "TOKENHOUND_NETWORK_ALLOW_HOSTS": "c.example",
-		"TOKENHOUND_LIMITS_MAX_FILE_BYTES": "11", "TOKENHOUND_UNKNOWN": "ignored",
+		"TOKENHOUND_LIMITS_MAX_FILE_BYTES": "11", "TOKENHOUND_NEW_ONLY": "1", "TOKENHOUND_UNKNOWN": "ignored",
 	}
-	o = fixture{user: user, env: e}.run(t).mustOK(t)
+	o = fixture{user: user, env: e, userFiles: map[string]string{"tokenhound/ign": ""}}.run(t).mustOK(t)
 	r = o.res
 	if r.Verify != (Verify{Enabled: true, MaxConcurrency: 4, Timeout: 5 * time.Second}) ||
 		!slices.Equal(r.FailOn.Statuses, []model.Status{model.StatusLive, model.StatusUnknown}) || r.FailOn.MinDollarsAtRisk != 2.5 ||
 		r.FailOn.Warnings == nil || len(r.FailOn.Warnings) != 0 || r.Timeout != 90*time.Second || r.Grade.FThresholdUSDPerDay != 100 ||
 		r.Hook != (Hook{Mode: "warn", OnError: "block"}) || r.Ping || r.Network.HTTPSProxy != "https://e:1" || r.Network.NoProxy != "x" ||
-		string(r.Network.CABundle) != "PEM" || !slices.Equal(r.Network.AllowHosts, []string{"c.example"}) || r.Limits.MaxFileBytes != 11 {
+		string(r.Network.CABundle) != "PEM" || !slices.Equal(r.Network.AllowHosts, []string{"c.example"}) || r.Limits.MaxFileBytes != 11 ||
+		!r.NewOnly {
 		t.Errorf("env resolved = %+v", r)
 	}
-	if len(EnvNames()) != 16 || EnvNames()[0] != "TOKENHOUND_VERIFY" {
+	if len(EnvNames()) != 17 || EnvNames()[0] != "TOKENHOUND_VERIFY" {
 		t.Errorf("EnvNames = %v", EnvNames())
 	}
 
 	// Every flag.
 	o = fixture{env: e, flags: Flags{
 		Verify: ptr(false), FailOnStatus: ptr("dead"), FailOnWarnings: ptr("timeout,read_failed"),
-		FailOnMinDollars: ptr("0"), Timeout: ptr("1h"),
+		FailOnMinDollars: ptr("0"), Timeout: ptr("1h"), NewOnly: ptr(false),
 	}}.run(t).mustOK(t)
 	r = o.res
-	if r.Verify.Enabled || !slices.Equal(r.FailOn.Statuses, []model.Status{model.StatusDead}) ||
+	if r.Verify.Enabled || r.NewOnly || !slices.Equal(r.FailOn.Statuses, []model.Status{model.StatusDead}) ||
 		!slices.Equal(r.FailOn.Warnings, []string{"timeout", "read_failed"}) || r.FailOn.MinDollarsAtRisk != 0 || r.Timeout != time.Hour {
 		t.Errorf("flag resolved = %+v", r)
 	}
@@ -525,6 +532,7 @@ func TestEnvReferences(t *testing.T) {
 		project: "ignore_file: ${X}.txt\nnetwork: {no_proxy: \"${NP}\"}\n",
 		user:    "network: {no_proxy: \"${NP},${UNSET}\"}\n",
 		env:     env{"NP": "a.example", "X": "secret-value"},
+		files:   map[string]string{"${X}.txt": ""},
 	}.run(t).mustOK(t)
 	if o.res.Network.NoProxy != "a.example," {
 		t.Errorf("no_proxy = %q", o.res.Network.NoProxy)
@@ -717,6 +725,7 @@ func TestImports(t *testing.T) {
 		"github.com/aiagentpro/tokenhound/model",
 		"github.com/aiagentpro/tokenhound/internal/warnx",
 		"github.com/aiagentpro/tokenhound/internal/yamlschema",
+		"github.com/aiagentpro/tokenhound/internal/ignore",
 		"github.com/aiagentpro/tokenhound/docs/schema",
 		"github.com/santhosh-tekuri/jsonschema/v6",
 	}
@@ -904,7 +913,7 @@ func TestPlaceholders(t *testing.T) {
 	if !slices.Equal(got, []string{"tokenhound.yaml:4: custom_detectors: value must be of type string"}) {
 		t.Errorf("issues = %q", got)
 	}
-	o := fixture{project: "ignore_file: \"${X}\"\nbaseline: '${X}/${Y_1}.json'\n"}.run(t).mustOK(t)
+	o := fixture{project: "ignore_file: \"${X}\"\nbaseline: '${X}/${Y_1}.json'\n", files: map[string]string{"${X}": ""}}.run(t).mustOK(t)
 	if got := o.res.Paths["ignore_file"].Path; got != filepath.Join(o.root, "${X}") {
 		t.Errorf("quoted = %q", got)
 	}

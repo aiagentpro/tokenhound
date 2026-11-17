@@ -31,6 +31,7 @@ type scanFlags struct {
 	staged           bool
 	includeIgnored   bool
 	all              bool
+	newOnly          bool
 }
 
 func (a *app) scanCmd() *cobra.Command {
@@ -48,6 +49,10 @@ func (a *app) scanCmd() *cobra.Command {
 			"root (or --config; paths in it resolve against the scan root), then defaults.\n" +
 			"A project fail_on is unioned on top of every layer including flags: it can only\n" +
 			"add statuses or warning codes, or lower the minimum.\n\n" +
+			"A baseline file (.tokenhound-baseline.json at the scan root, or the baseline\n" +
+			"config path; see `tokenhound baseline`) marks each finding new_vs_baseline.\n" +
+			"--new-only leaves baselined findings out of fail_on; without a baseline file\n" +
+			"every finding counts and a baseline_missing warning is added.\n\n" +
 			"Exit codes: 0 nothing matched fail_on (default: live keys; with CI=true also a\n" +
 			"timeout warning), 1 something did, 2 usage, config or fatal error.",
 		Args:        maxOnePath,
@@ -61,7 +66,14 @@ func (a *app) scanCmd() *cobra.Command {
 		},
 	}
 	a.addScanFlags(cmd.Flags(), true)
+	a.addNewOnlyFlag(cmd.Flags())
 	return cmd
+}
+
+// addNewOnlyFlag registers --new-only, which only scan and the bare command take
+// (they read the baseline; agents and baseline do not).
+func (a *app) addNewOnlyFlag(f *pflag.FlagSet) {
+	f.BoolVar(&a.scan.newOnly, flagNewOnly, false, "fail only on findings that are not in the baseline file")
 }
 
 // addScanFlags registers the flags that scan, agents and the bare command share, on f,
@@ -279,6 +291,11 @@ func (a *app) writeFile(path, format string, rep *tokenhound.Report, opts report
 	if err := a.render(&buf, format, rep, opts); err != nil {
 		return err
 	}
+	return writePrivate(path, buf.Bytes())
+}
+
+// writePrivate writes data to path with mode 0600.
+func writePrivate(path string, data []byte) error {
 	fail := &fatalError{msg: "could not write " + strconv.Quote(filepath.ToSlash(path))}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
@@ -289,7 +306,7 @@ func (a *app) writeFile(path, format string, rep *tokenhound.Report, opts report
 		_ = f.Close()
 		return fail
 	}
-	if _, err := f.Write(buf.Bytes()); err != nil {
+	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
 		return fail
 	}

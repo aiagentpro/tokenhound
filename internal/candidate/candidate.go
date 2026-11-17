@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"slices"
 	"strconv"
 	"sync"
 
@@ -40,10 +41,41 @@ type Part struct {
 type SuppressCtx struct {
 	// TestMarker is true when the key carries the TOKENHOUNDTEST marker.
 	TestMarker bool `json:"test_marker"`
-	// InlineAllow is true when an inline allow comment covers the match.
+	// InlineAllow is true when an inline allow comment covers the candidate's first
+	// location (a bare marker, or the id form naming the first-sight id).
 	InlineAllow bool `json:"inline_allow"`
 	// AllowlistHits lists the allowlist entries the key matched.
 	AllowlistHits []string `json:"allowlist_hits"`
+	// FirstID is the first-sight id of the credential, so an id rule or an inline
+	// id-form marker naming it still applies when a better winner changes the id.
+	FirstID string `json:"first_id,omitempty"`
+	// Allows are the inline allow facts per location, merged over every sighting:
+	// only locations with a marker on the match line or the line above are listed.
+	// On an emitted candidate it covers the first location only; the merged context
+	// detect returns after the barrier covers every location.
+	Allows []LocationAllow `json:"allows,omitempty"`
+}
+
+// LocationAllow is the inline allow fact of one location: Bare for a bare
+// tokenhound:allow marker (any finding), IDs for the id form (only the named ids,
+// sorted).
+type LocationAllow struct {
+	Location model.Location `json:"location"`
+	Bare     bool           `json:"bare,omitempty"`
+	IDs      []string       `json:"ids,omitempty"`
+}
+
+// Covers reports whether the fact allows a finding known under any of ids.
+func (a LocationAllow) Covers(ids ...string) bool {
+	if a.Bare {
+		return true
+	}
+	for _, id := range ids {
+		if slices.Contains(a.IDs, id) {
+			return true
+		}
+	}
+	return false
 }
 
 // Chunk is the stage envelope from source through decode to detect: one readable

@@ -31,6 +31,9 @@ type TerminalOptions struct {
 	// scanned"; each is added to the meta line. It is a CLI decision the Report cannot
 	// derive, so it is not part of the Report.
 	NotScanned []string
+	// NewOnly says the run's fail_on leaves baselined findings out (--new-only); the
+	// notes then count the findings whose new_vs_baseline is false.
+	NewOnly bool
 }
 
 // Terminal defaults.
@@ -59,7 +62,9 @@ const statusWordOffline = "NOT VERIFIED"
 // tally counts the non-suppressed findings of a Report.
 type tally struct {
 	live, dead, unverified, suppressed int
-	liveCents, potentialCents          int64
+	// baselined counts unsuppressed findings in the loaded baseline.
+	baselined                 int
+	liveCents, potentialCents int64
 }
 
 func (t tally) visible() int { return t.live + t.dead + t.unverified }
@@ -70,6 +75,9 @@ func tallyOf(r *tokenhound.Report) tally {
 		if f.Suppressed {
 			t.suppressed++
 			continue
+		}
+		if f.NewVsBaseline != nil && !*f.NewVsBaseline {
+			t.baselined++
 		}
 		switch f.Status.Class() {
 		case tokenhound.ClassLive:
@@ -146,7 +154,7 @@ func renderTerminal(r *tokenhound.Report, o TerminalOptions) string {
 	if hidden > 0 {
 		line("+" + strconv.Itoa(hidden) + " more " + pluralWord(hidden, "finding", "findings") + " (see --format json)")
 	}
-	for _, n := range notes(r, t, w) {
+	for _, n := range notes(r, t, w, o.NewOnly) {
 		line(n)
 	}
 	if t.visible() > 0 {

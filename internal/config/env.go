@@ -45,6 +45,7 @@ var envTable = []setting{
 	{"NETWORK_CA_BUNDLE", []string{"network", "ca_bundle"}, kindString},
 	{"NETWORK_ALLOW_HOSTS", []string{"network", "allow_hosts"}, kindCSV},
 	{"LIMITS_MAX_FILE_BYTES", []string{"limits", "max_file_bytes"}, kindInt},
+	{"NEW_ONLY", []string{"new_only"}, kindBool},
 }
 
 // envFailOnWarnings is the one variable whose empty value is meaningful.
@@ -66,6 +67,7 @@ const (
 	FlagFailOnWarnings   = "--fail-on-warnings"
 	FlagFailOnMinDollars = "--fail-on-min-dollars"
 	FlagTimeout          = "--timeout"
+	FlagNewOnly          = "--new-only"
 )
 
 // envLayer reads the TOKENHOUND_* variables. Relative paths resolve against Cwd.
@@ -90,6 +92,9 @@ func (r *resolver) flagLayer() layer {
 	f := r.in.Flags
 	if f.Verify != nil {
 		r.value(FlagNoVerify, []string{"verify"}, *f.Verify, TierFlag, out)
+	}
+	if f.NewOnly != nil {
+		r.value(FlagNewOnly, []string{"new_only"}, *f.NewOnly, TierFlag, out)
 	}
 	for _, it := range []struct {
 		raw *string

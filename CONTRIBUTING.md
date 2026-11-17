@@ -24,11 +24,13 @@ make test
 
 ## Before you open a pull request
 
-Run the same gates CI runs:
+Run every CI gate locally (this includes a Linux and Windows vet and compile check):
 
 ```sh
-make lint lint-selftest dash-lint test registry-test registry-ids
+make ci
 ```
+
+GitHub CI runs only for pull requests into `main`, pushes to `main` and manual runs.
 
 - **Tests ship with the change.** Bug fixes start with a failing test. Features cover
   the happy path and at least one edge case. Parsers and decoders get fuzz targets.

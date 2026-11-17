@@ -246,6 +246,9 @@ func TestBodyReadErrorTyped(t *testing.T) {
 		w.(http.Flusher).Flush()
 		select {
 		case <-r.Context().Done():
+			// Abort the connection instead of ending the body cleanly, so the client
+			// can never read a complete body and the test cannot race to nil.
+			panic(http.ErrAbortHandler)
 		case <-done:
 		}
 	}))

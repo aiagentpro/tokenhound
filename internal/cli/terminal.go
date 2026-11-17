@@ -10,8 +10,9 @@ import (
 
 // termOpts decides the terminal summary options for the writer w (nil for a file):
 // plain style with --plain or GITHUB_ACTIONS=true; colour only on a TTY with neither
-// NO_COLOR, TERM=dumb, --no-color nor plain style; the width from COLUMNS on a TTY
-// (80 otherwise or when unset). The reporter itself reads no environment.
+// NO_COLOR, TERM=dumb, --no-color nor plain style; on a TTY the width from COLUMNS,
+// else from the terminal itself, else 80 (80 off a TTY); the Rerun command from this
+// invocation's arguments. The reporter itself reads no environment.
 func (a *app) termOpts(w io.Writer) report.TerminalOptions {
 	o := report.TerminalOptions{
 		Width:      report.DefaultWidth,
@@ -20,19 +21,58 @@ func (a *app) termOpts(w io.Writer) report.TerminalOptions {
 		Plain:      a.flags.plain || a.githubActions(),
 		NotScanned: a.notScanned,
 		NewOnly:    a.opts.FailOn.NewOnly,
+		Rerun:      rerunCommand(a.args),
 	}
 	if w == nil || a.deps.isTTY == nil || !a.deps.isTTY(w) {
 		return o
 	}
-	if v, ok := a.deps.lookupEnv("COLUMNS"); ok {
-		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
-			o.Width = n
-		}
-	}
+	o.Width = a.termWidth(w)
 	noColorEnv, _ := a.deps.lookupEnv("NO_COLOR")
 	term, _ := a.deps.lookupEnv("TERM")
 	o.Color = !a.flags.noColor && !o.Plain && noColorEnv == "" && term != "dumb"
 	return o
+}
+
+// termWidth is the width of the terminal w: COLUMNS when it is a positive number,
+// else the size the terminal reports, else DefaultWidth.
+func (a *app) termWidth(w io.Writer) int {
+	if v, ok := a.deps.lookupEnv("COLUMNS"); ok {
+		if n, err := strconv.Atoi(strings.TrimSpace(v)); err == nil && n > 0 {
+			return n
+		}
+	}
+	if a.deps.termWidth != nil {
+		if n, ok := a.deps.termWidth(w); ok && n > 0 {
+			return n
+		}
+	}
+	return report.DefaultWidth
+}
+
+// rerunCommand is "tokenhound" plus args without --no-verify, so the Next line can
+// name the same scan with verification on. An argument with a space or a shell
+// metacharacter is single-quoted; the result is ASCII.
+func rerunCommand(args []string) string {
+	parts := []string{"tokenhound"}
+	for _, arg := range args {
+		if arg == "--no-verify" || strings.HasPrefix(arg, "--no-verify=") {
+			continue
+		}
+		parts = append(parts, shellQuote(asciiText(arg)))
+	}
+	return strings.Join(parts, " ")
+}
+
+// shellMeta are the characters that make an argument need quotes in a POSIX shell.
+const shellMeta = " \t\n'\"\\$`!*?[]{}()<>|&;#~%"
+
+// shellQuote single-quotes s when it is empty or holds a space or a shell
+// metacharacter; a single quote inside is closed, escaped and reopened.
+func shellQuote(s string) string {
+	if s != "" && !strings.ContainsAny(s, shellMeta) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
 // githubActions reports whether the run is a GitHub Actions job: GITHUB_ACTIONS is

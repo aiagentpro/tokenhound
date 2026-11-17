@@ -96,7 +96,7 @@ func fixTerminal(r *tokenhound.Report, f tokenhound.Finding, plan tokenhound.Fix
 
 	word := statusWord(f.Status)
 	if r.Meta.Verification == tokenhound.VerificationOff && f.Status == tokenhound.StatusNotVerified {
-		word = statusWordOffline
+		word = fixWordOffline
 	}
 	head := c.status(f.Status, word) + "  " + providerName(r, f.Provider) + "  " + ascii(f.Redacted)
 	if d := dollarsCell(f); d != "-" {
@@ -193,6 +193,10 @@ func rat(v float64) (*big.Rat, bool) {
 	}
 	return new(big.Rat).SetString(strconv.FormatFloat(v, 'f', -1, 64))
 }
+
+// fixWordOffline replaces UNVER in the fix plan header of a run with verification
+// off. The scan summary always prints UNVER.
+const fixWordOffline = "NOT VERIFIED"
 
 // decimal is v in its shortest decimal form with thousands separators, for example
 // 10, 0.004 or 1,250.5.

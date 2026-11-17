@@ -58,13 +58,18 @@ tokenhound providers --surfaces        # the agent files each surface reads, per
 Every command accepts `--format`, `--log-format text|json` and `-v` for debug logs.
 A usage error prints one line saying what is wrong and the correct form, and exits 2.
 
-The terminal summary opens with a meta line, then one headline sentence such as
-`2 live keys, $3,100 a day at risk, grade D`, then ranked rows (status word,
-provider, redacted key, dollars, first location), the reasons for the grade
-(`Why D:`) and exactly one `Next:` line. It shows 20 rows and `+N more findings`;
-`--all` shows every row, `--quiet` prints only the headline, and `--plain` (or a
-terminal under 80 columns, read from `COLUMNS`) stacks each row as `key: value`
-lines. Colour follows a TTY and is off for `NO_COLOR`, `TERM=dumb`, `--no-color` and
+The terminal summary opens with a meta line, then, after a blank line and indented
+two spaces, one headline sentence such as `2 live keys, $3,100 a day at risk, grade
+D`, then ranked rows (status word `LIVE`, `DEAD`, `UNKNOWN`, `RATE-LTD` or `UNVER`,
+provider, redacted key, dollars right-aligned, first location), the reasons for the
+grade (`Why D:`) and exactly one `Next:` line naming one command to run:
+`tokenhound fix <id>` for the first live key, the same scan again (without
+`--no-verify`) when keys are unverified, `tokenhound fix <id>` for a dead key
+(preferring one still in history), and `tokenhound hook install` when the scan is clean. Counts and dollars use
+thousands separators. It shows 20 rows and `+N more findings`; `--all` shows every
+row, `--quiet` prints only the headline, and `--plain` (or a terminal under 80
+columns, from `COLUMNS` or the terminal size) stacks each row as `key: value` lines
+without indentation. Colour follows a TTY and is off for `NO_COLOR`, `TERM=dumb`, `--no-color` and
 `--plain`; words and grade letters are always printed. On a TTY, one updating
 `scanning... N files, M commits` line goes to stderr (not when `CI=true` or with
 `--quiet`).

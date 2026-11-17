@@ -1,26 +1,29 @@
 TokenHound 1.2.3  registry 2026.11.17  scanned fixture-repo (5 files) in 0.0s
   verification off  history not scanned: add --history
-No live keys confirmed. 36 keys not verified, potential $517,655.52 a day at risk, grade C.
-NOT VERIFIED  Replicate             r8_Iy1...TEST (40)   potential $34,560/day  frontier.env:39
-NOT VERIFIED  OpenAI                sk-pro...TEST (56)   potential $28,800/day  encoded.txt:4
-NOT VERIFIED  OpenAI                sk-pro...TEST (56)   potential $28,800/day  encoded.txt:2
-NOT VERIFIED  Google Gemini         AIzacp...TEST (39)   potential $28,800/day  frontier.env:11
-NOT VERIFIED  OpenAI                sk-pro...TEST (56)   potential $28,800/day  encoded.txt:6
-NOT VERIFIED  OpenAI                sk-pro...TEST (56)   potential $28,800/day  encoded.txt:7
-NOT VERIFIED  OpenAI                sk-pro...TEST (56)   potential $28,800/day  app.env:3 +1 more
-NOT VERIFIED  Cohere                xM4Mut...TEST (40)   potential $28,800/day  frontier.env:17
-NOT VERIFIED  OpenAI                sk-adm...TEST (57)   potential $28,800/day  config/settings.json:3
-NOT VERIFIED  OpenAI                sk-pro...TEST (56)   potential $28,800/day  encoded.txt:5
-NOT VERIFIED  Perplexity            pplx-X...TEST (53)   potential $28,800/day  frontier.env:27
-NOT VERIFIED  OpenRouter            sk-or-...5354 (73)   potential $21,600/day  frontier.env:25
-NOT VERIFIED  AWS (Amazon Bedrock)  AKIAVG...TEST (20)   potential $21,600/day  frontier.env:3
-NOT VERIFIED  AWS (Amazon Bedrock)  ABSKQm...TEST (62)   potential $21,600/day  frontier.env:6
-NOT VERIFIED  Stability AI          sk-u2A...TEST (51)   potential $17,280/day  frontier.env:43
-NOT VERIFIED  Mistral AI            ikmPgG...TEST (32)   potential $17,280/day  frontier.env:15
-NOT VERIFIED  Google Vertex AI      AIzarl...TEST (39)   potential $14,400/day  frontier.env:13
-NOT VERIFIED  ElevenLabs            sk_5b2...5354 (51)   potential $12,960/day  frontier.env:41
-NOT VERIFIED  Anthropic             sk-ant...BTAA (108)  potential $10,800/day  app.env:4
-NOT VERIFIED  Anthropic             sk-ant...AvAA (108)  potential $10,800/day  encoded.txt:3
-+16 more findings (see --format json)
-Why C: In repo fixture-repo: 36 high-confidence keys not verified live or dead.
-Next: rerun without --no-verify to check which keys are live
+
+  No live keys confirmed. 36 keys not verified, potential $517,655.52 a day at risk, grade C.
+
+  UNVER  Replicate             r8_Iy1...TEST (40)   potential $34,560/day  frontier.env:39
+  UNVER  OpenAI                sk-pro...TEST (56)   potential $28,800/day  encoded.txt:4
+  UNVER  OpenAI                sk-pro...TEST (56)   potential $28,800/day  encoded.txt:2
+  UNVER  Google Gemini         AIzacp...TEST (39)   potential $28,800/day  frontier.env:11
+  UNVER  OpenAI                sk-pro...TEST (56)   potential $28,800/day  encoded.txt:6
+  UNVER  OpenAI                sk-pro...TEST (56)   potential $28,800/day  encoded.txt:7
+  UNVER  OpenAI                sk-pro...TEST (56)   potential $28,800/day  app.env:3 +1 more
+  UNVER  Cohere                xM4Mut...TEST (40)   potential $28,800/day  frontier.env:17
+  UNVER  OpenAI                sk-adm...TEST (57)   potential $28,800/day  config/settings.json:3
+  UNVER  OpenAI                sk-pro...TEST (56)   potential $28,800/day  encoded.txt:5
+  UNVER  Perplexity            pplx-X...TEST (53)   potential $28,800/day  frontier.env:27
+  UNVER  OpenRouter            sk-or-...5354 (73)   potential $21,600/day  frontier.env:25
+  UNVER  AWS (Amazon Bedrock)  AKIAVG...TEST (20)   potential $21,600/day  frontier.env:3
+  UNVER  AWS (Amazon Bedrock)  ABSKQm...TEST (62)   potential $21,600/day  frontier.env:6
+  UNVER  Stability AI          sk-u2A...TEST (51)   potential $17,280/day  frontier.env:43
+  UNVER  Mistral AI            ikmPgG...TEST (32)   potential $17,280/day  frontier.env:15
+  UNVER  Google Vertex AI      AIzarl...TEST (39)   potential $14,400/day  frontier.env:13
+  UNVER  ElevenLabs            sk_5b2...5354 (51)   potential $12,960/day  frontier.env:41
+  UNVER  Anthropic             sk-ant...BTAA (108)  potential $10,800/day  app.env:4
+  UNVER  Anthropic             sk-ant...AvAA (108)  potential $10,800/day  encoded.txt:3
+  +16 more findings (see --format json)
+
+  Why C: In repo fixture-repo: 36 high-confidence keys not verified live or dead.
+  Next:  tokenhound scan <dir> --include-test-keys --deterministic

@@ -219,6 +219,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The terminal summary follows the EXPERIENCE.md layout: meta line, blank line, the
+  headline, rows and `Why`/`Next` sections indented two spaces and separated by blank
+  lines, dollars right-aligned, the partial-results banner first, and thousands
+  separators on every count and dollar figure. The clean headline names commits only
+  when history was scanned (`No AI keys found in 4,812 files. Grade A.`). Not-verified
+  rows always print `UNVER` (no more `NOT VERIFIED` in the summary). `Next:` is now one
+  runnable command from an ordered table: `tokenhound fix <id>` for the first live key,
+  the same scan rerun without `--no-verify` for unverified keys, `tokenhound fix <id>`
+  for a dead key (preferring one in commit history), else `tokenhound hook install`.
+  The width comes from `COLUMNS`, else the terminal size. `git_not_found` now reads
+  `git not found: .gitignore not applied`. `report.TerminalOptions` adds `Rerun`.
+
 - The `FixStep` shape changed from `{kind, text, url, command}` to the fix plan shape
   above, and the library type alias `tokenhound.FixPlan` was renamed
   `tokenhound.FixPlanResult` (the name `FixPlan` is now the function).

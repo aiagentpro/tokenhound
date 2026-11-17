@@ -34,6 +34,10 @@ type TerminalOptions struct {
 	// NewOnly says the run's fail_on leaves baselined findings out (--new-only); the
 	// notes then count the findings whose new_vs_baseline is false.
 	NewOnly bool
+	// Rerun is the command that reruns this scan with verification on, for example
+	// "tokenhound scan ./repo". The Next line names it when unverified findings are
+	// shown; when empty it names "tokenhound scan".
+	Rerun string
 }
 
 // Terminal defaults.
@@ -55,9 +59,6 @@ var statusWords = map[tokenhound.Status]string{
 	tokenhound.StatusRateLimited: "RATE-LTD",
 	tokenhound.StatusNotVerified: "UNVER",
 }
-
-// statusWordOffline replaces UNVER on a run with verification off.
-const statusWordOffline = "NOT VERIFIED"
 
 // tally counts the non-suppressed findings of a Report.
 type tally struct {
@@ -100,8 +101,11 @@ func cents(u *tokenhound.USD) int64 {
 	return int64(math.Round(float64(*u) * 100))
 }
 
-// renderTerminal renders the summary: meta line, state banners, the headline, ranked
-// rows, notes, Why and exactly one Next line. It is a pure function of r and o.
+// renderTerminal renders the summary in sections separated by one blank line: the
+// partial banner and meta line, the headline, the ranked rows with the cap line and
+// notes, then Why and exactly one Next line. Wide output indents the sections after
+// the meta line by two spaces; stacked output (Plain or under 80 columns) does not.
+// It is a pure function of r and o.
 func renderTerminal(r *tokenhound.Report, o TerminalOptions) string {
 	width := o.Width
 	if width <= 0 {
@@ -113,19 +117,20 @@ func renderTerminal(r *tokenhound.Report, o TerminalOptions) string {
 	if o.Quiet {
 		return head + "\n"
 	}
-	var b strings.Builder
-	line := func(s string) { b.WriteString(s + "\n") }
-	for _, l := range wrapParts(metaParts(r, o), width) {
-		line(l)
+	stacked := o.Plain || width < DefaultWidth
+	indent := "  "
+	if stacked {
+		indent = ""
 	}
 	w := newWarnTally(r)
-	if w.timeouts > 0 {
-		line("Partial results: scan stopped at " + strconv.FormatInt((max(r.Meta.DurationMS, 0)+500)/1000, 10) +
-			"s. " + plural(w.timeouts, "source", "sources") + " incomplete.")
-	}
-	line(head)
 
-	stacked := o.Plain || width < DefaultWidth
+	var top []string
+	if w.timeouts > 0 {
+		top = append(top, "Partial results: scan stopped at "+thousands64((max(r.Meta.DurationMS, 0)+500)/1000)+
+			"s. "+plural(w.timeouts, "source", "sources")+" incomplete.")
+	}
+	top = append(top, wrapParts(metaParts(r, o), width, indent)...)
+
 	shown := visibleFindings(r)
 	limit := o.MaxRows
 	if limit <= 0 {
@@ -136,37 +141,61 @@ func renderTerminal(r *tokenhound.Report, o TerminalOptions) string {
 		hidden = len(shown) - limit
 		shown = shown[:limit]
 	}
-	offline := r.Meta.Verification == tokenhound.VerificationOff
+	var body []string
 	if stacked {
-		for i, row := range buildRows(r, shown, offline) {
+		for i, x := range buildRows(r, shown) {
 			if i > 0 {
-				line("")
+				body = append(body, "")
 			}
-			for _, l := range row.stacked(c) {
-				line(l)
-			}
+			body = append(body, x.stacked(c)...)
 		}
 	} else {
-		for _, l := range tableRows(buildRows(r, shown, offline), c) {
-			line(l)
-		}
+		body = tableRows(buildRows(r, shown), c)
 	}
+	var extra []string
 	if hidden > 0 {
-		line("+" + strconv.Itoa(hidden) + " more " + pluralWord(hidden, "finding", "findings") + " (see --format json)")
+		extra = append(extra, "+"+thousands(hidden)+" more "+pluralWord(hidden, "finding", "findings")+" (see --format json)")
 	}
-	for _, n := range notes(r, t, w, o.NewOnly) {
-		line(n)
+	extra = append(extra, notes(r, t, w, o.NewOnly)...)
+	if stacked && len(body) > 0 && len(extra) > 0 {
+		body = append(body, "") // the cap line and notes are one more stacked block
 	}
+	body = append(body, extra...)
+
+	var tail []string
 	if t.visible() > 0 {
 		for i, reason := range reasonTexts(r.GradeReasons) {
-			if i == 0 {
-				line("Why " + c.grade(r.Grade) + ": " + reason)
-			} else {
-				line(strings.Repeat(" ", len("Why "+string(r.Grade)+": ")) + reason)
+			switch {
+			case i == 0:
+				tail = append(tail, "Why "+c.grade(r.Grade)+": "+reason)
+			case stacked:
+				tail = append(tail, reason)
+			default:
+				tail = append(tail, spaces(len("Why "+ascii(string(r.Grade))+": "))+reason)
 			}
 		}
 	}
-	line(nextLine(r, t))
+	next := "Next:  "
+	if stacked {
+		next = "Next: "
+	}
+	tail = append(tail, next+nextCommand(r, o))
+
+	var b strings.Builder
+	for i, section := range [][]string{top, {head}, body, tail} {
+		if len(section) == 0 {
+			continue
+		}
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		for _, l := range section {
+			if i > 0 && l != "" {
+				l = indent + l
+			}
+			b.WriteString(l + "\n")
+		}
+	}
 	return b.String()
 }
 
@@ -189,7 +218,7 @@ func metaParts(r *tokenhound.Report, o TerminalOptions) []string {
 		counts += ", " + plural(r.Meta.CommitsScanned, "commit", "commits")
 	}
 	tenths := (max(r.Meta.DurationMS, 0) + 50) / 100 // round half up to 0.1s
-	secs := strconv.FormatInt(tenths/10, 10) + "." + strconv.FormatInt(tenths%10, 10)
+	secs := thousands64(tenths/10) + "." + strconv.FormatInt(tenths%10, 10)
 	parts := []string{
 		"TokenHound " + ascii(r.Meta.ToolVersion),
 		"registry " + ascii(r.Meta.RegistrySnapshot),
@@ -221,9 +250,9 @@ func historyRelevant(r *tokenhound.Report) bool {
 	return false
 }
 
-// wrapParts joins parts with two spaces, starting a new line (indented two spaces)
+// wrapParts joins parts with two spaces, starting a new line (prefixed with indent)
 // when the next part would pass width.
-func wrapParts(parts []string, width int) []string {
+func wrapParts(parts []string, width int, indent string) []string {
 	var lines []string
 	cur := ""
 	for _, p := range parts {
@@ -232,7 +261,7 @@ func wrapParts(parts []string, width int) []string {
 			cur = p
 		case len(cur)+2+len(p) > width:
 			lines = append(lines, cur)
-			cur = "  " + p
+			cur = indent + p
 		default:
 			cur += "  " + p
 		}
@@ -248,8 +277,11 @@ func headline(r *tokenhound.Report, t tally, c palette) string {
 	}
 	switch {
 	case t.visible() == 0:
-		return "No AI keys found in " + plural(r.Meta.FilesScanned, "file", "files") + " and " +
-			plural(r.Meta.CommitsScanned, "commit", "commits") + ". Grade " + g + "."
+		s := "No AI keys found in " + plural(r.Meta.FilesScanned, "file", "files")
+		if r.Meta.HistoryScanned {
+			s += " and " + plural(r.Meta.CommitsScanned, "commit", "commits")
+		}
+		return s + ". Grade " + g + "."
 	case t.live > 0:
 		return plural(t.live, "live key", "live keys") + ", " + usd(t.liveCents) + " a day at risk, grade " + g
 	case t.unverified == 0:
@@ -264,19 +296,18 @@ func headline(r *tokenhound.Report, t tally, c palette) string {
 
 // usd formats cents as $3,100 or, when there are cents, $3,100.50.
 func usd(c int64) string {
-	whole := strconv.FormatInt(c/100, 10)
-	var b strings.Builder
-	for i, ch := range whole {
-		if i > 0 && (len(whole)-i)%3 == 0 {
-			b.WriteByte(',')
-		}
-		b.WriteRune(ch)
-	}
+	s := "$" + thousands64(c/100)
 	if f := c % 100; f != 0 {
-		b.WriteString("." + pad2(f))
+		s += "." + pad2(f)
 	}
-	return "$" + b.String()
+	return s
 }
+
+// thousands is n with comma separators, for example 4,812. Every count and dollar
+// figure of the terminal summary goes through it.
+func thousands(n int) string { return thousands64(int64(n)) }
+
+func thousands64(n int64) string { return thousandsInt(n) }
 
 func pad2(n int64) string {
 	if n < 10 {
@@ -298,32 +329,68 @@ func reasonTexts(reasons []string) []string {
 	return out
 }
 
-// nextRule is one row of the ordered Next table: the first rule whose when is true
-// supplies the one Next line. Later epics insert rules here.
-type nextRule struct {
-	when func(r *tokenhound.Report, t tally) bool
-	text string
-}
+// nextRule is one row of the ordered Next table: the first rule that returns ok
+// supplies the one Next line, and every text is one runnable command. Later epics
+// insert rules here.
+type nextRule func(fs []tokenhound.Finding, o TerminalOptions) (cmd string, ok bool)
 
 var nextRules = []nextRule{
-	{func(r *tokenhound.Report, t tally) bool {
-		return r.Meta.Verification == tokenhound.VerificationOff && t.visible() > 0
-	}, "rerun without --no-verify to check which keys are live"},
-	{func(r *tokenhound.Report, _ tally) bool { return historyRelevant(r) && !r.Meta.HistoryScanned },
-		"tokenhound scan --history"},
-	{func(_ *tokenhound.Report, t tally) bool { return t.live > 0 },
-		"review the rows above and rotate live keys at the provider"},
-	{func(_ *tokenhound.Report, t tally) bool { return t.unverified > 0 },
-		"rerun later, or check the unverified keys at the provider"},
-	{func(*tokenhound.Report, tally) bool { return true },
-		"nothing to fix; rescan after you change keys or config"},
+	// A live key: open its fix plan.
+	func(fs []tokenhound.Finding, _ TerminalOptions) (string, bool) {
+		for _, f := range fs {
+			if f.Status.Class() == tokenhound.ClassLive {
+				return fixCommand(f), true
+			}
+		}
+		return "", false
+	},
+	// An unverified key (not verified, unknown or rate-limited): rerun the scan with
+	// verification on.
+	func(fs []tokenhound.Finding, o TerminalOptions) (string, bool) {
+		for _, f := range fs {
+			if f.Status.Class() == tokenhound.ClassUnverified {
+				if o.Rerun == "" {
+					return "tokenhound scan", true
+				}
+				return ascii(o.Rerun), true
+			}
+		}
+		return "", false
+	},
+	// Only dead keys: the fix plan of one still in history (purge), else the first.
+	func(fs []tokenhound.Finding, _ TerminalOptions) (string, bool) {
+		var first *tokenhound.Finding
+		for i, f := range fs {
+			if f.Status.Class() != tokenhound.ClassDead {
+				continue
+			}
+			for _, l := range f.Locations {
+				if l.Kind == tokenhound.LocationCommit {
+					return fixCommand(f), true
+				}
+			}
+			if first == nil {
+				first = &fs[i]
+			}
+		}
+		if first == nil {
+			return "", false
+		}
+		return fixCommand(*first), true
+	},
+	// Clean, or everything suppressed: keep it clean.
+	func([]tokenhound.Finding, TerminalOptions) (string, bool) { return "tokenhound hook install", true },
 }
 
-func nextLine(r *tokenhound.Report, t tally) string {
+func fixCommand(f tokenhound.Finding) string { return "tokenhound fix " + ascii(f.ID) }
+
+// nextCommand is the command of the first matching rule over the visible findings.
+func nextCommand(r *tokenhound.Report, o TerminalOptions) string {
+	fs := visibleFindings(r)
 	for _, rule := range nextRules {
-		if rule.when(r, t) {
-			return "Next: " + rule.text
+		if cmd, ok := rule(fs, o); ok {
+			return cmd
 		}
 	}
-	return "Next: nothing to fix"
+	return "tokenhound hook install"
 }

@@ -76,7 +76,7 @@ func TestScanGitHubActions(t *testing.T) {
 	for _, extra := range [][]string{nil, {"--format", "terminal"}, {"--quiet"}} {
 		plainArgs := append([]string{"--plain"}, extra...)
 		want := run(nil, plainArgs...).stdout + gha
-		if got := run(on, extra...); got.stdout != want {
+		if got := run(on, extra...); withoutNext(got.stdout) != withoutNext(want) {
 			t.Errorf("GITHUB_ACTIONS=true %v stdout:\n%s\nwant:\n%s", extra, got.stdout, want)
 		}
 	}

@@ -188,7 +188,7 @@ func TestLeakEveryOutput(t *testing.T) {
 					if !strings.Contains(all, "TokenHound 1.2.3") && !strings.Contains(all, `"id": "th_`) {
 						t.Fatalf("no report was printed:\n%s", all)
 					}
-					if include && strings.Contains(all, "TokenHound 1.2.3") && !strings.Contains(all, "NOT VERIFIED") {
+					if include && strings.Contains(all, "TokenHound 1.2.3") && !strings.Contains(all, "UNVER") {
 						t.Fatalf("corpus produced no finding rows:\n%s", all)
 					}
 					if include && m.args == nil && !strings.Contains(r.stdout, "\n::warning ") {

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -435,6 +436,13 @@ func TestSARIFLocations(t *testing.T) {
 	if r := l.PhysicalLocation.Region; r == nil || r.StartLine != 3 || r.StartColumn != 0 || l.Properties != nil {
 		t.Errorf("staged = %+v", l)
 	}
+	// A stdin location keeps its source name; "-" and "" fall back to "stdin".
+	for path, want := range map[string]string{"build.log": "build.log", "-": "stdin", "": "stdin"} {
+		l := sarifLoc(tokenhound.Location{Target: stdin, Kind: tokenhound.LocationStdin, Path: path})
+		if len(l.LogicalLocations) != 1 || l.LogicalLocations[0].Name != want || l.LogicalLocations[0].Kind != "resource" {
+			t.Errorf("stdin %q = %+v, want name %q", path, l, want)
+		}
+	}
 	for _, k := range []tokenhound.LocationKind{tokenhound.LocationSurface, tokenhound.LocationImage, tokenhound.LocationStdin, "future"} {
 		l := sarifLoc(tokenhound.Location{Kind: k, Path: "p", Line: 3})
 		if l.PhysicalLocation != nil || len(l.LogicalLocations) != 1 {
@@ -499,7 +507,7 @@ func TestSARIFLeak(t *testing.T) {
 			t.Fatalf("%s key lacks the test marker", d.ID)
 		}
 		keys = append(keys, key)
-		f := finding("th_00000000000000c"+string(rune('0'+i%10)), d.Provider, secret.New(key).Redacted(), tokenhound.StatusLive, fileLoc("k.env", i+1))
+		f := finding(fmt.Sprintf("th_%016x", 0xc00+i), d.Provider, secret.New(key).Redacted(), tokenhound.StatusLive, fileLoc("k.env", i+1))
 		f.Detector = d.ID
 		f.CredentialParts = []tokenhound.CredentialPart{{Name: "key", Redacted: secret.New(key).Redacted()}}
 		r.Findings = append(r.Findings, f)

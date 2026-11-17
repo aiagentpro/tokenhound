@@ -353,7 +353,11 @@ func sarifLoc(l tokenhound.Location) sarifLocation {
 		}
 		return sarifLocation{LogicalLocations: []sarifLogical{{Name: name, FullyQualifiedName: fqn, Kind: "resource"}}}
 	case tokenhound.LocationStdin:
-		return sarifLocation{LogicalLocations: []sarifLogical{{Name: "stdin", Kind: "resource"}}}
+		name := l.Path
+		if name == "" || name == "-" {
+			name = "stdin"
+		}
+		return sarifLocation{LogicalLocations: []sarifLogical{{Name: name, Kind: "resource"}}}
 	}
 	return sarifLocation{LogicalLocations: []sarifLogical{{Name: l.Path, Kind: "resource"}}}
 }

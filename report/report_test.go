@@ -248,6 +248,9 @@ func render(t *testing.T, format string, r *tokenhound.Report) string {
 	if err := Render(&buf, format, r); err != nil {
 		t.Fatal(err)
 	}
+	if format == FormatCard { // a PNG image; card_test checks its bytes
+		return buf.String()
+	}
 	for i, c := range buf.Bytes() {
 		if c >= 0x80 || c == 0x1b || (c < 0x20 && c != '\n') {
 			t.Fatalf("%s byte %d is 0x%02x, want printable ASCII", format, i, c)
@@ -563,7 +566,7 @@ func TestRenderErrors(t *testing.T) {
 	if err := Render(&buf, FormatJSON, bad); err == nil {
 		t.Error("unencodable report rendered")
 	}
-	if got := Formats(); strings.Join(got, ",") != "terminal,json" {
+	if got := Formats(); strings.Join(got, ",") != "terminal,json,card,badge" {
 		t.Errorf("Formats = %v", got)
 	}
 }

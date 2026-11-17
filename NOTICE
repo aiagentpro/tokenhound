@@ -7,3 +7,36 @@ The data files under registry/ (provider, surface and spend registries and their
 schemas) are dedicated to the public domain under CC0 1.0 Universal
 (see registry/LICENSE). You may copy, modify and redistribute them without
 restriction or attribution.
+
+The share card renderer (report/) embeds these fonts under report/fonts/, each
+licensed under the SIL Open Font License, Version 1.1 (licence text next to the
+font files):
+
+- Inter (Inter-Regular.ttf, Inter-Bold.ttf), version 4.1,
+  Copyright (c) 2016 The Inter Project Authors (https://github.com/rsms/inter);
+  see report/fonts/OFL-Inter.txt.
+- JetBrains Mono (JetBrainsMono-ExtraBold.ttf), version 2.304,
+  Copyright 2020 The JetBrains Mono Project Authors
+  (https://github.com/JetBrains/JetBrainsMono); see report/fonts/OFL-JetBrainsMono.txt.
+
+The README badge renderer (report/verdana.go) embeds the 11px Verdana character
+width table of anafanafo 2.0.0 (data/verdana-11px-normal.json),
+Copyright (c) 2018 Metabolize LLC, licensed under the MIT License:
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.

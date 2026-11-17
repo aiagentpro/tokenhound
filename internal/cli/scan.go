@@ -31,6 +31,7 @@ type scanFlags struct {
 	staged           bool
 	includeIgnored   bool
 	all              bool
+	cardLabel        string
 }
 
 func (a *app) scanCmd() *cobra.Command {
@@ -51,7 +52,7 @@ func (a *app) scanCmd() *cobra.Command {
 			"Exit codes: 0 nothing matched fail_on (default: live keys; with CI=true also a\n" +
 			"timeout warning), 1 something did, 2 usage, config or fatal error.",
 		Args:        maxOnePath,
-		Annotations: map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON},
+		Annotations: map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON + "," + formatCard + "," + formatBadge},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := "."
 			if len(args) == 1 {
@@ -61,6 +62,8 @@ func (a *app) scanCmd() *cobra.Command {
 		},
 	}
 	a.addScanFlags(cmd.Flags(), true)
+	cmd.Flags().StringVar(&a.scan.cardLabel, flagCardLabel, "",
+		"caption under the wordmark of --format card (printable ASCII, at most 40 characters)")
 	return cmd
 }
 
@@ -101,6 +104,9 @@ func maxOnePath(_ *cobra.Command, args []string) error {
 }
 
 func (a *app) runScan(cmd *cobra.Command, path string) error {
+	if err := a.checkCardFlags(cmd); err != nil {
+		return err
+	}
 	sources, err := a.scanSources(cmd, path)
 	if err != nil {
 		return err
@@ -207,11 +213,14 @@ func (a *app) scanOnly(cmd *cobra.Command, opts tokenhound.Options, path string)
 
 // writeReport routes each format (AD-10): one format goes to stdout, or to the -o
 // file; several formats need -o <dir>, where machine formats are written as
-// tokenhound.<ext> and terminal goes to stdout. When no terminal output reaches
-// stdout, the terminal summary also goes to stderr unless --quiet.
+// tokenhound.<ext> (the card as tokenhound.png, the badge as tokenhound.svg) and
+// terminal goes to stdout. A card adds its alt text and an <img> snippet to stderr.
+// When no terminal output reaches stdout, the terminal summary also goes to stderr
+// unless --quiet.
 func (a *app) writeReport(rep *tokenhound.Report) error {
 	out := a.scan.output
 	termOnStdout := false
+	cardSrc := "" // the <img> src of a card written by this run
 	var stdout bytes.Buffer
 	switch {
 	case out == "":
@@ -219,9 +228,15 @@ func (a *app) writeReport(rep *tokenhound.Report) error {
 			return err
 		}
 		termOnStdout = a.format == formatTerminal
+		if a.format == formatCard {
+			cardSrc = formatFileName(formatCard)
+		}
 	case len(a.formats) == 1:
 		if err := a.writeFile(out, a.format, rep, a.termOpts(nil)); err != nil {
 			return err
+		}
+		if a.format == formatCard {
+			cardSrc = out
 		}
 	default:
 		if err := os.MkdirAll(out, 0o755); err != nil {
@@ -235,13 +250,20 @@ func (a *app) writeReport(rep *tokenhound.Report) error {
 				termOnStdout = true
 				continue
 			}
-			if err := a.writeFile(filepath.Join(out, "tokenhound."+f), f, rep, a.termOpts(nil)); err != nil {
+			name := formatFileName(f)
+			if err := a.writeFile(filepath.Join(out, name), f, rep, a.termOpts(nil)); err != nil {
 				return err
+			}
+			if f == formatCard {
+				cardSrc = name
 			}
 		}
 	}
 	if err := writeOut(a.stdout, stdout.Bytes()); err != nil {
 		return err
+	}
+	if cardSrc != "" {
+		a.writeCardAlt(rep, cardSrc)
 	}
 	if !termOnStdout && !a.flags.quiet {
 		var summary bytes.Buffer
@@ -260,7 +282,13 @@ func (a *app) render(buf *bytes.Buffer, format string, rep *tokenhound.Report, o
 	if format == formatTerminal && a.preamble != "" && !a.flags.quiet {
 		buf.WriteString(a.preamble)
 	}
-	if err := report.RenderWith(buf, format, rep, opts); err != nil {
+	var err error
+	if format == formatCard {
+		err = report.RenderCard(buf, report.CardDataFrom(rep, a.scan.cardLabel))
+	} else {
+		err = report.RenderWith(buf, format, rep, opts)
+	}
+	if err != nil {
 		return &fatalError{msg: "could not render the " + format + " report"}
 	}
 	return nil

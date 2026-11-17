@@ -1,7 +1,10 @@
 package cli
 
 import (
+	"bytes"
+	"encoding/binary"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -141,16 +144,22 @@ func TestLeakEveryOutput(t *testing.T) {
 		t.Fatalf("corpus has %d keys", len(keys))
 	}
 	type mode struct {
-		name string
-		args []string
-		out  string // "dir": -o <dir>; "file": -o <file>; "": no -o
+		name  string
+		args  []string
+		out   string // "dir": -o <dir>; "file": -o <file>; "": no -o
+		files int    // files written under -o
 	}
 	modes := []mode{
-		{"json", []string{"--format", "json"}, ""},
-		{"terminal", []string{"--format", "terminal"}, ""},
-		{"json,terminal -o dir", []string{"--format", "json,terminal"}, "dir"},
-		{"json -o file", []string{"--format", "json"}, "file"},
-		{"json log-format json", []string{"--format", "json", "--log-format", "json"}, ""},
+		{"json", []string{"--format", "json"}, "", 0},
+		{"terminal", []string{"--format", "terminal"}, "", 0},
+		{"json,terminal -o dir", []string{"--format", "json,terminal"}, "dir", 1},
+		{"json -o file", []string{"--format", "json"}, "file", 1},
+		{"json log-format json", []string{"--format", "json", "--log-format", "json"}, "", 0},
+		{"card piped", []string{"--format", "card"}, "", 0},
+		{"card -o file", []string{"--format", "card", "--card-label", "label"}, "file", 1},
+		{"badge", []string{"--format", "badge"}, "", 0},
+		{"badge -o file", []string{"--format", "badge"}, "file", 1},
+		{"json,card,badge -o dir", []string{"--format", "json,card,badge"}, "dir", 3},
 	}
 	for _, target := range []string{"dir", "stdin"} {
 		for _, m := range modes {
@@ -177,7 +186,15 @@ func TestLeakEveryOutput(t *testing.T) {
 					if outPath != "" {
 						args = append(args, "-o", outPath)
 					}
-					r := runWith(t, d, args...)
+					var out, errOut bytes.Buffer
+					code := run(args, &out, &errOut, d)
+					r := result{code: code, stdout: out.String(), stderr: errOut.String()}
+					// stdout carries a PNG for the piped card; every text stream is ASCII.
+					if slices.Contains(m.args, "card") {
+						assertASCII(t, args, result{stderr: r.stderr})
+					} else {
+						assertASCII(t, args, r)
+					}
 					if r.code != ExitOK {
 						t.Fatalf("code=%d stderr=%q", r.code, r.stderr)
 					}
@@ -204,8 +221,14 @@ func TestLeakEveryOutput(t *testing.T) {
 						if err != nil {
 							t.Fatalf("read written output: %v", err)
 						}
-						if len(outputs) != 3 {
-							t.Fatalf("expected one written file, got %d outputs", len(outputs)-2)
+						if len(outputs) != 2+m.files {
+							t.Fatalf("expected %d written files, got %d", m.files, len(outputs)-2)
+						}
+					}
+					// A PNG is checked as raw bytes and again per chunk payload.
+					for where, s := range maps.Clone(outputs) {
+						for i, c := range pngChunkData([]byte(s)) {
+							outputs[where+" chunk "+strconv.Itoa(i)] = c
 						}
 					}
 					for where, s := range outputs {
@@ -307,4 +330,21 @@ func TestLeakShellHistoryAndAgents(t *testing.T) {
 			}
 		}
 	}
+}
+
+// pngChunkData returns the payload of every chunk of b when b is a PNG, else nil.
+func pngChunkData(b []byte) []string {
+	if !bytes.HasPrefix(b, []byte("\x89PNG\r\n\x1a\n")) {
+		return nil
+	}
+	var out []string
+	for rest := b[8:]; len(rest) >= 12; {
+		n := int(binary.BigEndian.Uint32(rest))
+		if n < 0 || len(rest) < 12+n {
+			break
+		}
+		out = append(out, string(rest[8:8+n]))
+		rest = rest[12+n:]
+	}
+	return out
 }

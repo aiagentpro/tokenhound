@@ -56,7 +56,7 @@ func (a *app) scanCmd() *cobra.Command {
 			"Exit codes: 0 nothing matched fail_on (default: live keys; with CI=true also a\n" +
 			"timeout warning), 1 something did, 2 usage, config or fatal error.",
 		Args:        maxOnePath,
-		Annotations: map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON},
+		Annotations: map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON + "," + formatSARIF},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := "."
 			if len(args) == 1 {

@@ -205,6 +205,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   process start besides git, argument slices only); TokenHound never contacts a
   revoke or rotate host. Exit 0 when the plan was printed, 2 for usage and input
   errors. The report package adds `report.RenderFix`.
+- `tokenhound scan --format sarif` (Story 2.8): SARIF 2.1.0 for GitHub code scanning and
+  other SARIF consumers, to stdout, to an `-o` file, or as `tokenhound.sarif` with several
+  formats and `-o <dir>`. One run per target (`automationDetails.id`
+  `tokenhound/<kind>/<id>/`), rules built from the Report's detectors and providers
+  (revoke and rotate links as help), `error`/`warning`/`note` levels by status and
+  confidence, a title plus the redacted key as the message, `partialFingerprints`
+  `tokenhound/v1` set to the finding id so re-uploads do not duplicate alerts, file-like
+  locations relative to `%SRCROOT%` (commit and notebook cell as location properties),
+  surface, image and stdin locations as logical locations, `suppressions` for suppressed
+  findings (`inSource` for inline allows) and `baselineState` when the Report carries
+  baseline data. No snippets, timestamps or host paths. Only `scan` takes it.
+  Library: `report.FormatSARIF`, `report.RenderSARIF`. The OASIS schema is vendored as a
+  test fixture (see `NOTICE`).
 
 ### Changed
 

@@ -316,8 +316,8 @@ func TestScanUsageErrors(t *testing.T) {
 			"Error: several formats need -o <dir>\nUsage: tokenhound scan [path|-] --format json,terminal -o <dir>\n"},
 		{[]string{"scan", "--format", "json,json", "-o", "out"}, "Error: format \"json\" listed twice\nUsage: tokenhound scan [path|-] [flags]\n"},
 		{[]string{"scan", "--format", "terminal,json,terminal", "-o", "out"}, "Error: format \"terminal\" listed twice\nUsage: tokenhound scan [path|-] [flags]\n"},
-		{[]string{"scan", "--format", "sarif"}, "Error: format sarif is not available in this version\nUsage: tokenhound scan [path|-] [flags]\n"},
-		{[]string{"scan", "--format", "json,sarif", "-o", "x"}, "Error: format sarif is not available in this version\nUsage: tokenhound scan [path|-] [flags]\n"},
+		{[]string{"scan", "--format", "csv"}, "Error: format csv is not available in this version\nUsage: tokenhound scan [path|-] [flags]\n"},
+		{[]string{"scan", "--format", "json,csv", "-o", "x"}, "Error: format csv is not available in this version\nUsage: tokenhound scan [path|-] [flags]\n"},
 		{[]string{"scan", "-o"}, "Error: flag needs an argument: 'o' in -o\nUsage: tokenhound scan [path|-] [flags]\n"},
 	}
 	for _, tt := range tests {

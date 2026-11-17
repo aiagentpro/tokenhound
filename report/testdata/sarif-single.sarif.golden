@@ -1,0 +1,261 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "TokenHound",
+          "version": "1.2.3",
+          "informationUri": "https://github.com/aiagentpro/tokenhound",
+          "rules": [
+            {
+              "id": "anthropic.key",
+              "name": "api key",
+              "shortDescription": {
+                "text": "Anthropic key (api key)"
+              },
+              "help": {
+                "text": "Revoke: https://console.anthropic.com/settings/keys\nRotate: docs/rotate.md"
+              }
+            },
+            {
+              "id": "groq.key",
+              "name": "groq.key",
+              "shortDescription": {
+                "text": "Groq key (groq.key)"
+              },
+              "help": {
+                "text": "Revoke and rotate this key."
+              }
+            },
+            {
+              "id": "mystery.key",
+              "name": "mystery.key"
+            },
+            {
+              "id": "openai.key",
+              "name": "project key",
+              "shortDescription": {
+                "text": "OpenAI key (project key)"
+              },
+              "helpUri": "https://platform.openai.com/docs/api-reference/authentication",
+              "help": {
+                "text": "Revoke: https://platform.openai.com/api-keys\nRotate: https://platform.openai.com/docs/api-reference/authentication"
+              }
+            }
+          ]
+        }
+      },
+      "automationDetails": {
+        "id": "tokenhound/repo/fixture-repo/"
+      },
+      "results": [
+        {
+          "ruleId": "openai.key",
+          "ruleIndex": 3,
+          "level": "error",
+          "message": {
+            "text": "Live OpenAI key ($2,880/day at risk): sk-pro...a1b2 (51)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "config/.env",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 3,
+                  "startColumn": 9
+                }
+              }
+            },
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "old/.env",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              },
+              "properties": {
+                "commit": "0123456789abcdef0123456789abcdef01234567"
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "tokenhound/v1": "th_0000000000000001"
+          },
+          "properties": {
+            "finding_id": "th_0000000000000001",
+            "status": "live",
+            "confidence": "high",
+            "dollars_at_risk_per_day": 2880.00
+          }
+        },
+        {
+          "ruleId": "anthropic.key",
+          "ruleIndex": 0,
+          "level": "warning",
+          "message": {
+            "text": "Unverified Anthropic key (potential $95/day): sk-ant...x9Qa (108)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "src/app.py",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 12
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "tokenhound/v1": "th_0000000000000002"
+          },
+          "properties": {
+            "finding_id": "th_0000000000000002",
+            "status": "not-verified",
+            "confidence": "high",
+            "potential_dollars_at_risk_per_day": 95.00
+          }
+        },
+        {
+          "ruleId": "groq.key",
+          "ruleIndex": 1,
+          "level": "note",
+          "message": {
+            "text": "Unverified Groq key: gsk_ab...cdef (56)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "nb/explore.ipynb",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 2
+                }
+              },
+              "properties": {
+                "cell": 4
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "tokenhound/v1": "th_0000000000000003"
+          },
+          "properties": {
+            "finding_id": "th_0000000000000003",
+            "status": "unknown",
+            "confidence": "low"
+          }
+        },
+        {
+          "ruleId": "openai.key",
+          "ruleIndex": 3,
+          "level": "note",
+          "message": {
+            "text": "Dead OpenAI key: sk-pro...dead (51)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "dist/bundle.zip%21/app/.env",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "tokenhound/v1": "th_0000000000000004"
+          },
+          "properties": {
+            "finding_id": "th_0000000000000004",
+            "status": "dead",
+            "confidence": "high",
+            "dollars_at_risk_per_day": 0.00
+          }
+        },
+        {
+          "ruleId": "openai.key",
+          "ruleIndex": 3,
+          "level": "warning",
+          "message": {
+            "text": "Unverified OpenAI key: sk-pro...inln (51)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "my%20dir/100%25.env",
+                  "uriBaseId": "%SRCROOT%"
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "tokenhound/v1": "th_0000000000000005"
+          },
+          "suppressions": [
+            {
+              "kind": "inSource",
+              "justification": "inline_allow"
+            }
+          ],
+          "properties": {
+            "finding_id": "th_0000000000000005",
+            "status": "not-verified",
+            "confidence": "high"
+          }
+        },
+        {
+          "ruleId": "mystery.key",
+          "ruleIndex": 2,
+          "level": "warning",
+          "message": {
+            "text": "Unverified mystery key: my-abc...wxyz (40)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "test/fixture.txt",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 7
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "tokenhound/v1": "th_0000000000000006"
+          },
+          "suppressions": [
+            {
+              "kind": "external",
+              "justification": "test_key"
+            }
+          ],
+          "properties": {
+            "finding_id": "th_0000000000000006",
+            "status": "not-verified",
+            "confidence": "high"
+          }
+        }
+      ]
+    }
+  ]
+}

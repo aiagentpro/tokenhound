@@ -550,7 +550,7 @@ func TestFixSanitizesUntrustedReport(t *testing.T) {
 	b, _ := json.Marshal(doc)
 	edited := editReport(t, string(b), id, func(f map[string]any) {
 		s := revokeStep(t, f)
-		s["title"] = "Revoke\x1b]0;pwned\x07 — now"
+		s["title"] = "Revoke\x1b]0;pwned\x07 \u2014 now"
 		s["detail"] = "line one\r\nline\ttwo"
 	})
 	for _, format := range []string{"terminal", "json"} {

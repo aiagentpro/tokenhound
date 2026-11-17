@@ -8,7 +8,7 @@ import "time"
 // file or the environment. Zero numeric values mean the default.
 //
 // In this version Scan consumes Verify, Network (proxy, CA bundle and AllowHosts for
-// verification), Limits.MaxFileBytes, Limits.DecodeMaxDepth, Ignore and Warnings; the other
+// verification), Limits.MaxFileBytes, Limits.DecodeMaxDepth, Ignore, Baseline and Warnings; the other
 // values are handed to the stages that use them (pricing, grading, hooks and alerts)
 // as those land.
 
@@ -31,6 +31,10 @@ type FailOn struct {
 	MinDollarsAtRisk float64
 	// Warnings fail the run when the Report has a warning with one of these codes.
 	Warnings []string
+	// NewOnly (--new-only, user-tier new_only) leaves findings in the baseline out of
+	// Statuses and MinDollarsAtRisk: a finding whose NewVsBaseline is false never
+	// fails the run. Findings without the field (no baseline loaded) still count.
+	NewOnly bool
 }
 
 // GradeOptions configures grading.

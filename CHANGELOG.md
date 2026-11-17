@@ -320,5 +320,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SuppressionReasons()`, `ErrInvalidIgnoreRule`; `config.Load` fills `Options.Ignore`.
   Breaking: the generated test key reason `test_key` is now `test_marker`, and the
   terminal count line is `<n> suppressed (see --format json)`.
+- Baselines: `tokenhound baseline [path]` (`terminal` and `json` formats) scans like
+  `scan` with verification off, never reads an existing baseline and writes the
+  unsuppressed findings to `.tokenhound-baseline.json` at the scan root or the `baseline`
+  config path (`docs/schema/baseline.v1.json`: `schema_version`, `tool_version`,
+  `registry_snapshot`, `findings[{id, provider, detector, redacted}]` sorted by id; no
+  status, locations or timestamps; mode 0600), printing `Wrote <n> findings to <path>` or
+  `{"path", "count"}`. Scans read the baseline and the suppress stage sets
+  `new_vs_baseline` on every unsuppressed finding from its final id (absent without a
+  baseline and on suppressed findings); baselined findings are still verified and graded.
+  `scan --new-only` and the bare command's `--new-only`, user-tier `new_only` and
+  `TOKENHOUND_NEW_ONLY` leave baselined findings out of `fail_on`, with the terminal line
+  `<n> baselined findings not counted for failure (--new-only)`; a project-tier
+  `new_only: true` is ignored (`untrusted_config_key`, `gate_loosening`). Without a baseline
+  file, `--new-only` adds the new warning code `baseline_missing` and every finding counts.
+  An invalid or newer baseline exits 2 with `<file>: <field>: <message>`; a project or
+  default baseline path that leads outside the root through a symlink exits 2. Library:
+  `Options.Baseline`, `Baseline`, `BaselineFinding`, `BaselineSchemaVersion`,
+  `FailOn.NewOnly`, `CodeBaselineMissing`, `ErrInvalidBaseline`; `config.Load` fills
+  `Options.Baseline` (skip with `Input.SkipBaseline`), `config.BaselinePath` and
+  `config.Flags.NewOnly`; `report.TerminalOptions.NewOnly`.
 
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

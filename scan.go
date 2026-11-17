@@ -35,6 +35,10 @@ var (
 	// ErrInvalidIgnoreRule: an Options.Ignore rule is invalid. The error names the
 	// rule's index, never its value.
 	ErrInvalidIgnoreRule = errors.New("tokenhound: invalid ignore rule")
+	// ErrInvalidBaseline: Options.Baseline has a SchemaVersion newer than
+	// BaselineSchemaVersion or a finding id that is not th_ plus 16 lowercase hex
+	// characters. The error names the finding's index, never its value.
+	ErrInvalidBaseline = errors.New("tokenhound: invalid baseline")
 )
 
 // Options configures a scan.
@@ -85,6 +89,13 @@ type Options struct {
 	// kind or scope, a malformed id, an empty or whitespace detector, an invalid or
 	// absolute glob, or a loc rule without a positive line.
 	Ignore []IgnoreRule
+	// Baseline is the accepted set of findings (docs/schema/baseline.v1.json). When
+	// set, the suppress stage sets NewVsBaseline on every unsuppressed finding: false
+	// when its final id is in the baseline, true otherwise. Nil leaves the field
+	// absent. The config package reads the baseline file into it; a library caller
+	// may build one. Scan returns ErrInvalidBaseline for a SchemaVersion above
+	// BaselineSchemaVersion or a malformed id.
+	Baseline *Baseline
 }
 
 // Source is one thing to scan. Build it with Path, Stdin or Reader; the zero value is
@@ -209,6 +220,7 @@ func Scan(ctx context.Context, opts Options) (*Results, error) {
 		DecodeMaxDepth:  opts.Limits.DecodeMaxDepth,
 		ExtraWarnings:   slices.Clone(opts.Warnings),
 		Ignore:          slices.Clone(opts.Ignore),
+		Baseline:        cloneBaseline(opts.Baseline),
 
 		VerifyEnabled:        !opts.Verify.Disabled,
 		VerifyMaxConcurrency: opts.Verify.MaxConcurrency,
@@ -250,6 +262,16 @@ func Scan(ctx context.Context, opts Options) (*Results, error) {
 		cleanup()
 	}()
 	return &Results{run: run}, nil
+}
+
+// cloneBaseline copies b so the scan never shares the caller's slice.
+func cloneBaseline(b *Baseline) *Baseline {
+	if b == nil {
+		return nil
+	}
+	c := *b
+	c.Findings = slices.Clone(b.Findings)
+	return &c
 }
 
 // hasGitSource reports whether any source runs git for its history or index.
@@ -294,6 +316,8 @@ func startError(err error) error {
 		return fmt.Errorf("%w: %w", ErrRegistry, err)
 	case errors.Is(err, engine.ErrIgnoreRule):
 		return fmt.Errorf("%w: %w", ErrInvalidIgnoreRule, err)
+	case errors.Is(err, engine.ErrBaseline):
+		return fmt.Errorf("%w: %w", ErrInvalidBaseline, err)
 	}
 	return err
 }

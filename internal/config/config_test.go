@@ -368,7 +368,7 @@ limits: {max_file_bytes: 7, archive_max_bytes: 8, archive_max_depth: 2, archive_
 		"TOKENHOUND_TIMEOUT": "90s", "TOKENHOUND_GRADE_F_THRESHOLD_USD_PER_DAY": "100", "TOKENHOUND_HOOK_MODE": "warn",
 		"TOKENHOUND_HOOK_ON_ERROR": "block", "TOKENHOUND_PING": "0", "TOKENHOUND_NETWORK_HTTPS_PROXY": "https://e:1",
 		"TOKENHOUND_NETWORK_NO_PROXY": "x", "TOKENHOUND_NETWORK_CA_BUNDLE": ca, "TOKENHOUND_NETWORK_ALLOW_HOSTS": "c.example",
-		"TOKENHOUND_LIMITS_MAX_FILE_BYTES": "11", "TOKENHOUND_UNKNOWN": "ignored",
+		"TOKENHOUND_LIMITS_MAX_FILE_BYTES": "11", "TOKENHOUND_NEW_ONLY": "1", "TOKENHOUND_UNKNOWN": "ignored",
 	}
 	o = fixture{user: user, env: e, userFiles: map[string]string{"tokenhound/ign": ""}}.run(t).mustOK(t)
 	r = o.res
@@ -376,20 +376,21 @@ limits: {max_file_bytes: 7, archive_max_bytes: 8, archive_max_depth: 2, archive_
 		!slices.Equal(r.FailOn.Statuses, []model.Status{model.StatusLive, model.StatusUnknown}) || r.FailOn.MinDollarsAtRisk != 2.5 ||
 		r.FailOn.Warnings == nil || len(r.FailOn.Warnings) != 0 || r.Timeout != 90*time.Second || r.Grade.FThresholdUSDPerDay != 100 ||
 		r.Hook != (Hook{Mode: "warn", OnError: "block"}) || r.Ping || r.Network.HTTPSProxy != "https://e:1" || r.Network.NoProxy != "x" ||
-		string(r.Network.CABundle) != "PEM" || !slices.Equal(r.Network.AllowHosts, []string{"c.example"}) || r.Limits.MaxFileBytes != 11 {
+		string(r.Network.CABundle) != "PEM" || !slices.Equal(r.Network.AllowHosts, []string{"c.example"}) || r.Limits.MaxFileBytes != 11 ||
+		!r.NewOnly {
 		t.Errorf("env resolved = %+v", r)
 	}
-	if len(EnvNames()) != 16 || EnvNames()[0] != "TOKENHOUND_VERIFY" {
+	if len(EnvNames()) != 17 || EnvNames()[0] != "TOKENHOUND_VERIFY" {
 		t.Errorf("EnvNames = %v", EnvNames())
 	}
 
 	// Every flag.
 	o = fixture{env: e, flags: Flags{
 		Verify: ptr(false), FailOnStatus: ptr("dead"), FailOnWarnings: ptr("timeout,read_failed"),
-		FailOnMinDollars: ptr("0"), Timeout: ptr("1h"),
+		FailOnMinDollars: ptr("0"), Timeout: ptr("1h"), NewOnly: ptr(false),
 	}}.run(t).mustOK(t)
 	r = o.res
-	if r.Verify.Enabled || !slices.Equal(r.FailOn.Statuses, []model.Status{model.StatusDead}) ||
+	if r.Verify.Enabled || r.NewOnly || !slices.Equal(r.FailOn.Statuses, []model.Status{model.StatusDead}) ||
 		!slices.Equal(r.FailOn.Warnings, []string{"timeout", "read_failed"}) || r.FailOn.MinDollarsAtRisk != 0 || r.Timeout != time.Hour {
 		t.Errorf("flag resolved = %+v", r)
 	}

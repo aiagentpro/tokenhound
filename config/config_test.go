@@ -332,3 +332,51 @@ func TestLoadIgnoreRules(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+// TestLoadBaseline: the baseline file reaches Options.Baseline and new_only
+// FailOn.NewOnly; SkipBaseline leaves it unread; an invalid file is an *Error;
+// BaselinePath names the configured or default file without reading it.
+func TestLoadBaseline(t *testing.T) {
+	const body = `{"schema_version": 1, "tool_version": "1", "registry_snapshot": "s", "findings": [` +
+		`{"id": "th_0123456789abcdef", "provider": "openai", "detector": "openai", "redacted": "sk-pro...a1b2 (51)"}]}`
+	in := setup(t, "", "new_only: true\n", nil)
+	writeFile(t, filepath.Join(in.Root, config.BaselineFile), body)
+	opts, err := config.Load(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := &tokenhound.Baseline{SchemaVersion: 1, ToolVersion: "1", RegistrySnapshot: "s",
+		Findings: []tokenhound.BaselineFinding{{ID: "th_0123456789abcdef", Provider: "openai", Detector: "openai", Redacted: "sk-pro...a1b2 (51)"}}}
+	if !reflect.DeepEqual(opts.Baseline, want) || !opts.FailOn.NewOnly || len(opts.Warnings) != 0 {
+		t.Errorf("baseline = %+v new_only %v warnings %v", opts.Baseline, opts.FailOn.NewOnly, opts.Warnings)
+	}
+	in.SkipBaseline = true
+	if opts, err := config.Load(in); err != nil || opts.Baseline != nil {
+		t.Errorf("skip: %+v %v", opts.Baseline, err)
+	}
+	in.SkipBaseline = false
+	off := false
+	in.Flags.NewOnly = &off
+	if opts, err := config.Load(in); err != nil || opts.FailOn.NewOnly {
+		t.Errorf("--new-only=false: %v %v", opts.FailOn.NewOnly, err)
+	}
+
+	writeFile(t, filepath.Join(in.Root, config.BaselineFile), `{"schema_version": 2}`)
+	_, err = config.Load(in)
+	var ce *config.Error
+	if !errors.As(err, &ce) || len(ce.Issues) != 1 || ce.Issues[0].Field != "schema_version" || ce.Issues[0].Line != 0 {
+		t.Errorf("err = %v", err)
+	}
+	p, err := config.BaselinePath(in)
+	if err != nil || p != filepath.Join(in.Root, config.BaselineFile) {
+		t.Errorf("BaselinePath = %q %v", p, err)
+	}
+	in = setup(t, "baseline: ci/b.json\n", "", nil)
+	if p, err := config.BaselinePath(in); err != nil || p != filepath.Join(in.Root, "ci", "b.json") {
+		t.Errorf("configured BaselinePath = %q %v", p, err)
+	}
+	in = setup(t, "version: 9\n", "", nil)
+	if _, err := config.BaselinePath(in); !errors.As(err, &ce) {
+		t.Errorf("bad config BaselinePath err = %v", err)
+	}
+}

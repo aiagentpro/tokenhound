@@ -29,6 +29,11 @@ type Suppressor interface {
 	// decides it already. Locations seen later may be uncovered, so a held
 	// candidate is decided again on the merged locations.
 	Hold(c candidate.Candidate) bool
+	// Compare sets NewVsBaseline on an unsuppressed finding when a baseline is
+	// loaded: false when f's id (its final id) is in the baseline, true otherwise.
+	// Suppressed findings and runs without a baseline keep it nil. It changes no
+	// other field and never changes a suppression decision.
+	Compare(f *model.Finding)
 }
 
 // Options configures a suppressor.
@@ -37,6 +42,8 @@ type Options struct {
 	IncludeTestKeys bool
 	// Rules are the ignore rules to apply.
 	Rules []model.IgnoreRule
+	// Baseline is the accepted set of findings Compare uses; nil means none.
+	Baseline *model.Baseline
 }
 
 // Factory builds a Suppressor.
@@ -56,6 +63,11 @@ const Default = "default"
 // ErrInvalidRule is returned by the default factory for a rule that fails
 // validation. The error names the rule index, never its value.
 var ErrInvalidRule = errors.New("suppress: invalid ignore rule")
+
+// ErrInvalidBaseline is returned by the default factory for a baseline with a schema
+// version above model.BaselineSchemaVersion or a malformed finding id. The error
+// names the finding index, never its value.
+var ErrInvalidBaseline = errors.New("suppress: invalid baseline")
 
 func init() {
 	Register(Default, New)
@@ -83,6 +95,18 @@ func New(o Options) (Suppressor, error) {
 			s.locs = append(s.locs, locRule{machine: r.Scope == model.IgnoreScopeMachine, path: r.Pattern, line: r.Line})
 		}
 	}
+	if b := o.Baseline; b != nil {
+		if b.SchemaVersion > model.BaselineSchemaVersion {
+			return nil, fmt.Errorf("%w: unsupported schema version", ErrInvalidBaseline)
+		}
+		s.baseline = make(map[string]bool, len(b.Findings))
+		for i, f := range b.Findings {
+			if !ignore.ValidID(f.ID) {
+				return nil, fmt.Errorf("%w: finding %d: malformed id", ErrInvalidBaseline, i)
+			}
+			s.baseline[f.ID] = true
+		}
+	}
 	return s, nil
 }
 
@@ -104,6 +128,8 @@ type rules struct {
 	detectors map[string]bool
 	paths     []pathRule
 	locs      []locRule
+	// baseline holds the baseline ids; nil when no baseline is loaded.
+	baseline map[string]bool
 }
 
 // coverage is which location-level facts cover one location.
@@ -209,4 +235,13 @@ func (s *rules) Hold(c candidate.Candidate) bool {
 	return slices.ContainsFunc(c.Ctx.Allows, func(a candidate.LocationAllow) bool {
 		return a.Location == first && len(a.IDs) > 0
 	})
+}
+
+// Compare sets NewVsBaseline on an unsuppressed finding when a baseline is loaded.
+func (s *rules) Compare(f *model.Finding) {
+	if s.baseline == nil || f.Suppressed {
+		return
+	}
+	isNew := !s.baseline[f.ID]
+	f.NewVsBaseline = &isNew
 }

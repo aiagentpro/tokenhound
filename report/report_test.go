@@ -7,6 +7,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -666,5 +667,36 @@ func TestTerminalMetaCountsBinarySkipped(t *testing.T) {
 	r.Meta.BinarySkipped = 0
 	if out := renderOpts(t, &r, TerminalOptions{}); strings.Contains(out, "binary") {
 		t.Errorf("zero count shown:\n%s", out)
+	}
+}
+
+// TestTerminalNewOnlyLine: under NewOnly the notes count the unsuppressed findings
+// whose new_vs_baseline is false (singular and plural); without NewOnly, or with no
+// baselined finding, there is no line.
+func TestTerminalNewOnlyLine(t *testing.T) {
+	no, yes := false, true
+	r := *terminalStates()["live"]
+	r.Findings = slices.Clone(r.Findings)
+	r.Findings[0].NewVsBaseline = &no
+	r.Findings[1].NewVsBaseline = &yes
+	const one = "\n1 baselined finding not counted for failure (--new-only)\n"
+	if out := renderOpts(t, &r, TerminalOptions{NewOnly: true}); !strings.Contains(out, one) {
+		t.Errorf("singular:\n%s", out)
+	}
+	if out := renderOpts(t, &r, TerminalOptions{}); strings.Contains(out, "baselined") {
+		t.Errorf("line without NewOnly:\n%s", out)
+	}
+	r.Findings[1].NewVsBaseline = &no
+	r.Findings[2].NewVsBaseline = &no
+	if out := renderOpts(t, &r, TerminalOptions{NewOnly: true}); !strings.Contains(out, "\n3 baselined findings not counted for failure (--new-only)\n") {
+		t.Errorf("plural:\n%s", out)
+	}
+	r.Findings[2].Suppressed = true
+	if out := renderOpts(t, &r, TerminalOptions{NewOnly: true}); !strings.Contains(out, "\n2 baselined findings not counted") {
+		t.Errorf("suppressed counted:\n%s", out)
+	}
+	clean := terminalStates()["clean"]
+	if out := renderOpts(t, clean, TerminalOptions{NewOnly: true}); strings.Contains(out, "baselined") {
+		t.Errorf("clean:\n%s", out)
 	}
 }

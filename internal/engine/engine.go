@@ -108,6 +108,9 @@ type Config struct {
 	// Ignore are the ignore rules the suppress stage applies; an invalid rule makes
 	// Start return ErrIgnoreRule.
 	Ignore []model.IgnoreRule
+	// Baseline is the accepted set of findings the suppress stage compares final ids
+	// with (nil: no comparison); an invalid one makes Start return ErrBaseline.
+	Baseline *model.Baseline
 	// Timeout stops the scan and returns partial results; 0 means no timeout.
 	Timeout time.Duration
 	// Deterministic pins Meta.GeneratedAt to the Unix epoch and DurationMS to 0.
@@ -168,6 +171,8 @@ var (
 	ErrRegistry = errors.New("engine: registry failed to load")
 	// ErrIgnoreRule: an ignore rule in Config.Ignore is invalid.
 	ErrIgnoreRule = errors.New("engine: invalid ignore rule")
+	// ErrBaseline: Config.Baseline is invalid.
+	ErrBaseline = errors.New("engine: invalid baseline")
 )
 
 // loadDefaultRegistry loads the embedded registry when Config.Registry is nil.
@@ -305,10 +310,13 @@ func (r *Run) buildStages() error {
 	}
 	if r.st.supp, err = lookup("suppress", pick(a.Suppress, defaults.Suppress), suppress.Lookup,
 		func(f suppress.Factory) (suppress.Suppressor, error) {
-			return f(suppress.Options{IncludeTestKeys: r.cfg.IncludeTestKeys, Rules: r.cfg.Ignore})
+			return f(suppress.Options{IncludeTestKeys: r.cfg.IncludeTestKeys, Rules: r.cfg.Ignore, Baseline: r.cfg.Baseline})
 		}); err != nil {
 		if errors.Is(err, suppress.ErrInvalidRule) {
 			return fmt.Errorf("%w: %w", ErrIgnoreRule, err)
+		}
+		if errors.Is(err, suppress.ErrInvalidBaseline) {
+			return fmt.Errorf("%w: %w", ErrBaseline, err)
 		}
 		return err
 	}
@@ -635,7 +643,8 @@ func (r *Run) recheck(f *model.Finding) {
 	*f = out
 }
 
-// build runs the post-barrier steps: overlay of detect-owned fields, fix plans,
+// build runs the post-barrier steps: overlay of detect-owned fields, the baseline
+// comparison, fix plans,
 // targets, sorting, grades, providers, detectors, meta and warnings.
 func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Target]bool, srcWarnings []model.Warning) *model.Report {
 	generatedAt := time.Now().UTC()
@@ -653,6 +662,10 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 			f.ID, f.Provider, f.Detector = m.ID, m.Provider, m.Detector
 			f.AlsoMatchedBy, f.Confidence, f.Redacted, f.Locations = m.AlsoMatchedBy, m.Confidence, m.Redacted, m.Locations
 		}
+		// The baseline is compared here, on the final id after the merge and recheck,
+		// never on the streaming path: Merged can change the winning id, and the
+		// baseline verb writes final ids.
+		r.st.supp.Compare(&f)
 		slices.SortFunc(f.Locations, compareLocation)
 		// first_seen needs every Location, so it is set here, after the merge.
 		enrich.ApplyFirstSeen(&f, generatedAt)

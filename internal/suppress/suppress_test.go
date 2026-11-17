@@ -202,3 +202,57 @@ func TestInvalidRules(t *testing.T) {
 		}
 	}
 }
+
+func TestCompare(t *testing.T) {
+	base := &model.Baseline{SchemaVersion: 1, Findings: []model.BaselineFinding{{ID: idA}}}
+	for _, tc := range []struct {
+		name       string
+		baseline   *model.Baseline
+		id         string
+		suppressed bool
+		want       *bool
+	}{
+		{"baselined", base, idA, false, ptr(false)},
+		{"new", base, idB, false, ptr(true)},
+		{"suppressed stays absent", base, idA, true, nil},
+		{"no baseline", nil, idA, false, nil},
+		{"empty baseline", &model.Baseline{SchemaVersion: 1}, idA, false, ptr(true)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			s, err := New(Options{Baseline: tc.baseline})
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := ownership.Full()
+			before.ID, before.Suppressed, before.NewVsBaseline = tc.id, tc.suppressed, nil
+			f := before
+			s.Compare(&f)
+			if (f.NewVsBaseline == nil) != (tc.want == nil) || (tc.want != nil && *f.NewVsBaseline != *tc.want) {
+				t.Errorf("NewVsBaseline = %v, want %v", f.NewVsBaseline, tc.want)
+			}
+			if changed := ownership.Changed(before, f, ownership.Baseline); len(changed) != 0 {
+				t.Errorf("Compare changed fields it does not own: %v", changed)
+			}
+			// The decision is never changed by the baseline.
+			c := cand(loc("src/b.go", 1))
+			c.Finding.ID = tc.id
+			s.Suppress(&c)
+			if c.Finding.Suppressed {
+				t.Error("a baseline suppressed a finding")
+			}
+		})
+	}
+}
+
+func TestInvalidBaseline(t *testing.T) {
+	for _, b := range []*model.Baseline{
+		{SchemaVersion: 2},
+		{SchemaVersion: 1, Findings: []model.BaselineFinding{{ID: idA}, {ID: "th_0123"}}},
+	} {
+		if _, err := New(Options{Baseline: b}); !errors.Is(err, ErrInvalidBaseline) {
+			t.Errorf("err = %v", err)
+		}
+	}
+}
+
+func ptr[T any](v T) *T { return &v }

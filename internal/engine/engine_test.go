@@ -547,6 +547,12 @@ func (s spySuppress) Suppress(c *candidate.Candidate) {
 
 func (s spySuppress) Hold(c candidate.Candidate) bool { return s.inner.Hold(c) }
 
+func (s spySuppress) Compare(f *model.Finding) {
+	before := *f
+	s.inner.Compare(f)
+	spyCheck("compare", before, *f, ownership.Baseline)
+}
+
 func (s spyVerify) Verify(ctx context.Context, c candidate.Candidate) model.Finding {
 	f := s.inner.Verify(ctx, c)
 	spyCheck("verify", c.Finding, f, ownership.Verify)

@@ -187,6 +187,9 @@ type app struct {
 	preamble string
 	// notScanned are the meta-line parts that say what the bare command skipped.
 	notScanned []string
+	// baselinePath is the absolute baseline file the baseline verb writes (set in
+	// preRun).
+	baselinePath string
 }
 
 // NewRoot returns the root command with production dependencies.
@@ -242,8 +245,9 @@ func (a *app) root() *cobra.Command {
 
 	// The bare command takes the flags of scan, through the same helper.
 	a.addScanFlags(root.Flags(), true)
+	a.addNewOnlyFlag(root.Flags())
 
-	root.AddCommand(a.scanCmd(), a.agentsCmd(), a.versionCmd(), a.providersCmd())
+	root.AddCommand(a.scanCmd(), a.baselineCmd(), a.agentsCmd(), a.versionCmd(), a.providersCmd())
 	return root
 }
 

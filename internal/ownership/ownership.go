@@ -17,7 +17,8 @@ var (
 	Verify   = []string{"Status", "StatusReason", "Verified", "VerifyEvidence"}
 	Enrich   = []string{"Tier", "Scopes", "Org", "FirstSeen", "AgeDays", "DollarsAtRiskPerDay", "PotentialDollarsAtRiskPerDay", "DollarsMethod"}
 	FixPlan  = []string{"FixPlan"}
-	// Baseline is set by the baseline comparison (Epic 2).
+	// Baseline is set by the suppress stage's baseline comparison (Suppressor.Compare),
+	// which runs after the merge on the final id. Suppress owns both sets.
 	Baseline = []string{"NewVsBaseline"}
 )
 

@@ -137,7 +137,8 @@ func TestModelAliases(t *testing.T) {
 		t.Error("StatusLive re-export differs")
 	}
 	if !slices.Equal(SuppressionReasons(), model.SuppressionReasons()) || ReasonTestMarker != model.ReasonTestMarker ||
-		IgnorePath != model.IgnorePath || IgnoreScopeMachine != model.IgnoreScopeMachine {
+		IgnorePath != model.IgnorePath || IgnoreScopeMachine != model.IgnoreScopeMachine || CodeBaselineMissing != model.CodeBaselineMissing ||
+		BaselineSchemaVersion != model.BaselineSchemaVersion {
 		t.Error("ignore and suppression re-exports differ")
 	}
 	if !slices.Equal(WarningCodes(), model.WarningCodes()) || !slices.Contains(WarningCodes(), CodeFileUnreadable) {

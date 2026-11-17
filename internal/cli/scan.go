@@ -31,6 +31,7 @@ type scanFlags struct {
 	staged           bool
 	includeIgnored   bool
 	all              bool
+	newOnly          bool
 }
 
 func (a *app) scanCmd() *cobra.Command {
@@ -48,6 +49,10 @@ func (a *app) scanCmd() *cobra.Command {
 			"root (or --config; paths in it resolve against the scan root), then defaults.\n" +
 			"A project fail_on is unioned on top of every layer including flags: it can only\n" +
 			"add statuses or warning codes, or lower the minimum.\n\n" +
+			"A baseline file (.tokenhound-baseline.json at the scan root, or the baseline\n" +
+			"config path; see `tokenhound baseline`) marks each finding new_vs_baseline.\n" +
+			"--new-only leaves baselined findings out of fail_on; without a baseline file\n" +
+			"every finding counts and a baseline_missing warning is added.\n\n" +
 			"Exit codes: 0 nothing matched fail_on (default: live keys; with CI=true also a\n" +
 			"timeout warning), 1 something did, 2 usage, config or fatal error.",
 		Args:        maxOnePath,
@@ -61,7 +66,14 @@ func (a *app) scanCmd() *cobra.Command {
 		},
 	}
 	a.addScanFlags(cmd.Flags(), true)
+	a.addNewOnlyFlag(cmd.Flags())
 	return cmd
+}
+
+// addNewOnlyFlag registers --new-only, which only scan and the bare command take
+// (they read the baseline; agents and baseline do not).
+func (a *app) addNewOnlyFlag(f *pflag.FlagSet) {
+	f.BoolVar(&a.scan.newOnly, flagNewOnly, false, "fail only on findings that are not in the baseline file")
 }
 
 // addScanFlags registers the flags that scan, agents and the bare command share, on f,
@@ -93,26 +105,37 @@ func maxOnePath(_ *cobra.Command, args []string) error {
 }
 
 func (a *app) runScan(cmd *cobra.Command, path string) error {
+	srcs, err := a.pathSources(cmd, path)
+	if err != nil {
+		return err
+	}
+	opts := a.opts
+	opts.Sources = srcs
+	return a.execute(cmd, opts, path, nil)
+}
+
+// pathSources are the sources of `scan <path>` (and `baseline <path>`): the path or
+// standard input, plus history and staged changes when asked for.
+func (a *app) pathSources(cmd *cobra.Command, path string) ([]tokenhound.Source, error) {
 	history := a.scan.history || a.scan.since != ""
 	if path == stdinPath && (history || a.scan.staged) {
-		return usageErrorf("--history, --since and --staged read a git repository, not standard input")
+		return nil, usageErrorf("--history, --since and --staged read a git repository, not standard input")
 	}
 	if cmd.Flags().Changed("since") && a.scan.since == "" {
-		return usageErrorf("--since needs a commit, branch or tag")
+		return nil, usageErrorf("--since needs a commit, branch or tag")
 	}
 	src := tokenhound.Path(path)
 	if path == stdinPath {
 		src = tokenhound.Reader(stdinPath, a.deps.stdin)
 	}
-	opts := a.opts
-	opts.Sources = []tokenhound.Source{src}
+	srcs := []tokenhound.Source{src}
 	if history {
-		opts.Sources = append(opts.Sources, tokenhound.History(path, tokenhound.HistoryOptions{Since: a.scan.since}))
+		srcs = append(srcs, tokenhound.History(path, tokenhound.HistoryOptions{Since: a.scan.since}))
 	}
 	if a.scan.staged {
-		opts.Sources = append(opts.Sources, tokenhound.Staged(path))
+		srcs = append(srcs, tokenhound.Staged(path))
 	}
-	return a.execute(cmd, opts, path, nil)
+	return srcs, nil
 }
 
 // execute runs one scan with opts and writes its Report. path names the scan in error
@@ -120,6 +143,27 @@ func (a *app) runScan(cmd *cobra.Command, path string) error {
 // prepare, when set, runs after the scan and sets the text printed before the terminal
 // summary.
 func (a *app) execute(cmd *cobra.Command, opts tokenhound.Options, path string, prepare func(*tokenhound.Report) error) error {
+	rep, err := a.scanOnce(cmd, opts, path)
+	if err != nil {
+		return err
+	}
+	if prepare != nil {
+		if err := prepare(rep); err != nil {
+			return err
+		}
+	}
+	if err := a.writeReport(rep); err != nil {
+		return err
+	}
+	if code := exitCode(rep, a.opts.FailOn); code != ExitOK {
+		return &exitError{code: code}
+	}
+	return nil
+}
+
+// scanOnce runs one scan with opts (the run settings of the scan flags added) and
+// returns its Report, mapping scan errors to CLI errors.
+func (a *app) scanOnce(cmd *cobra.Command, opts tokenhound.Options, path string) (*tokenhound.Report, error) {
 	version, _, _ := a.deps.buildInfo()
 	opts.IncludeIgnored = a.scan.includeIgnored
 	opts.IncludeTestKeys = a.scan.includeTestKeys
@@ -138,39 +182,27 @@ func (a *app) execute(cmd *cobra.Command, opts tokenhound.Options, path string, 
 	}
 	switch {
 	case errors.Is(err, tokenhound.ErrGitNotFound):
-		return &fatalError{msg: "git not found: install git or drop --history/--since/--staged"}
+		return nil, &fatalError{msg: "git not found: install git or drop --history/--since/--staged"}
 	case errors.Is(err, tokenhound.ErrNotGitRepo):
-		return &fatalError{msg: "not a git repository: " + filepath.ToSlash(path)}
+		return nil, &fatalError{msg: "not a git repository: " + filepath.ToSlash(path)}
 	case errors.Is(err, tokenhound.ErrInvalidRef):
-		return usageErrorf("invalid --since ref %q: use a commit id, branch or tag that exists", a.scan.since)
+		return nil, usageErrorf("invalid --since ref %q: use a commit id, branch or tag that exists", a.scan.since)
 	case errors.Is(err, tokenhound.ErrInvalidSource) && path == "":
-		return &fatalError{msg: "this machine's agent surfaces cannot be scanned (is the home directory set?)"}
+		return nil, &fatalError{msg: "this machine's agent surfaces cannot be scanned (is the home directory set?)"}
 	case errors.Is(err, tokenhound.ErrInvalidSource):
-		return usageErrorf("path %q cannot be scanned", path)
+		return nil, usageErrorf("path %q cannot be scanned", path)
 	case errors.Is(err, tokenhound.ErrRegistry):
-		return &fatalError{msg: "embedded registry failed to load"}
+		return nil, &fatalError{msg: "embedded registry failed to load"}
 	case err != nil && path == "":
-		return &fatalError{msg: "scan of this machine's agent surfaces failed"}
+		return nil, &fatalError{msg: "scan of this machine's agent surfaces failed"}
 	case err != nil || rep == nil:
-		return &fatalError{msg: "scan of " + strconv.Quote(path) + " failed"}
+		return nil, &fatalError{msg: "scan of " + strconv.Quote(path) + " failed"}
 	}
 	a.log.Debug("scan finished",
 		slog.Int("findings", len(rep.Findings)),
 		slog.Int("files_scanned", rep.Meta.FilesScanned),
 		slog.Int("warnings", len(rep.Warnings)))
-
-	if prepare != nil {
-		if err := prepare(rep); err != nil {
-			return err
-		}
-	}
-	if err := a.writeReport(rep); err != nil {
-		return err
-	}
-	if code := exitCode(rep, a.opts.FailOn); code != ExitOK {
-		return &exitError{code: code}
-	}
-	return nil
+	return rep, nil
 }
 
 // writeReport routes each format (AD-10): one format goes to stdout, or to the -o
@@ -240,6 +272,11 @@ func (a *app) writeFile(path, format string, rep *tokenhound.Report, opts report
 	if err := a.render(&buf, format, rep, opts); err != nil {
 		return err
 	}
+	return writePrivate(path, buf.Bytes())
+}
+
+// writePrivate writes data to path with mode 0600.
+func writePrivate(path string, data []byte) error {
 	fail := &fatalError{msg: "could not write " + strconv.Quote(filepath.ToSlash(path))}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
@@ -250,7 +287,7 @@ func (a *app) writeFile(path, format string, rep *tokenhound.Report, opts report
 		_ = f.Close()
 		return fail
 	}
-	if _, err := f.Write(buf.Bytes()); err != nil {
+	if _, err := f.Write(data); err != nil {
 		_ = f.Close()
 		return fail
 	}

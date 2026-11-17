@@ -317,7 +317,7 @@ func TestIgnoreEnums(t *testing.T) {
 
 func TestWarningCodesSortedAndSnake(t *testing.T) {
 	codes := WarningCodes()
-	if !slices.IsSorted(codes) || len(codes) != 12 || !slices.Contains(codes, CodeDecodeDepthLimit) {
+	if !slices.IsSorted(codes) || len(codes) != 13 || !slices.Contains(codes, CodeDecodeDepthLimit) || !slices.Contains(codes, CodeBaselineMissing) {
 		t.Errorf("WarningCodes() = %v", codes)
 	}
 	for _, c := range codes {

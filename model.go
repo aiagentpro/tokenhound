@@ -71,7 +71,15 @@ type (
 	IgnoreKind = model.IgnoreKind
 	// IgnoreScope says which locations the path and loc rules of an ignore file match.
 	IgnoreScope = model.IgnoreScope
+	// Baseline is an accepted set of findings (docs/schema/baseline.v1.json).
+	Baseline = model.Baseline
+	// BaselineFinding is one accepted finding of a Baseline.
+	BaselineFinding = model.BaselineFinding
 )
+
+// BaselineSchemaVersion is the version of the baseline file schema
+// (docs/schema/baseline.v1.json) this model reads and writes.
+const BaselineSchemaVersion = model.BaselineSchemaVersion
 
 // Ignore rule kinds.
 const (
@@ -187,6 +195,9 @@ const (
 	// CodeGitNotFound is a scan root inside a git repository that was walked without
 	// git, so .gitignore was not applied.
 	CodeGitNotFound = model.CodeGitNotFound
+	// CodeBaselineMissing is a run with new_only on and no baseline file; every
+	// finding then counts for fail_on.
+	CodeBaselineMissing = model.CodeBaselineMissing
 )
 
 // Verification values of Meta.Verification.

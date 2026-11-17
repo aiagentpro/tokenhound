@@ -6,6 +6,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/aiagentpro/tokenhound/internal/ignore"
+	"github.com/aiagentpro/tokenhound/model"
 )
 
 // FuzzParse feeds arbitrary bytes to the config loader as the project file (and as
@@ -32,7 +35,7 @@ func FuzzParse(f *testing.F) {
 				if (user && isUser) || (!user && isProject) {
 					return data, nil
 				}
-				if isUser || isProject {
+				if isUser || isProject || filepath.Base(name) == IgnoreFile || filepath.Base(name) == "ignore" {
 					return nil, os.ErrNotExist
 				}
 				return []byte("PEM"), nil
@@ -52,8 +55,53 @@ func FuzzParse(f *testing.F) {
 				t.Fatalf("error is not a non-empty *Error: %T", err)
 			}
 			for _, is := range ce.Issues {
-				if is.File == "" || is.Field == "" || is.Message == "" {
+				// Schema issues name file, field and message; ignore file issues name
+				// file, line and message; an unreadable file names only the message.
+				if is.Message == "" || (is.Field != "" && is.File == "") || (is.File != "" && is.Field == "" && is.Line < 1) {
 					t.Fatalf("incomplete issue %+v", is)
+				}
+			}
+		}
+	})
+}
+
+// FuzzIgnore feeds arbitrary bytes to the ignore file parser in both scopes. It must
+// never panic; every issue names the file and a line and has a message; every rule
+// passes validation and compiles; and an issue never repeats a rule value of 8 or
+// more bytes from the input.
+func FuzzIgnore(f *testing.F) {
+	for _, s := range []string{
+		"", "# c\n\npath:config/**\n", "id:th_0123456789abcdef\r\n", "\xEF\xBB\xBFdetector:openai\n",
+		"loc:src/app.py:12\n", "loc:a:b:3\n", "foo:bar\n", "id:th_xyz\n", "loc:a.go:x\n", "path:../x\n",
+		"path:/abs\n", "path:a/[\n", "path:a/\n", "path:.\n", "path:~/x\n", "loc::1\n", "path:**/**/a\n",
+	} {
+		f.Add([]byte(s))
+	}
+	f.Fuzz(func(t *testing.T, data []byte) {
+		for _, scope := range []model.IgnoreScope{model.IgnoreScopeProject, model.IgnoreScopeMachine} {
+			rules, iss := ParseIgnore(data, IgnoreFile, scope, "sub/", IgnoreFile)
+			for _, is := range iss {
+				if is.File != IgnoreFile || is.Line < 1 || is.Message == "" {
+					t.Fatalf("incomplete issue %+v", is)
+				}
+				for _, line := range strings.Split(string(data), "\n") {
+					_, val, ok := strings.Cut(strings.TrimSpace(line), ":")
+					if ok && len(val) >= 8 && strings.Contains(is.Message, val) {
+						t.Fatalf("issue %q repeats a value", is.Message)
+					}
+				}
+			}
+			for _, r := range rules {
+				if r.Scope != scope || r.SourceLine < 1 {
+					t.Fatalf("rule %+v", r)
+				}
+				if err := ignore.Check(r); err != nil {
+					t.Fatalf("parsed rule fails Check: %+v: %v", r, err)
+				}
+				if r.Kind == model.IgnorePath {
+					if _, err := ignore.Compile(r.Pattern); err != nil {
+						t.Fatalf("parsed glob does not compile: %+v", r)
+					}
 				}
 			}
 		}

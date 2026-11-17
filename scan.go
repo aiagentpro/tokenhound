@@ -32,6 +32,9 @@ var (
 	// ErrInvalidRef: HistoryOptions.Since is not an acceptable ref or does not resolve
 	// to a commit.
 	ErrInvalidRef = errors.New("tokenhound: invalid ref")
+	// ErrInvalidIgnoreRule: an Options.Ignore rule is invalid. The error names the
+	// rule's index, never its value.
+	ErrInvalidIgnoreRule = errors.New("tokenhound: invalid ignore rule")
 )
 
 // Options configures a scan.
@@ -76,6 +79,12 @@ type Options struct {
 	Ping bool
 	// Warnings are added to the Report as they are (for example config warnings).
 	Warnings []Warning
+	// Ignore holds the ignore rules (docs/schema/ignore.v1.md) the suppress stage
+	// applies. The config package parses ignore files into it; a library caller may
+	// build rules itself. Scan returns ErrInvalidIgnoreRule for a rule with an unknown
+	// kind or scope, a malformed id, an empty or whitespace detector, an invalid or
+	// absolute glob, or a loc rule without a positive line.
+	Ignore []IgnoreRule
 }
 
 // Source is one thing to scan. Build it with Path, Stdin or Reader; the zero value is
@@ -199,6 +208,7 @@ func Scan(ctx context.Context, opts Options) (*Results, error) {
 		MaxFileBytes:    opts.Limits.MaxFileBytes,
 		DecodeMaxDepth:  opts.Limits.DecodeMaxDepth,
 		ExtraWarnings:   slices.Clone(opts.Warnings),
+		Ignore:          slices.Clone(opts.Ignore),
 
 		VerifyEnabled:        !opts.Verify.Disabled,
 		VerifyMaxConcurrency: opts.Verify.MaxConcurrency,
@@ -282,6 +292,8 @@ func startError(err error) error {
 		return fmt.Errorf("%w: %w", ErrInvalidSource, err)
 	case errors.Is(err, engine.ErrRegistry):
 		return fmt.Errorf("%w: %w", ErrRegistry, err)
+	case errors.Is(err, engine.ErrIgnoreRule):
+		return fmt.Errorf("%w: %w", ErrInvalidIgnoreRule, err)
 	}
 	return err
 }

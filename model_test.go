@@ -126,6 +126,7 @@ func TestModelAliases(t *testing.T) {
 		{reflect.TypeOf(StatusLive), reflect.TypeOf(model.StatusLive)},
 		{reflect.TypeOf(USD(0)), reflect.TypeOf(model.USD(0))},
 		{reflect.TypeOf(Timestamp{}), reflect.TypeOf(model.Timestamp{})},
+		{reflect.TypeOf(IgnoreRule{}), reflect.TypeOf(model.IgnoreRule{})},
 	}
 	for _, p := range pairs {
 		if p[0] != p[1] {
@@ -134,6 +135,10 @@ func TestModelAliases(t *testing.T) {
 	}
 	if StatusLive != model.StatusLive || StatusLive.Class() != ClassLive {
 		t.Error("StatusLive re-export differs")
+	}
+	if !slices.Equal(SuppressionReasons(), model.SuppressionReasons()) || ReasonTestMarker != model.ReasonTestMarker ||
+		IgnorePath != model.IgnorePath || IgnoreScopeMachine != model.IgnoreScopeMachine {
+		t.Error("ignore and suppression re-exports differ")
 	}
 	if !slices.Equal(WarningCodes(), model.WarningCodes()) || !slices.Contains(WarningCodes(), CodeFileUnreadable) {
 		t.Errorf("WarningCodes() = %v", WarningCodes())

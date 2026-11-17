@@ -160,7 +160,7 @@ func TestDedupeThreeFilesAndStdin(t *testing.T) {
 	if got := locStrings(f); !slices.Equal(got, want) {
 		t.Errorf("locations = %v\nwant %v", got, want)
 	}
-	if !f.Suppressed || f.SuppressionReason != suppress.ReasonTestKey || f.Status != model.StatusNotVerified ||
+	if !f.Suppressed || f.SuppressionReason != model.ReasonTestMarker || f.Status != model.StatusNotVerified ||
 		f.StatusReason != verify.ReasonSuppressed || f.Verified {
 		t.Errorf("suppression/status = %+v", f)
 	}
@@ -544,6 +544,8 @@ func (s spySuppress) Suppress(c *candidate.Candidate) {
 	s.inner.Suppress(c)
 	spyCheck("suppress", before, c.Finding, ownership.Suppress)
 }
+
+func (s spySuppress) Hold(c candidate.Candidate) bool { return s.inner.Hold(c) }
 
 func (s spyVerify) Verify(ctx context.Context, c candidate.Candidate) model.Finding {
 	f := s.inner.Verify(ctx, c)

@@ -101,7 +101,10 @@ func (e *Error) Error() string {
 // defaults. The project file is untrusted: it cannot set network, alerts, hook or
 // ping, disable verification, set a timeout or lower a limit, and its fail_on is
 // unioned on top of every other layer (tighten only); each ignored value is an
-// untrusted_config_key warning. The Options carry parsed values only (a CA bundle as its bytes, never
+// untrusted_config_key warning. The project ignore file (ignore_file, or
+// <Root>/.tokenhound-ignore) and the user machine ignore file
+// <user config dir>/tokenhound/ignore are parsed into Options.Ignore; a configured
+// ignore file that is missing, or a malformed rule, is an *Error. The Options carry parsed values only (a CA bundle as its bytes, never
 // a path), every value explicitly, Network.FromEnv set, and the config warnings in
 // Warnings. Sources and run settings (IncludeTestKeys, Deterministic, ToolVersion)
 // are left for the caller. A bad configuration returns an *Error.
@@ -171,6 +174,7 @@ func options(r iconfig.Resolved, warns []tokenhound.Warning) tokenhound.Options 
 			Timeout:         r.Alerts.Timeout,
 		},
 		Ping:     r.Ping,
+		Ignore:   r.Ignore,
 		Warnings: warns,
 	}
 }

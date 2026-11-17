@@ -105,6 +105,9 @@ type Config struct {
 	Sources []SourceSpec
 	// IncludeTestKeys keeps findings from generated test keys unsuppressed.
 	IncludeTestKeys bool
+	// Ignore are the ignore rules the suppress stage applies; an invalid rule makes
+	// Start return ErrIgnoreRule.
+	Ignore []model.IgnoreRule
 	// Timeout stops the scan and returns partial results; 0 means no timeout.
 	Timeout time.Duration
 	// Deterministic pins Meta.GeneratedAt to the Unix epoch and DurationMS to 0.
@@ -163,6 +166,8 @@ var (
 	ErrUnknownAdapter = errors.New("engine: unknown adapter")
 	// ErrRegistry: the embedded registry failed to load.
 	ErrRegistry = errors.New("engine: registry failed to load")
+	// ErrIgnoreRule: an ignore rule in Config.Ignore is invalid.
+	ErrIgnoreRule = errors.New("engine: invalid ignore rule")
 )
 
 // loadDefaultRegistry loads the embedded registry when Config.Registry is nil.
@@ -300,8 +305,11 @@ func (r *Run) buildStages() error {
 	}
 	if r.st.supp, err = lookup("suppress", pick(a.Suppress, defaults.Suppress), suppress.Lookup,
 		func(f suppress.Factory) (suppress.Suppressor, error) {
-			return f(suppress.Options{IncludeTestKeys: r.cfg.IncludeTestKeys})
+			return f(suppress.Options{IncludeTestKeys: r.cfg.IncludeTestKeys, Rules: r.cfg.Ignore})
 		}); err != nil {
+		if errors.Is(err, suppress.ErrInvalidRule) {
+			return fmt.Errorf("%w: %w", ErrIgnoreRule, err)
+		}
 		return err
 	}
 	r.st.verifierOff = pick(a.Verify, r.verifyDefault()) == verify.Off
@@ -471,8 +479,33 @@ func (r *Run) run(parent context.Context) {
 		close(cands)
 	}()
 
-	// Suppress, verify and enrich workers.
-	var postWG sync.WaitGroup
+	// verifyEnrich runs verify and enrich on a decided candidate and hands the
+	// finding to the barrier.
+	verifyEnrich := func(it candItem, c candidate.Candidate) {
+		f := r.st.verifier.Verify(ctx, c)
+		// A not-verified result tells a reader nothing new, so only a result
+		// verification actually produced is announced.
+		if f.Status != model.StatusNotVerified && (f.Status != c.Finding.Status || f.Verified != c.Finding.Verified) {
+			r.event(model.Event{Kind: model.EventStatusUpdated, ID: f.ID, Provider: f.Provider, Detector: f.Detector, Redacted: f.Redacted})
+		}
+		r.st.enricher.Enrich(ctx, &f)
+		select {
+		case finds <- f:
+		case <-ctx.Done():
+			states[it.src].incomplete.Store(true)
+		}
+	}
+
+	// Suppress, verify and enrich workers. A candidate whose first location is
+	// covered by a location-level fact (path or loc rule, inline allow) is held: a
+	// later location may be uncovered, so it is neither verified nor enriched until
+	// every source has finished detecting. Every other candidate streams on (AD-11):
+	// its first location is uncovered, so it can never be fully covered.
+	var (
+		postWG sync.WaitGroup
+		heldMu sync.Mutex
+		held   []candItem
+	)
 	for range r.workers {
 		postWG.Go(func() {
 			for it := range cands {
@@ -481,24 +514,23 @@ func (r *Run) run(parent context.Context) {
 					continue // drop and drain
 				}
 				c := it.cand
+				if r.st.supp.Hold(c) {
+					heldMu.Lock()
+					held = append(held, it)
+					heldMu.Unlock()
+					continue
+				}
 				r.st.supp.Suppress(&c)
-				f := r.st.verifier.Verify(ctx, c)
-				// A not-verified result tells a reader nothing new, so only a result
-				// verification actually produced is announced.
-				if f.Status != model.StatusNotVerified && (f.Status != c.Finding.Status || f.Verified != c.Finding.Verified) {
-					r.event(model.Event{Kind: model.EventStatusUpdated, ID: f.ID, Provider: f.Provider, Detector: f.Detector, Redacted: f.Redacted})
-				}
-				r.st.enricher.Enrich(ctx, &f)
-				select {
-				case finds <- f:
-				case <-ctx.Done():
-					states[it.src].incomplete.Store(true)
-				}
+				verifyEnrich(it, c)
 			}
 		})
 	}
 	go func() {
+		// cands closes only after detection is complete, so once every post worker
+		// has returned the merged locations and facts of each held candidate are
+		// final.
 		postWG.Wait()
+		r.decideHeld(ctx, held, states, verifyEnrich)
 		close(finds)
 	}()
 
@@ -529,6 +561,80 @@ func (r *Run) run(parent context.Context) {
 	close(r.done)
 }
 
+// decideHeld decides every held candidate on its merged locations and inline allow
+// facts, then verifies and enriches it (a suppressed one takes verify's suppressed
+// path, with no network call). Held candidates left when the scan stops are dropped
+// and their source marked incomplete, like any candidate dropped by a stop.
+func (r *Run) decideHeld(ctx context.Context, held []candItem, states []srcState, verifyEnrich func(candItem, candidate.Candidate)) {
+	slices.SortFunc(held, func(a, b candItem) int { return cmp.Compare(a.cand.Finding.ID, b.cand.Finding.ID) })
+	work := make(chan candItem)
+	var wg sync.WaitGroup
+	for range min(r.workers, max(len(held), 1)) {
+		wg.Go(func() {
+			for it := range work {
+				if ctx.Err() != nil {
+					states[it.src].incomplete.Store(true)
+					continue
+				}
+				c := it.cand
+				d := r.decision(c)
+				c.Finding.Suppressed, c.Finding.SuppressionReason = d.Finding.Suppressed, d.Finding.SuppressionReason
+				verifyEnrich(it, c)
+			}
+		})
+	}
+	for _, it := range held {
+		work <- it
+	}
+	close(work)
+	wg.Wait()
+}
+
+// decision returns c run through suppress with the merged detect-owned fields (final
+// id, detector and every location) and the merged suppression context. The
+// first-sight id stays in the context, so rules naming either id apply. c itself is
+// not changed: the engine collects findings under their first-sight id.
+func (r *Run) decision(c candidate.Candidate) candidate.Candidate {
+	id := c.Finding.ID
+	if m, ok := r.st.detector.Merged(id); ok {
+		c.Finding.ID, c.Finding.Detector, c.Finding.Locations = m.ID, m.Detector, m.Locations
+	}
+	if mctx, ok := r.st.detector.MergedCtx(id); ok {
+		c.Ctx = mctx
+	}
+	if c.Ctx.FirstID == "" {
+		c.Ctx.FirstID = id
+	}
+	c.Finding.Suppressed, c.Finding.SuppressionReason = false, ""
+	r.st.supp.Suppress(&c)
+	return c
+}
+
+// recheck runs suppress again on a collected finding with its merged fields. Merged
+// may pick a better winner after the finding streamed on, so its final id or detector
+// can newly match an id or detector rule. Then the finding is suppressed and re-run
+// through verify (its suppressed path: not-verified/suppressed) and enrich, with the
+// enrich-owned fields cleared first so no spend is left. This is rare, and a verify
+// call may already have been spent on the first-sight form. A finding is never
+// unsuppressed here: that would need a verify call after the barrier.
+func (r *Run) recheck(f *model.Finding) {
+	m, ok := r.st.detector.Merged(f.ID)
+	if !ok || (m.ID == f.ID && m.Detector == f.Detector) {
+		return // the decision already saw this id and detector
+	}
+	d := r.decision(candidate.Candidate{Finding: *f})
+	if !d.Finding.Suppressed || (f.Suppressed && f.SuppressionReason == d.Finding.SuppressionReason) {
+		return
+	}
+	c := candidate.Candidate{Finding: *f}
+	c.Finding.Suppressed, c.Finding.SuppressionReason = true, d.Finding.SuppressionReason
+	c.Finding.Tier, c.Finding.Scopes, c.Finding.Org = "", nil, ""
+	c.Finding.DollarsAtRiskPerDay, c.Finding.PotentialDollarsAtRiskPerDay, c.Finding.DollarsMethod = nil, nil, nil
+	out := r.st.verifier.Verify(context.Background(), c)
+	r.st.enricher.Enrich(context.Background(), &out)
+	*f = out
+}
+
 // build runs the post-barrier steps: overlay of detect-owned fields, fix plans,
 // targets, sorting, grades, providers, detectors, meta and warnings.
 func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Target]bool, srcWarnings []model.Warning) *model.Report {
@@ -542,6 +648,7 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 	generatedAt = generatedAt.Truncate(time.Second) // the whole seconds meta.generated_at shows
 	findings := make([]model.Finding, 0, len(collected))
 	for id, f := range collected {
+		r.recheck(&f)
 		if m, ok := r.st.detector.Merged(id); ok {
 			f.ID, f.Provider, f.Detector = m.ID, m.Provider, m.Detector
 			f.AlsoMatchedBy, f.Confidence, f.Redacted, f.Locations = m.AlsoMatchedBy, m.Confidence, m.Redacted, m.Locations

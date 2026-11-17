@@ -14,6 +14,12 @@
 // root. Every ignored value gives a warning that names the key and
 // never the value.
 //
+// Ignore files (docs/schema/ignore.v1.md): the project ignore file (ignore_file, or
+// <root>/.tokenhound-ignore) and the user machine ignore file
+// <user config dir>/tokenhound/ignore are parsed into Resolved.Ignore. A configured
+// file that is missing, and a malformed rule, are issues "<file>:<line>: <message>"
+// that never repeat the rule.
+//
 // Errors and warnings never carry config values, environment values or foreign error
 // text (AD-3). The package never imports the public tokenhound package: the public
 // config package maps Resolved onto tokenhound.Options.
@@ -176,6 +182,10 @@ type Resolved struct {
 	// it came from, so later stories can apply their own tier rules (Story 1.9 drops
 	// verify blocks from project-tier custom detectors).
 	Paths map[string]Path
+	// Ignore holds the parsed rules of the project ignore file (ignore_file, or
+	// <root>/.tokenhound-ignore) followed by those of the user machine ignore file
+	// <user config dir>/tokenhound/ignore.
+	Ignore []model.IgnoreRule
 }
 
 // Verify is the verify block.
@@ -369,6 +379,7 @@ func Resolve(in Input) (Resolved, []model.Warning, error) {
 	if ca != nil {
 		r.readCABundle(&res, *ca)
 	}
+	r.loadIgnore(&res)
 	if len(r.iss) > 0 {
 		return Resolved{}, nil, r.err()
 	}

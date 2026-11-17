@@ -24,6 +24,17 @@ func (e env) lookup(k string) (string, bool) {
 
 func ptr[T any](v T) *T { return &v }
 
+// writeFile writes s to p, creating its directory.
+func writeFile(t *testing.T, p, s string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(s), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // setup writes the project and user files and returns an Input for them.
 func setup(t *testing.T, project, user string, e env) config.Input {
 	t.Helper()
@@ -95,6 +106,7 @@ ignore_file: ${HOME}/x
 baseline: ../escape.json
 `
 	in := setup(t, project, "", env{"CI": "true", "HOME": "/home/u"})
+	writeFile(t, filepath.Join(in.Root, "${HOME}", "x"), "")
 	opts, err := config.Load(in)
 	if err != nil {
 		t.Fatal(err)
@@ -224,6 +236,9 @@ func TestOptionsCarryNoPaths(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// The configured ignore file (the user tier wins) must exist; one rule of each
+	// kind proves rules carry no resolved path either.
+	writeFile(t, filepath.Join(userDir, "tokenhound", "ui.txt"), "path:a/**\nloc:b.go:3\nid:th_0123456789abcdef\ndetector:openai\n")
 	opts, err := config.Load(in)
 	if err != nil {
 		t.Fatal(err)
@@ -281,5 +296,39 @@ func collectStrings(v reflect.Value, out *[]string) {
 		if !v.IsNil() {
 			collectStrings(v.Elem(), out)
 		}
+	}
+}
+
+// TestLoadIgnoreRules: the parsed rules of the project and user ignore files reach
+// Options.Ignore; a malformed rule and a missing configured file are *Errors.
+func TestLoadIgnoreRules(t *testing.T) {
+	in := setup(t, "", "", nil)
+	userDir, _ := in.UserConfigDir()
+	writeFile(t, filepath.Join(in.Root, ".tokenhound-ignore"), "path:config/**\n")
+	writeFile(t, filepath.Join(userDir, "tokenhound", "ignore"), "path:.cursor/**\n")
+	opts, err := config.Load(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []tokenhound.IgnoreRule{
+		{Kind: tokenhound.IgnorePath, Pattern: "config/**", Scope: tokenhound.IgnoreScopeProject, Source: ".tokenhound-ignore", SourceLine: 1},
+		{Kind: tokenhound.IgnorePath, Pattern: "~/.cursor/**", Scope: tokenhound.IgnoreScopeMachine, Source: "tokenhound/ignore", SourceLine: 1},
+	}
+	if !reflect.DeepEqual(opts.Ignore, want) {
+		t.Errorf("Ignore = %+v", opts.Ignore)
+	}
+
+	writeFile(t, filepath.Join(in.Root, ".tokenhound-ignore"), "path:ok\n\nfoo:bar\n")
+	_, err = config.Load(in)
+	var ce *config.Error
+	if !errors.As(err, &ce) || len(ce.Issues) != 1 ||
+		ce.Issues[0].String() != ".tokenhound-ignore:3: unknown rule kind (want path:, id:, detector: or loc:)" {
+		t.Errorf("err = %v", err)
+	}
+
+	in = setup(t, "ignore_file: nope.ignore\n", "", nil)
+	_, err = config.Load(in)
+	if !errors.As(err, &ce) || ce.Error() != `ignore file "nope.ignore" cannot be read` {
+		t.Errorf("err = %v", err)
 	}
 }

@@ -68,9 +68,21 @@ for an unverified high-confidence key, B for any other finding, A for none.
 
 `scan` exit codes: `0` no unsuppressed finding matched `fail_on` (by default, no live
 key) and no warning matched `fail_on.warnings`, `1` at least one did, `2` a usage
-error, an invalid config, a path that cannot be scanned or a fatal error. Findings from generated test keys are suppressed unless
+error, an invalid config or ignore file, a path that cannot be scanned or a fatal error. Findings from generated test keys are suppressed unless
 `--include-test-keys` is given. The JSON Report follows
 [`docs/schema/report.v1.json`](docs/schema/report.v1.json).
+
+Silence false positives and accepted findings with a `.tokenhound-ignore` file at the
+scan root (or the file `ignore_file` names) and inline `tokenhound:allow` comments on
+the match line or the line above it. Rules are `path:<glob>`, `loc:<path>:<line>`,
+`id:th_<16 hex>` and `detector:<id>`; `<user config dir>/tokenhound/ignore` holds
+rules for machine locations. `id:` and `detector:` suppress the whole finding;
+`path:`, `loc:` and inline markers suppress it only when every location is covered,
+so a key also present in an unignored file stays active. Suppressed findings are
+never verified, sort last, are left out of the grade and `fail_on`, and the terminal
+shows them as one `<n> suppressed (see --format json)` line. A malformed rule or a
+missing configured ignore file exits 2. See
+[`docs/schema/ignore.v1.md`](docs/schema/ignore.v1.md).
 
 Inside a git repository `scan` reads what git would commit (tracked files plus
 untracked files that are not ignored); `--include-ignored` walks everything. `--history`,
@@ -149,9 +161,9 @@ hook: { mode: block, on_error: warn-allow }
 ping: false
 ```
 
-This release resolves and validates every key, but only `fail_on`, `timeout` and
-`limits.max_file_bytes` change what a scan does today. `verify`, `grade`, `network`,
-`hook`, `alerts`, `ping`, `ignore_file`, `baseline`, `import` and `custom_detectors`
+This release resolves and validates every key, but only `fail_on`, `timeout`,
+`ignore_file` and `limits.max_file_bytes` change what a scan does today. `verify`, `grade`, `network`,
+`hook`, `alerts`, `ping`, `baseline`, `import` and `custom_detectors`
 are resolved now and used by later releases. Integer keys accept integral floats
 such as `8.0`. `${NAME}` may appear anywhere a string can, including inside a
 one-line `{ ... }` mapping such as

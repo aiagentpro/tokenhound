@@ -74,7 +74,7 @@ func usdp(v float64) *tokenhound.USD { u := tokenhound.USD(v); return &u }
 func findingsReport() *tokenhound.Report {
 	sup := finding("th_0000000000000005", "openai", "sk-pro...a1b2 (164)", tokenhound.StatusNotVerified,
 		fileLoc("config/app.json", 12), fileLoc("config/b.json", 1), tokenhound.Location{Target: stdin, Kind: tokenhound.LocationStdin, Path: "-", Line: 2})
-	sup.Suppressed, sup.SuppressionReason = true, "test_key"
+	sup.Suppressed, sup.SuppressionReason = true, "test_marker"
 	live := finding("th_0000000000000001", "openai", "sk-pro...zzzz (164)", tokenhound.StatusLive, fileLoc("a.env", 1))
 	live.DollarsAtRiskPerDay = usdp(2880)
 	unver := finding("th_0000000000000002", "anthropic", "sk-ant...x9Qa (108)", tokenhound.StatusNotVerified, fileLoc(".env", 3))
@@ -319,7 +319,7 @@ func TestTerminalShape(t *testing.T) {
 	has("timeout", "Partial results: scan stopped at 120s. 3 sources incomplete.")
 	has("git-missing", "git not found: history skipped")
 	has("skipped-files", "14 files skipped, see warnings", "1 warning; see --format json.")
-	has("findings", "WEIRD?[31M", "A Very Long Provider Nam ", "$2,880/day", "  stdin:7", "1 finding suppressed (see --format json).")
+	has("findings", "WEIRD?[31M", "A Very Long Provider Nam ", "$2,880/day", "  stdin:7", "1 suppressed (see --format json)")
 	if l := lines("clean"); !strings.HasPrefix(l[0], "TokenHound 1.2.3  registry 2026.11.13  scanned fixture-repo (3 files) in 0.0s") {
 		t.Errorf("meta line = %q", l[0])
 	}

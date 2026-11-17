@@ -162,7 +162,7 @@
         "redacted": {"type": "string"},
         "locations": {"type": "array", "items": {"$ref": "#/$defs/location"}},
         "suppressed": {"type": "boolean"},
-        "suppression_reason": {"type": "string"},
+        "suppression_reason": {"type": "string", "enum": ["ignore_id", "ignore_detector", "ignore_path", "ignore_loc", "inline_allow", "test_marker", "imported_allowlist"]},
         "new_vs_baseline": {"type": "boolean"},
         "status": {"$ref": "#/$defs/status"},
         "status_reason": {"type": "string"},

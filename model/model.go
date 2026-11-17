@@ -270,6 +270,86 @@ type Finding struct {
 	FixPlan                      *FixPlan       `json:"fix_plan,omitempty"`
 }
 
+// Suppression reasons of Finding.SuppressionReason, in precedence order: when several
+// apply, the first one in this order is reported.
+const (
+	// ReasonIgnoreID: an id: rule of an ignore file names the finding.
+	ReasonIgnoreID = "ignore_id"
+	// ReasonIgnoreDetector: a detector: rule names the winning detector.
+	ReasonIgnoreDetector = "ignore_detector"
+	// ReasonIgnorePath: every location is covered, at least one by a path: rule.
+	ReasonIgnorePath = "ignore_path"
+	// ReasonIgnoreLoc: every location is covered, at least one by a loc: rule.
+	ReasonIgnoreLoc = "ignore_loc"
+	// ReasonInlineAllow: every location is covered, at least one by an inline
+	// tokenhound:allow comment.
+	ReasonInlineAllow = "inline_allow"
+	// ReasonTestMarker: the key carries the generated test key marker (AD-16).
+	ReasonTestMarker = "test_marker"
+	// ReasonImportedAllowlist: an imported gitleaks or TruffleHog allowlist entry
+	// matched (reserved; no importer sets it yet).
+	ReasonImportedAllowlist = "imported_allowlist"
+)
+
+// suppressionReasons lists every suppression reason in precedence order.
+var suppressionReasons = []string{
+	ReasonIgnoreID, ReasonIgnoreDetector, ReasonIgnorePath, ReasonIgnoreLoc,
+	ReasonInlineAllow, ReasonTestMarker, ReasonImportedAllowlist,
+}
+
+// SuppressionReasons returns every suppression reason in precedence order.
+func SuppressionReasons() []string { return slices.Clone(suppressionReasons) }
+
+// IgnoreKind is the kind of an ignore rule.
+type IgnoreKind string
+
+// Ignore rule kinds (docs/schema/ignore.v1.md).
+const (
+	// IgnorePath matches locations whose path matches a glob (location-level).
+	IgnorePath IgnoreKind = "path"
+	// IgnoreID matches a finding by its id (finding-level).
+	IgnoreID IgnoreKind = "id"
+	// IgnoreDetector matches a finding by its winning detector (finding-level).
+	IgnoreDetector IgnoreKind = "detector"
+	// IgnoreLoc matches locations by exact path and line (location-level).
+	IgnoreLoc IgnoreKind = "loc"
+)
+
+var ignoreKinds = []IgnoreKind{IgnorePath, IgnoreID, IgnoreDetector, IgnoreLoc}
+
+// Valid reports whether k is a known ignore rule kind.
+func (k IgnoreKind) Valid() bool { return slices.Contains(ignoreKinds, k) }
+
+// IgnoreScope says which locations the path: and loc: rules of an ignore file match.
+type IgnoreScope string
+
+// Ignore scopes.
+const (
+	// IgnoreScopeProject rules match locations whose target is not the machine.
+	IgnoreScopeProject IgnoreScope = "project"
+	// IgnoreScopeMachine rules (the user-tier ignore file) match machine locations.
+	IgnoreScopeMachine IgnoreScope = "machine"
+)
+
+var ignoreScopes = []IgnoreScope{IgnoreScopeProject, IgnoreScopeMachine}
+
+// Valid reports whether s is a known ignore scope.
+func (s IgnoreScope) Valid() bool { return slices.Contains(ignoreScopes, s) }
+
+// IgnoreRule is one parsed ignore rule. Pattern is the forward-slash glob of a path
+// rule (relative to the scan root, "~/"-prefixed for the machine scope), the exact
+// path of a loc rule, the id of an id rule or the detector id of a detector rule.
+// Line is the line of a loc rule. Source and SourceLine say where the rule was
+// written, for display only.
+type IgnoreRule struct {
+	Kind       IgnoreKind  `json:"kind"`
+	Pattern    string      `json:"pattern"`
+	Line       int         `json:"line,omitempty"`
+	Scope      IgnoreScope `json:"scope"`
+	Source     string      `json:"source,omitempty"`
+	SourceLine int         `json:"source_line,omitempty"`
+}
+
 // MarshalJSON marshals locations as [] when nil.
 func (f Finding) MarshalJSON() ([]byte, error) {
 	type plain Finding

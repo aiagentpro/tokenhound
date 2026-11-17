@@ -8,7 +8,7 @@ import "time"
 // file or the environment. Zero numeric values mean the default.
 //
 // In this version Scan consumes Verify, Network (proxy, CA bundle and AllowHosts for
-// verification), Limits.MaxFileBytes, Limits.DecodeMaxDepth and Warnings; the other
+// verification), Limits.MaxFileBytes, Limits.DecodeMaxDepth, Ignore and Warnings; the other
 // values are handed to the stages that use them (pricing, grading, hooks and alerts)
 // as those land.
 

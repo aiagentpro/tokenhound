@@ -218,7 +218,7 @@ func notes(r *tokenhound.Report, t tally, w warnTally) []string {
 		out = append(out, plural(byProvider[n], "key", "keys")+" rate-limited by "+n+"; rerun later.")
 	}
 	if t.suppressed > 0 {
-		out = append(out, plural(t.suppressed, "finding", "findings")+" suppressed (see --format json).")
+		out = append(out, strconv.Itoa(t.suppressed)+" suppressed (see --format json)")
 	}
 	if w.gitMissing > 0 {
 		out = append(out, "git not found: history skipped")

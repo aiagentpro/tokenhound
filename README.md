@@ -45,6 +45,8 @@ tokenhound scan --format json,terminal -o reports   # reports/tokenhound.json, s
 tokenhound fix th_3f9a0c1d2e4b5a69     # the fix plan of one finding (re-scans .; add a path or scan flags)
 tokenhound fix <id> --from r.json      # the fix plan from a saved JSON Report, no scan, no network
 tokenhound fix <id> --open             # also open the revoke page in your browser
+tokenhound baseline                    # record today's findings in .tokenhound-baseline.json
+tokenhound scan --new-only             # fail only on findings that are not in the baseline
 tokenhound version                     # version, build and registry snapshot
 tokenhound providers                   # providers and detectors this binary knows
 tokenhound providers --format json     # the same as JSON
@@ -82,9 +84,40 @@ the https revoke URL to your OS browser. `fix` exits 0 when the plan was printed
 
 `scan` exit codes: `0` no unsuppressed finding matched `fail_on` (by default, no live
 key) and no warning matched `fail_on.warnings`, `1` at least one did, `2` a usage
-error, an invalid config, a path that cannot be scanned or a fatal error. Findings from generated test keys are suppressed unless
+error, an invalid config, ignore or baseline file, a path that cannot be scanned or a fatal error. Findings from generated test keys are suppressed unless
 `--include-test-keys` is given. The JSON Report follows
 [`docs/schema/report.v1.json`](docs/schema/report.v1.json).
+
+Silence false positives and accepted findings with a `.tokenhound-ignore` file at the
+scan root (or the file `ignore_file` names) and inline `tokenhound:allow` comments on
+the match line or the line above it. Rules are `path:<glob>`, `loc:<path>:<line>`,
+`id:th_<16 hex>` and `detector:<id>`; `<user config dir>/tokenhound/ignore` holds
+rules for machine locations. `id:` and `detector:` suppress the whole finding;
+`path:`, `loc:` and inline markers suppress it only when every location is covered,
+so a key also present in an unignored file stays active. Suppressed findings are
+never verified, sort last, are left out of the grade and `fail_on`, and the terminal
+shows them as one `<n> suppressed (see --format json)` line. A malformed rule or a
+missing configured ignore file exits 2. See
+[`docs/schema/ignore.v1.md`](docs/schema/ignore.v1.md).
+
+Roll out on an existing repository without red CI on day one: `tokenhound baseline
+[path]` scans like `scan` (keys are not verified, `fail_on` is not applied, any
+existing baseline is never read) and writes every unsuppressed finding to
+`.tokenhound-baseline.json` at the scan root, or to the `baseline` config path. The
+file follows [`docs/schema/baseline.v1.json`](docs/schema/baseline.v1.json):
+`{schema_version: 1, tool_version, registry_snapshot, findings[{id, provider,
+detector, redacted}]}` sorted by id, with no status, locations or timestamps, so an
+unchanged repository gives a byte-identical file. It prints `Wrote 12 findings to
+.tokenhound-baseline.json` (`--format json`: `{"path": ..., "count": ...}`). Commit
+it. Every later scan sets `new_vs_baseline` on unsuppressed findings (`false` when
+the id is in the baseline); baselined findings are still verified, graded and shown.
+`scan --new-only` (or `new_only: true` in the user file, or `TOKENHOUND_NEW_ONLY`)
+leaves them out of `fail_on`, and the terminal adds `12 baselined findings not counted
+for failure (--new-only)`. Without a baseline file every finding counts and a
+`baseline_missing` warning is added (it fails the run only when listed in
+`fail_on.warnings`). An invalid baseline, or one with a newer `schema_version`, exits
+2 with `<file>: <field>: <message>`. A project `tokenhound.yaml` cannot set
+`new_only: true` (it would loosen the gate).
 
 Inside a git repository `scan` reads what git would commit (tracked files plus
 untracked files that are not ignored); `--include-ignored` walks everything. `--history`,
@@ -150,6 +183,7 @@ import: { gitleaks: .gitleaks.toml, trufflehog: .trufflehog-ignore }
 custom_detectors: detectors/
 timeout: 120s                     # absent: no timeout; not from tokenhound.yaml
 grade: { f_threshold_usd_per_day: 500 }
+new_only: false                   # true: baselined findings do not fail; not from tokenhound.yaml
 limits: { max_file_bytes: 10485760, archive_max_bytes: 268435456, archive_max_depth: 5,
           archive_max_entries: 10000, decode_max_depth: 3 }
 # User file only:
@@ -163,9 +197,9 @@ hook: { mode: block, on_error: warn-allow }
 ping: false
 ```
 
-This release resolves and validates every key, but only `fail_on`, `timeout` and
-`limits.max_file_bytes` change what a scan does today. `verify`, `grade`, `network`,
-`hook`, `alerts`, `ping`, `ignore_file`, `baseline`, `import` and `custom_detectors`
+This release resolves and validates every key, but only `fail_on`, `timeout`,
+`ignore_file`, `baseline`, `new_only` and `limits.max_file_bytes` change what a scan does today. `verify`, `grade`, `network`,
+`hook`, `alerts`, `ping`, `import` and `custom_detectors`
 are resolved now and used by later releases. Integer keys accept integral floats
 such as `8.0`. `${NAME}` may appear anywhere a string can, including inside a
 one-line `{ ... }` mapping such as
@@ -207,6 +241,7 @@ ignored. A variable that is set but empty counts as unset, except
 | `TOKENHOUND_NETWORK_CA_BUNDLE` | `network.ca_bundle` |
 | `TOKENHOUND_NETWORK_ALLOW_HOSTS` | `network.allow_hosts` (comma separated) |
 | `TOKENHOUND_LIMITS_MAX_FILE_BYTES` | `limits.max_file_bytes` |
+| `TOKENHOUND_NEW_ONLY` | `new_only` (`true`, `false`, `1`, `0`) |
 
 With `CI=true`, `fail_on.warnings` defaults to `[timeout, file_too_large]`, so a scan
 cut short by its timeout, or one that skipped a file over `limits.max_file_bytes`
@@ -216,7 +251,7 @@ either; set `TOKENHOUND_FAIL_ON_WARNINGS` or the flag in your own environment to
 Trust tiers: a repository can be hostile, so the project file cannot redirect network
 traffic or weaken your gate. From `tokenhound.yaml`, `network.*`, `alerts.*`, `hook.*`
 and `ping` are ignored; it cannot disable verification (`verify: false`), set
-`timeout`, lower a `limits.*` value or `verify.timeout` (higher values apply, a limit
+`new_only: true` or `timeout`, lower a `limits.*` value or `verify.timeout` (higher values apply, a limit
 at most to 4x its default) or raise `grade.f_threshold_usd_per_day` or
 `verify.max_concurrency` (lower values apply);
 `fail_on` may only tighten (add statuses or warning codes, lower the minimum); and

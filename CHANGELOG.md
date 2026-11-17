@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unreadable files become `file_unreadable` warnings. Detect matches every registry
   pattern, dedupes each key into one finding with every location, picks one winning
   detector (keyword context, then confidence, then id) and lists the others in
-  `also_matched_by`. Generated test keys are suppressed as `test_key` unless
+  `also_matched_by`. Generated test keys are suppressed as `test_marker` unless
   `IncludeTestKeys` is set. Findings, locations, targets and warnings are sorted
   deterministically.
 - `tokenhound scan [path|-]` scans a directory, a file or standard input and prints
@@ -330,5 +330,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default 85) and a CI `coverage` job fail when a core package is below 85% statement coverage.
   Library: `tokenhound.SurfaceNotVisited`, `Meta.BinarySkipped`. See `docs/adr/0002`, `README.md`
   and `docs/surfaces.md`.
+- Suppression with `.tokenhound-ignore` and inline `tokenhound:allow` (grammar in
+  `docs/schema/ignore.v1.md`). Ignore rules `path:<glob>` (with `**`), `loc:<path>:<line>`,
+  `id:th_<16 hex>` and `detector:<id>`, `#` comments, CRLF and a BOM accepted; paths are
+  relative to the ignore file and matched case-sensitively against Location paths. The
+  project file is `<root>/.tokenhound-ignore` or `ignore_file` (a configured file that is
+  missing exits 2; the default being absent is silent; a project file resolving outside the
+  root through a symlink exits 2); `<user config dir>/tokenhound/ignore` holds rules for
+  machine locations. A malformed line exits 2 with `<file>:<line>: <message>`, never
+  echoing the rule. `tokenhound:allow` (any finding) or `tokenhound:allow th_<id>` on the
+  match line or the line above suppresses that location, in working tree files, stdin,
+  staged and history diffs, notebook cells and surfaces. `id:`, `detector:` and the test
+  marker suppress the whole finding; `path:`, `loc:` and inline markers only when every
+  location is covered, so a key also in an unignored file stays active and is verified.
+  Candidates whose first location is covered wait for the end of detection before verify,
+  so ignored keys are never verified. `suppression_reason` is the closed enum `ignore_id`,
+  `ignore_detector`, `ignore_path`, `ignore_loc`, `inline_allow`, `test_marker`,
+  `imported_allowlist` (first wins), now in `report.v1.json`. Library:
+  `Options.Ignore`, `IgnoreRule`, `IgnoreKind`, `IgnoreScope`, the `Reason*` constants,
+  `SuppressionReasons()`, `ErrInvalidIgnoreRule`; `config.Load` fills `Options.Ignore`.
+  Breaking: the generated test key reason `test_key` is now `test_marker`, and the
+  terminal count line is `<n> suppressed (see --format json)`.
+- Baselines: `tokenhound baseline [path]` (`terminal` and `json` formats) scans like
+  `scan` with verification off, never reads an existing baseline and writes the
+  unsuppressed findings to `.tokenhound-baseline.json` at the scan root or the `baseline`
+  config path (`docs/schema/baseline.v1.json`: `schema_version`, `tool_version`,
+  `registry_snapshot`, `findings[{id, provider, detector, redacted}]` sorted by id; no
+  status, locations or timestamps; mode 0600), printing `Wrote <n> findings to <path>` or
+  `{"path", "count"}`. Scans read the baseline and the suppress stage sets
+  `new_vs_baseline` on every unsuppressed finding from its final id (absent without a
+  baseline and on suppressed findings); baselined findings are still verified and graded.
+  `scan --new-only` and the bare command's `--new-only`, user-tier `new_only` and
+  `TOKENHOUND_NEW_ONLY` leave baselined findings out of `fail_on`, with the terminal line
+  `<n> baselined findings not counted for failure (--new-only)`; a project-tier
+  `new_only: true` is ignored (`untrusted_config_key`, `gate_loosening`). Without a baseline
+  file, `--new-only` adds the new warning code `baseline_missing` and every finding counts.
+  An invalid or newer baseline exits 2 with `<file>: <field>: <message>`; a project or
+  default baseline path that leads outside the root through a symlink exits 2. Library:
+  `Options.Baseline`, `Baseline`, `BaselineFinding`, `BaselineSchemaVersion`,
+  `FailOn.NewOnly`, `CodeBaselineMissing`, `ErrInvalidBaseline`; `config.Load` fills
+  `Options.Baseline` (skip with `Input.SkipBaseline`), `config.BaselinePath` and
+  `config.Flags.NewOnly`; `report.TerminalOptions.NewOnly`.
 
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

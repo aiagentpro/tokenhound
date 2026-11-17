@@ -7,6 +7,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -74,7 +75,7 @@ func usdp(v float64) *tokenhound.USD { u := tokenhound.USD(v); return &u }
 func findingsReport() *tokenhound.Report {
 	sup := finding("th_0000000000000005", "openai", "sk-pro...a1b2 (164)", tokenhound.StatusNotVerified,
 		fileLoc("config/app.json", 12), fileLoc("config/b.json", 1), tokenhound.Location{Target: stdin, Kind: tokenhound.LocationStdin, Path: "-", Line: 2})
-	sup.Suppressed, sup.SuppressionReason = true, "test_key"
+	sup.Suppressed, sup.SuppressionReason = true, "test_marker"
 	live := finding("th_0000000000000001", "openai", "sk-pro...zzzz (164)", tokenhound.StatusLive, fileLoc("a.env", 1))
 	live.DollarsAtRiskPerDay = usdp(2880)
 	unver := finding("th_0000000000000002", "anthropic", "sk-ant...x9Qa (108)", tokenhound.StatusNotVerified, fileLoc(".env", 3))
@@ -319,7 +320,7 @@ func TestTerminalShape(t *testing.T) {
 	has("timeout", "Partial results: scan stopped at 120s. 3 sources incomplete.")
 	has("git-missing", "git not found: history skipped")
 	has("skipped-files", "14 files skipped, see warnings", "1 warning; see --format json.")
-	has("findings", "WEIRD?[31M", "A Very Long Provider Nam ", "$2,880/day", "  stdin:7", "1 finding suppressed (see --format json).")
+	has("findings", "WEIRD?[31M", "A Very Long Provider Nam ", "$2,880/day", "  stdin:7", "1 suppressed (see --format json)")
 	if l := lines("clean"); !strings.HasPrefix(l[0], "TokenHound 1.2.3  registry 2026.11.13  scanned fixture-repo (3 files) in 0.0s") {
 		t.Errorf("meta line = %q", l[0])
 	}
@@ -666,5 +667,36 @@ func TestTerminalMetaCountsBinarySkipped(t *testing.T) {
 	r.Meta.BinarySkipped = 0
 	if out := renderOpts(t, &r, TerminalOptions{}); strings.Contains(out, "binary") {
 		t.Errorf("zero count shown:\n%s", out)
+	}
+}
+
+// TestTerminalNewOnlyLine: under NewOnly the notes count the unsuppressed findings
+// whose new_vs_baseline is false (singular and plural); without NewOnly, or with no
+// baselined finding, there is no line.
+func TestTerminalNewOnlyLine(t *testing.T) {
+	no, yes := false, true
+	r := *terminalStates()["live"]
+	r.Findings = slices.Clone(r.Findings)
+	r.Findings[0].NewVsBaseline = &no
+	r.Findings[1].NewVsBaseline = &yes
+	const one = "\n1 baselined finding not counted for failure (--new-only)\n"
+	if out := renderOpts(t, &r, TerminalOptions{NewOnly: true}); !strings.Contains(out, one) {
+		t.Errorf("singular:\n%s", out)
+	}
+	if out := renderOpts(t, &r, TerminalOptions{}); strings.Contains(out, "baselined") {
+		t.Errorf("line without NewOnly:\n%s", out)
+	}
+	r.Findings[1].NewVsBaseline = &no
+	r.Findings[2].NewVsBaseline = &no
+	if out := renderOpts(t, &r, TerminalOptions{NewOnly: true}); !strings.Contains(out, "\n3 baselined findings not counted for failure (--new-only)\n") {
+		t.Errorf("plural:\n%s", out)
+	}
+	r.Findings[2].Suppressed = true
+	if out := renderOpts(t, &r, TerminalOptions{NewOnly: true}); !strings.Contains(out, "\n2 baselined findings not counted") {
+		t.Errorf("suppressed counted:\n%s", out)
+	}
+	clean := terminalStates()["clean"]
+	if out := renderOpts(t, clean, TerminalOptions{NewOnly: true}); strings.Contains(out, "baselined") {
+		t.Errorf("clean:\n%s", out)
 	}
 }

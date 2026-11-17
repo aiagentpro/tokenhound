@@ -9,7 +9,7 @@ RATE-LTD    noname                    nn-abc...wxyz (40)   -                  no
 DEAD        OpenAI                    sk-pro...dead (164)  $0                 old/key.txt:4 +1 more
 WEIRD?[31M  OpenAI                    sk-pro...odd1 (164)  -                  -
 1 key rate-limited by noname; rerun later.
-1 finding suppressed (see --format json).
+1 suppressed (see --format json)
 Why D: In repo fixture-repo: 1 live key, $2,880 a day at risk, under the $5,000.00 threshold.
        In machine local: 1 live key, $10.00 a day at risk, under the $5,000.00 threshold.
 Next: tokenhound scan --history

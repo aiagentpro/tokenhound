@@ -215,7 +215,7 @@ func TestScanJSON(t *testing.T) {
 	// Without --include-test-keys every finding is suppressed.
 	r = runWith(t, scanDeps(t), "scan", dir, "--format", "json")
 	for _, f := range decodeReport(t, r.stdout).Findings {
-		if !f.Suppressed || f.SuppressionReason != "test_key" {
+		if !f.Suppressed || f.SuppressionReason != "test_marker" {
 			t.Errorf("test key not suppressed: %+v", f)
 		}
 	}

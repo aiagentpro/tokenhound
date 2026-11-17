@@ -103,7 +103,7 @@
         }
       ],
       "suppressed": true,
-      "suppression_reason": "test_key",
+      "suppression_reason": "test_marker",
       "new_vs_baseline": true,
       "status": "live",
       "status_reason": "verified",

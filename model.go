@@ -73,6 +73,45 @@ type (
 	USD = model.USD
 	// Timestamp is a point in time that marshals as RFC 3339 in UTC.
 	Timestamp = model.Timestamp
+	// IgnoreRule is one parsed ignore rule (docs/schema/ignore.v1.md).
+	IgnoreRule = model.IgnoreRule
+	// IgnoreKind is the kind of an ignore rule.
+	IgnoreKind = model.IgnoreKind
+	// IgnoreScope says which locations the path and loc rules of an ignore file match.
+	IgnoreScope = model.IgnoreScope
+	// Baseline is an accepted set of findings (docs/schema/baseline.v1.json).
+	Baseline = model.Baseline
+	// BaselineFinding is one accepted finding of a Baseline.
+	BaselineFinding = model.BaselineFinding
+)
+
+// BaselineSchemaVersion is the version of the baseline file schema
+// (docs/schema/baseline.v1.json) this model reads and writes.
+const BaselineSchemaVersion = model.BaselineSchemaVersion
+
+// Ignore rule kinds.
+const (
+	IgnorePath     = model.IgnorePath
+	IgnoreID       = model.IgnoreID
+	IgnoreDetector = model.IgnoreDetector
+	IgnoreLoc      = model.IgnoreLoc
+)
+
+// Ignore scopes.
+const (
+	IgnoreScopeProject = model.IgnoreScopeProject
+	IgnoreScopeMachine = model.IgnoreScopeMachine
+)
+
+// Suppression reasons of Finding.SuppressionReason, in precedence order.
+const (
+	ReasonIgnoreID          = model.ReasonIgnoreID
+	ReasonIgnoreDetector    = model.ReasonIgnoreDetector
+	ReasonIgnorePath        = model.ReasonIgnorePath
+	ReasonIgnoreLoc         = model.ReasonIgnoreLoc
+	ReasonInlineAllow       = model.ReasonInlineAllow
+	ReasonTestMarker        = model.ReasonTestMarker
+	ReasonImportedAllowlist = model.ReasonImportedAllowlist
 )
 
 // Surface statuses of Report.SurfacesChecked.
@@ -173,6 +212,9 @@ const (
 	// CodeGitNotFound is a scan root inside a git repository that was walked without
 	// git, so .gitignore was not applied.
 	CodeGitNotFound = model.CodeGitNotFound
+	// CodeBaselineMissing is a run with new_only on and no baseline file; every
+	// finding then counts for fail_on.
+	CodeBaselineMissing = model.CodeBaselineMissing
 )
 
 // Verification values of Meta.Verification.
@@ -211,3 +253,6 @@ func FixPlan(f Finding) FixPlanResult {
 	}
 	return *p
 }
+
+// SuppressionReasons returns every suppression reason in precedence order.
+func SuppressionReasons() []string { return model.SuppressionReasons() }

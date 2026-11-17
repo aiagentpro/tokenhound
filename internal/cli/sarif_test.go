@@ -111,11 +111,9 @@ func TestScanSARIF(t *testing.T) {
 	})
 	t.Run("other verbs", func(t *testing.T) {
 		for _, args := range [][]string{
-			{"agents", "--format", "sarif"},
 			{"fix", "th_0000000000000000", dir, "--format", "sarif"},
 			{"providers", "--format", "sarif"},
 			{"version", "--format", "sarif"},
-			{"--format", "sarif"},
 		} {
 			w := runWith(t, d, args...)
 			if w.code != ExitUsage || w.stdout != "" || !strings.HasPrefix(w.stderr, "Error: format sarif is not available in this version\n") {

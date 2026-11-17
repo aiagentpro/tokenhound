@@ -40,7 +40,7 @@ func (a *app) agentsCmd() *cobra.Command {
 			"result; --format json carries the same list as surfaces_checked.\n\n" +
 			"Exit codes are those of scan.",
 		Args:        noArgs,
-		Annotations: map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON},
+		Annotations: map[string]string{formatsAnnotation: reportFormats},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return a.runAgents(cmd)
 		},

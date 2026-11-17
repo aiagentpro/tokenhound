@@ -8,8 +8,11 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/spf13/cobra"
 
 	tokenhound "github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/report"
@@ -106,8 +109,8 @@ func TestScanCardToFile(t *testing.T) {
 
 func TestScanCardToTTY(t *testing.T) {
 	r, scanned := cardRun(t, cardReport(), true, "--format", "card")
-	want := "Error: the card format is a PNG image: write it with -o <file>\n" +
-		"Usage: tokenhound scan [path|-] --format card -o <file>\n"
+	want := "Error: PNG output needs -o <dir> or a redirect\n" +
+		"Usage: tokenhound scan [path|-] [flags]\n"
 	if r.code != ExitUsage || r.stdout != "" || r.stderr != want || scanned {
 		t.Errorf("code=%d scanned=%v stdout=%q stderr=%q", r.code, scanned, r.stdout, r.stderr)
 	}
@@ -200,8 +203,33 @@ func TestScanSeveralFormatsWithImages(t *testing.T) {
 	}
 }
 
-func TestImageFormatsOnlyOnScan(t *testing.T) {
-	for _, args := range [][]string{{"--format", "card", "-o", "x.png"}, {"agents", "--format", "badge"}} {
+// TestImageFormatsOnReportVerbs: every verb that renders a Report implements the
+// registry's formats, card and badge included; the other verbs do not, and only scan
+// and report take --card-label.
+func TestImageFormatsOnReportVerbs(t *testing.T) {
+	root := newApp(io.Discard, io.Discard, scanDeps(t)).root()
+	verbs := map[string]*cobra.Command{"": root}
+	for _, c := range root.Commands() {
+		verbs[c.Name()] = c
+	}
+	for _, name := range []string{"", "scan", "agents", "report"} {
+		got := implementedFormats(verbs[name])
+		if !slices.Equal(got, report.Formats()) || !slices.Contains(got, formatCard) || !slices.Contains(got, formatBadge) {
+			t.Errorf("%q implements %v", name, got)
+		}
+	}
+	for _, name := range []string{"fix", "providers", "version", "baseline"} {
+		if slices.Contains(implementedFormats(verbs[name]), formatCard) {
+			t.Errorf("%s implements card", name)
+		}
+	}
+	for name, c := range verbs {
+		want := name == "scan" || name == "report"
+		if has := c.Flags().Lookup(flagCardLabel) != nil; has != want {
+			t.Errorf("%q --card-label = %v", name, has)
+		}
+	}
+	for _, args := range [][]string{{"version", "--format", "card"}, {"providers", "--format", "badge"}} {
 		r := runWith(t, scanDeps(t), args...)
 		if r.code != ExitUsage || !strings.Contains(r.stderr, "is not available in this version") {
 			t.Errorf("%q: code=%d stderr=%q", args, r.code, r.stderr)
@@ -226,5 +254,30 @@ func TestCardAndBadgeCarryNoReportDetail(t *testing.T) {
 				t.Errorf("%s contains %q", where, banned)
 			}
 		}
+	}
+}
+
+// TestReportCardLabel: report renders a saved Report as a card with --card-label, and
+// rejects --card-label without the card format.
+func TestReportCardLabel(t *testing.T) {
+	fx := newFixFixture(t)
+	offline, _ := offlineReport(t, fx)
+	saved := writeReportFile(t, offline)
+	dir := inTempDir(t)
+	plain := runWith(t, reportFromDeps(t), "report", "--from", saved, "--format", "card", "-o", "a.png", "--quiet")
+	labelled := runWith(t, reportFromDeps(t), "report", "--from", saved, "--format", "card", "-o", "b.png", "--quiet", "--card-label", "acme/api")
+	if plain.code != ExitOK || labelled.code != ExitOK || !strings.HasPrefix(labelled.stderr, "Alt text: ") ||
+		!strings.Contains(labelled.stderr, `<img src="b.png" alt=`) {
+		t.Fatalf("plain=%d labelled=%d stderr=%q", plain.code, labelled.code, labelled.stderr)
+	}
+	a, _ := os.ReadFile(filepath.Join(dir, "a.png"))
+	b, _ := os.ReadFile(filepath.Join(dir, "b.png"))
+	checkPNG(t, b)
+	if bytes.Equal(a, b) {
+		t.Error("--card-label not drawn")
+	}
+	r := runWith(t, reportFromDeps(t), "report", "--from", saved, "--format", "json", "--card-label", "x")
+	if r.code != ExitUsage || !strings.HasPrefix(r.stderr, "Error: --card-label applies only to --format card\n") {
+		t.Errorf("label without card: code=%d stderr=%q", r.code, r.stderr)
 	}
 }

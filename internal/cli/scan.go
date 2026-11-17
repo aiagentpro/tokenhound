@@ -57,7 +57,7 @@ func (a *app) scanCmd() *cobra.Command {
 			"Exit codes: 0 nothing matched fail_on (default: live keys; with CI=true also a\n" +
 			"timeout warning), 1 something did, 2 usage, config or fatal error.",
 		Args:        maxOnePath,
-		Annotations: map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON + "," + formatSARIF + "," + formatCard + "," + formatBadge},
+		Annotations: map[string]string{formatsAnnotation: reportFormats},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := "."
 			if len(args) == 1 {
@@ -68,9 +68,14 @@ func (a *app) scanCmd() *cobra.Command {
 	}
 	a.addScanFlags(cmd.Flags(), true)
 	a.addNewOnlyFlag(cmd.Flags())
-	cmd.Flags().StringVar(&a.scan.cardLabel, flagCardLabel, "",
-		"caption under the wordmark of --format card (printable ASCII, at most 40 characters)")
+	a.addCardLabelFlag(cmd.Flags())
 	return cmd
+}
+
+// addCardLabelFlag registers --card-label, which scan and report take.
+func (a *app) addCardLabelFlag(f *pflag.FlagSet) {
+	f.StringVar(&a.scan.cardLabel, flagCardLabel, "",
+		"caption under the wordmark of --format card (printable ASCII, at most 40 characters)")
 }
 
 // addNewOnlyFlag registers --new-only, which only scan and the bare command take
@@ -224,11 +229,11 @@ func (a *app) scanOnly(cmd *cobra.Command, opts tokenhound.Options, path string)
 }
 
 // writeReport routes each format (AD-10): one format goes to stdout, or to the -o
-// file; several formats need -o <dir>, where machine formats are written as
-// tokenhound.<ext> (the card as tokenhound.png, the badge as tokenhound.svg) and
-// terminal goes to stdout. A card adds its alt text and an <img> snippet to stderr.
-// When no terminal output reaches stdout, the terminal summary also goes to stderr
-// unless --quiet.
+// file; several formats need -o <dir>, where each format is written under the file
+// name the report registry gives it (report.Lookup) and terminal, which has none,
+// goes to stdout. A card adds its alt text and an <img> snippet to stderr. When no
+// terminal output reaches stdout, the terminal summary also goes to stderr unless
+// --quiet.
 func (a *app) writeReport(rep *tokenhound.Report) error {
 	out := a.scan.output
 	termOnStdout := false
@@ -241,7 +246,8 @@ func (a *app) writeReport(rep *tokenhound.Report) error {
 		}
 		termOnStdout = a.format == formatTerminal
 		if a.format == formatCard {
-			cardSrc = formatFileName(formatCard)
+			info, _ := formatInfo(formatCard)
+			cardSrc = info.File
 		}
 	case len(a.formats) == 1:
 		if err := a.writeFile(out, a.format, rep, a.termOpts(nil)); err != nil {
@@ -255,19 +261,22 @@ func (a *app) writeReport(rep *tokenhound.Report) error {
 			return &fatalError{msg: "could not create directory " + strconv.Quote(out)}
 		}
 		for _, f := range a.formats {
-			if f == formatTerminal {
+			info, ok := formatInfo(f)
+			if !ok {
+				return &fatalError{msg: "could not render the " + f + " report"}
+			}
+			if info.File == "" {
 				if err := a.render(&stdout, f, rep, a.termOpts(a.stdout)); err != nil {
 					return err
 				}
-				termOnStdout = true
+				termOnStdout = termOnStdout || f == formatTerminal
 				continue
 			}
-			name := formatFileName(f)
-			if err := a.writeFile(filepath.Join(out, name), f, rep, a.termOpts(nil)); err != nil {
+			if err := a.writeFile(filepath.Join(out, info.File), f, rep, a.termOpts(nil)); err != nil {
 				return err
 			}
 			if f == formatCard {
-				cardSrc = name
+				cardSrc = info.File
 			}
 		}
 	}

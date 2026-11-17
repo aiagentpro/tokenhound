@@ -10,7 +10,7 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// Image formats of `scan`.
+// Image formats.
 const (
 	formatCard  = "card"
 	formatBadge = "badge"
@@ -19,35 +19,14 @@ const (
 	flagCardLabel = "card-label"
 )
 
-// formatFileExt is the file extension of a format written into an -o directory
-// (tokenhound.<ext>); a format not listed uses its own name.
-var formatFileExt = map[string]string{
-	formatCard:  "png",
-	formatBadge: "svg",
-}
-
-// formatFileName is the file name of format inside an -o directory.
-func formatFileName(format string) string {
-	if ext, ok := formatFileExt[format]; ok {
-		return "tokenhound." + ext
-	}
-	return "tokenhound." + format
-}
-
 // checkCardFlags rejects, before anything is scanned, --card-label without the card
-// format and the card format bound for a terminal (a PNG needs -o or a pipe).
+// format. A card bound for a terminal is refused in preRun by checkBinaryOutput, as
+// for every binary format.
 func (a *app) checkCardFlags(cmd *cobra.Command) error {
-	card := slices.Contains(a.formats, formatCard)
-	if cmd.Flags().Changed(flagCardLabel) && !card {
+	if cmd.Flags().Changed(flagCardLabel) && !slices.Contains(a.formats, formatCard) {
 		return &usageError{
 			msg:  "--" + flagCardLabel + " applies only to --format card",
 			form: cmd.CommandPath() + " [path|-] --format card -o <file> --" + flagCardLabel + " <text>",
-		}
-	}
-	if card && a.scan.output == "" && a.deps.isTTY != nil && a.deps.isTTY(a.stdout) {
-		return &usageError{
-			msg:  "the card format is a PNG image: write it with -o <file>",
-			form: cmd.CommandPath() + " [path|-] --format card -o <file>",
 		}
 	}
 	return nil

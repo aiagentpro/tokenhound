@@ -147,7 +147,7 @@ func TestBaselineWrite(t *testing.T) {
 	if r.code != ExitOK || r.stdout != "{\n  \"path\": \".tokenhound-baseline.json\",\n  \"count\": 12\n}\n" {
 		t.Errorf("json: code=%d stdout=%q stderr=%q", r.code, r.stdout, r.stderr)
 	}
-	for _, f := range []string{"sarif", "csv"} {
+	for _, f := range []string{"csv", "junit"} {
 		if r := runWith(t, scanDeps(t), "baseline", "--format", f); r.code != ExitUsage || !strings.Contains(r.stderr, "Error: ") {
 			t.Errorf("--format %s: code=%d stderr=%q", f, r.code, r.stderr)
 		}

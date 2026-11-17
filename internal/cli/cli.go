@@ -227,7 +227,7 @@ func (a *app) root() *cobra.Command {
 		DisableSuggestions: true,
 		Args:               noArgs,
 		PersistentPreRunE:  a.preRun,
-		Annotations:        map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON},
+		Annotations:        map[string]string{formatsAnnotation: reportFormats},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return a.runBare(cmd)
 		},
@@ -252,18 +252,26 @@ func (a *app) root() *cobra.Command {
 	a.addScanFlags(root.Flags(), true)
 	a.addNewOnlyFlag(root.Flags())
 
-	root.AddCommand(a.scanCmd(), a.fixCmd(), a.baselineCmd(), a.agentsCmd(), a.versionCmd(), a.providersCmd())
+	root.AddCommand(a.scanCmd(), a.fixCmd(), a.baselineCmd(), a.agentsCmd(), a.reportCmd(), a.versionCmd(), a.providersCmd())
 	return root
 }
 
 // preRun validates the global flags, builds the logger and resolves the config. It
 // runs before every verb, so a bad config fails every verb (help excepted).
 func (a *app) preRun(cmd *cobra.Command, args []string) error {
-	fs, err := parseFormat(cmd, a.flags.format)
+	format := a.flags.format
+	// `report` without --format writes the JSON Report (to ./tokenhound.json).
+	if cmd.Name() == reportVerb && !cmd.Flags().Changed("format") {
+		format = formatJSON
+	}
+	fs, err := parseFormat(cmd, format)
 	if err != nil {
 		return err
 	}
 	a.formats, a.format = fs, fs[0]
+	if err := a.checkBinaryOutput(cmd); err != nil {
+		return err
+	}
 
 	level := slog.LevelInfo
 	switch {

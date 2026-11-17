@@ -1,4 +1,4 @@
-package tokenhound_test
+package api_test
 
 import (
 	"context"

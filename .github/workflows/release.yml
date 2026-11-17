@@ -1,0 +1,178 @@
+name: Release
+
+# One release chain (AD-17, AD-27). On every push to main, release-please opens or
+# updates the release PR (manifest bump; CHANGELOG.md stays hand-written and is cut by
+# the changelog job). Merging that PR makes release-please create tag vX.Y.Z and the
+# GitHub Release; the goreleaser job in the same run then builds six reproducible
+# binaries, one SPDX SBOM per archive and a cosign-signed checksums.txt, self-scans
+# dist/, verifies the signature, uploads the assets and notes, and only then publishes
+# the release, which release-please creates as a draft.
+# Maintainer setup and verification: RELEASING.md.
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  SYFT_VERSION: v1.56.0
+  COSIGN_VERSION: v3.1.4
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: release-please
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # create the tag and the GitHub Release
+      pull-requests: write # open and update the release PR
+      issues: write # label the release PR
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      prs_created: ${{ steps.release.outputs.prs_created }}
+      pr: ${{ steps.release.outputs.pr }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          # A maintainer token lets the release PR trigger CI; GITHUB_TOKEN does not.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  changelog:
+    name: cut CHANGELOG.md on the release PR
+    needs: release-please
+    if: ${{ needs.release-please.outputs.prs_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the CHANGELOG.md commit to the release PR branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Rename Unreleased to the release version (idempotent)
+        id: cut
+        run: |
+          version=$(jq -r '."."' .release-please-manifest.json)
+          if grep -q "^## \[$version\]" CHANGELOG.md; then
+            echo "CHANGELOG.md already has a $version section"
+            exit 0
+          fi
+          go run ./tools/changelogrelease cut "$version" "$(date -u +%Y-%m-%d)"
+          if git diff --quiet -- CHANGELOG.md; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "chore: cut CHANGELOG.md for $version"
+          echo "committed=true" >> "$GITHUB_OUTPUT"
+      - name: Push the CHANGELOG.md commit to the release PR branch
+        if: ${{ steps.cut.outputs.committed == 'true' }}
+        env:
+          BRANCH: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+          # Given only to this step and never stored in .git/config.
+          TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+        run: git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+
+  goreleaser:
+    name: build, sign and upload
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # upload assets and edit the release notes
+      id-token: write # cosign keyless signing (Sigstore OIDC)
+      pull-requests: read # find registry/ pull requests for the credits
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Install syft
+        id: syft
+        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          syft-version: ${{ env.SYFT_VERSION }}
+      - name: Put syft on PATH
+        env:
+          SYFT_CMD: ${{ steps.syft.outputs.cmd }}
+        run: dirname "$SYFT_CMD" >> "$GITHUB_PATH"
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+      - name: Build, SBOM and sign (nothing is uploaded here)
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.2
+          args: release --clean --skip=publish
+      - name: Binary version equals the tag
+        run: |
+          bin=$(ls dist/tokenhound_linux_amd64*/tokenhound)
+          "$bin" version | tee version.txt
+          head -n 1 version.txt | grep -qx "tokenhound ${TAG#v}"
+      - name: Self-scan dist/ before upload (AD-16)
+        run: |
+          mkdir -p bin
+          bin=$(ls dist/tokenhound_linux_amd64*/tokenhound)
+          "$bin" scan dist/ --include-ignored --no-verify --format json -o bin/dist-scan.json >/dev/null
+          go run ./tools/selfscan bin/dist-scan.json
+      - name: Verify the cosign bundle over checksums.txt
+        run: >-
+          cosign verify-blob --bundle dist/checksums.txt.sigstore.json
+          --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          dist/checksums.txt
+      - name: Release notes from CHANGELOG.md plus registry credits
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          go run ./tools/changelogrelease notes "${TAG#v}" > bin/notes.md
+          prev=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)
+          range=$TAG
+          if [ -n "$prev" ]; then
+            range="$prev..$TAG"
+          fi
+          : > bin/pulls.json
+          for sha in $(git log --format=%H "$range" -- registry/); do
+            gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" >> bin/pulls.json
+          done
+          go run ./tools/releasecredits bin/pulls.json > bin/credits.md
+          if [ -s bin/credits.md ]; then
+            printf '\n' >> bin/notes.md
+            cat bin/credits.md >> bin/notes.md
+          fi
+      - name: Upload assets and notes to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" --clobber \
+            dist/*.tar.gz dist/*.zip dist/*.spdx.json \
+            dist/checksums.txt dist/checksums.txt.sigstore.json
+          gh release edit "$TAG" --notes-file bin/notes.md
+      - name: Publish the release (every gate above passed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --draft=false

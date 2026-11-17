@@ -178,6 +178,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tier defaults and the default tier flagged `assumed`. `tokenhound providers --spend`
   lists the tiers (`--format json` supported). All spend figures are unconfirmed against
   live pricing pages; see `docs/spend.md`.
+- Release chain (`.github/workflows/release.yml`, `RELEASING.md`): release-please opens
+  the release PR and creates the tag and GitHub Release; GoReleaser then builds six
+  reproducible binaries with one SPDX SBOM per archive and a cosign keyless
+  `checksums.txt.sigstore.json` bundle, self-scans `dist/` and only then uploads the
+  assets. Release notes are this file's version section plus registry contributor
+  credits (`tools/changelogrelease`, `tools/releasecredits`). PR CI adds a workflow
+  lint (pinned actionlint and `tools/workflowcheck`), `goreleaser check` and a
+  reproducible-build check; `make workflow-check` and `make release-check` run them
+  locally.
 
 ### Changed
 

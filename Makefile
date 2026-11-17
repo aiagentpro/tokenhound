@@ -8,6 +8,8 @@ GOLANGCI_LINT         ?= golangci-lint
 GOLANGCI_LINT_VERSION := v2.15.0
 GORELEASER            ?= goreleaser
 GORELEASER_VERSION    := v2.20.2
+ACTIONLINT            ?= actionlint
+ACTIONLINT_VERSION    := v1.7.12
 FUZZTIME              ?= 30s
 # Minimum statement coverage (percent) of each core package, see cover-core.
 COVER_MIN             ?= 85
@@ -17,7 +19,7 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci cross build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan fuzz cover cover-core snapshot tools release-tools
+.PHONY: help ci cross build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan fuzz cover cover-core snapshot workflow-check release-check tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -25,7 +27,8 @@ help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-14s %s\n", $$1, $$2 }'
 
 ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
-	$(MAKE) build lint lint-selftest dash-lint cross test registry-test registry-ids leak-test self-scan cover-core
+	$(MAKE) build lint lint-selftest dash-lint cross test registry-test registry-ids leak-test self-scan cover-core workflow-check
+	@if command -v $(GORELEASER) >/dev/null 2>&1; then $(MAKE) release-check; else echo "release-check skipped: goreleaser not found (make release-tools)"; fi
 	$(GO) mod tidy -diff
 	$(GO) mod verify
 
@@ -72,12 +75,23 @@ cover: ## Print per-package test coverage
 cover-core: ## Fail if a core package has less than COVER_MIN percent test coverage (default 85)
 	$(GO) run ./tools/covercore -min $(COVER_MIN)
 
-snapshot: ## Build snapshot binaries for 6 targets into dist/ (no publish)
+snapshot: ## Build snapshot archives and SBOMs for 6 targets into dist/ (no publish, no signing)
 	@command -v $(GORELEASER) >/dev/null 2>&1 || { echo "goreleaser not found; run 'make release-tools'"; exit 2; }
-	$(GORELEASER) release --snapshot --clean
+	$(GORELEASER) release --snapshot --clean --skip=publish,sign
+
+workflow-check: ## Lint workflows: actions pinned by SHA, least-privilege permissions (plus actionlint if installed)
+	$(GO) run ./tools/workflowcheck
+	sh scripts/reproducible-build-selftest.sh
+	@if command -v $(ACTIONLINT) >/dev/null 2>&1; then $(ACTIONLINT); else echo "actionlint skipped: not found (make release-tools)"; fi
+
+release-check: ## goreleaser check, then build the 6 binaries twice and fail if any digest differs
+	@command -v $(GORELEASER) >/dev/null 2>&1 || { echo "goreleaser not found; run 'make release-tools'"; exit 2; }
+	$(GORELEASER) check
+	GORELEASER=$(GORELEASER) sh scripts/reproducible-build.sh local
 
 tools: ## Install the pinned golangci-lint into GOBIN
 	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
-release-tools: ## Install the pinned goreleaser into GOBIN (for snapshot)
+release-tools: ## Install the pinned goreleaser and actionlint into GOBIN (syft for SBOMs is separate)
 	$(GO) install github.com/goreleaser/goreleaser/v2@$(GORELEASER_VERSION)
+	$(GO) install github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)

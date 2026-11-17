@@ -28,7 +28,7 @@ var (
 )
 
 // Formats returns the formats Render implements, in documented order.
-func Formats() []string { return []string{FormatTerminal, FormatJSON} }
+func Formats() []string { return []string{FormatTerminal, FormatJSON, FormatGHA} }
 
 // Render writes r to w in format. It is the only output path for a Report, and every
 // reporter is a pure function of r: the same Report always renders the same bytes.
@@ -52,6 +52,8 @@ func RenderWith(w io.Writer, format string, r *tokenhound.Report, opts TerminalO
 		b, err = renderJSON(r)
 	case FormatTerminal:
 		b = []byte(renderTerminal(r, opts))
+	case FormatGHA:
+		b = []byte(renderGHA(r, GHAOptions{}))
 	default:
 		return fmt.Errorf("%w: %q", ErrUnknownFormat, ascii(format))
 	}

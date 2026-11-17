@@ -144,20 +144,23 @@ func TestLeakEveryOutput(t *testing.T) {
 		name string
 		args []string
 		out  string // "dir": -o <dir>; "file": -o <file>; "": no -o
+		env  map[string]string
 	}
 	modes := []mode{
-		{"json", []string{"--format", "json"}, ""},
-		{"terminal", []string{"--format", "terminal"}, ""},
-		{"json,terminal -o dir", []string{"--format", "json,terminal"}, "dir"},
-		{"json -o file", []string{"--format", "json"}, "file"},
-		{"json log-format json", []string{"--format", "json", "--log-format", "json"}, ""},
+		{"json", []string{"--format", "json"}, "", nil},
+		{"terminal", []string{"--format", "terminal"}, "", nil},
+		{"json,terminal -o dir", []string{"--format", "json,terminal"}, "dir", nil},
+		{"json -o file", []string{"--format", "json"}, "file", nil},
+		{"json log-format json", []string{"--format", "json", "--log-format", "json"}, "", nil},
+		{"gha", []string{"--format", "gha"}, "", nil},
+		{"GITHUB_ACTIONS terminal", nil, "", map[string]string{"GITHUB_ACTIONS": "true"}},
 	}
 	for _, target := range []string{"dir", "stdin"} {
 		for _, m := range modes {
 			for _, include := range []bool{true, false} {
 				name := target + "/" + m.name + "/include=" + strconv.FormatBool(include)
 				t.Run(name, func(t *testing.T) {
-					d := scanDeps(t)
+					d := withEnv(scanDeps(t), m.env)
 					args := []string{"scan", dir, "-v"}
 					if target == "stdin" {
 						d.stdin = strings.NewReader(stream)
@@ -187,6 +190,12 @@ func TestLeakEveryOutput(t *testing.T) {
 					}
 					if include && strings.Contains(all, "TokenHound 1.2.3") && !strings.Contains(all, "NOT VERIFIED") {
 						t.Fatalf("corpus produced no finding rows:\n%s", all)
+					}
+					if include && m.args == nil && !strings.Contains(r.stdout, "\n::warning ") {
+						t.Fatalf("GITHUB_ACTIONS=true printed no gha lines:\n%s", r.stdout)
+					}
+					if include && m.name == "gha" && !strings.HasPrefix(r.stdout, "::warning ") {
+						t.Fatalf("--format gha printed no gha lines:\n%s", r.stdout)
 					}
 					outputs := map[string]string{"stdout": r.stdout, "stderr": r.stderr}
 					if outPath != "" {

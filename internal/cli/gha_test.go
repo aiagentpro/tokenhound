@@ -1,0 +1,112 @@
+package cli
+
+import (
+	"strings"
+	"testing"
+)
+
+// ghaLocations is the number of locations of the non-suppressed findings of the JSON
+// Report s: the number of gha lines it renders to.
+func ghaLocations(t *testing.T, s string) int {
+	t.Helper()
+	rep := decodeReport(t, s)
+	n := 0
+	for _, f := range rep.Findings {
+		if !f.Suppressed {
+			n += max(len(f.Locations), 1)
+		}
+	}
+	return n
+}
+
+func TestScanFormatGHA(t *testing.T) {
+	dir := fixtureRepo(t)
+	d := scanDeps(t)
+	js := runWith(t, d, "scan", dir, "--include-test-keys", "--deterministic", "--format", "json")
+	r := runWith(t, d, "scan", dir, "--include-test-keys", "--deterministic", "--format", "gha")
+	if r.code != ExitOK {
+		t.Fatalf("code=%d stderr=%q", r.code, r.stderr)
+	}
+	lines := strings.SplitAfter(r.stdout, "\n")
+	if lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	if want := ghaLocations(t, js.stdout); want == 0 || len(lines) != want {
+		t.Fatalf("got %d gha lines, want %d:\n%s", len(lines), want, r.stdout)
+	}
+	for _, l := range lines {
+		// Offline, every generated key is not verified with high confidence.
+		if !strings.HasPrefix(l, "::warning ") || !strings.HasSuffix(l, ".\n") || !strings.Contains(l, "title=Unverified ") {
+			t.Errorf("line %q", l)
+		}
+	}
+	if !strings.Contains(r.stdout, "::warning file=app.env,line=") {
+		t.Errorf("no file annotation:\n%s", r.stdout)
+	}
+	// The terminal summary goes to stderr, as for every machine format.
+	if !strings.Contains(r.stderr, "TokenHound 1.2.3") {
+		t.Errorf("stderr lacks the summary: %q", r.stderr)
+	}
+	// Exit code rules are unchanged.
+	if r := runWith(t, d, "scan", dir, "--include-test-keys", "--format", "gha", "--fail-on-status", "not-verified"); r.code != ExitFindings {
+		t.Errorf("fail_on not-verified: code=%d", r.code)
+	}
+	// Without --include-test-keys every fixture finding is suppressed: zero bytes.
+	if r := runWith(t, d, "scan", dir, "--format", "gha"); r.code != ExitOK || r.stdout != "" {
+		t.Errorf("suppressed: code=%d stdout=%q", r.code, r.stdout)
+	}
+}
+
+func TestScanGitHubActions(t *testing.T) {
+	dir := fixtureRepo(t)
+	base := []string{"scan", dir, "--include-test-keys", "--deterministic"}
+	run := func(env map[string]string, args ...string) result {
+		t.Helper()
+		r := runWith(t, withEnv(scanDeps(t), env), append(append([]string{}, base...), args...)...)
+		if r.code != ExitOK {
+			t.Fatalf("%v: code=%d stderr=%q", args, r.code, r.stderr)
+		}
+		return r
+	}
+	gha := run(nil, "--format", "gha").stdout
+	if gha == "" {
+		t.Fatal("no gha lines")
+	}
+	on := map[string]string{"GITHUB_ACTIONS": "true"}
+	for _, extra := range [][]string{nil, {"--format", "terminal"}, {"--quiet"}} {
+		plainArgs := append([]string{"--plain"}, extra...)
+		want := run(nil, plainArgs...).stdout + gha
+		if got := run(on, extra...); got.stdout != want {
+			t.Errorf("GITHUB_ACTIONS=true %v stdout:\n%s\nwant:\n%s", extra, got.stdout, want)
+		}
+	}
+	// Without GITHUB_ACTIONS=true exactly, and for a machine format on stdout, no gha
+	// lines are added.
+	for _, env := range []map[string]string{nil, {"GITHUB_ACTIONS": "1"}, {"GITHUB_ACTIONS": "TRUE"}} {
+		if got := run(env); strings.Contains(got.stdout, "::") {
+			t.Errorf("env %v added gha lines:\n%s", env, got.stdout)
+		}
+	}
+	if got := run(on, "--format", "json"); strings.Contains(got.stdout, "::warning") || strings.Contains(got.stderr, "::warning") {
+		t.Errorf("json under GITHUB_ACTIONS added gha lines")
+	}
+	if got := run(on, "--format", "gha"); got.stdout != gha {
+		t.Errorf("--format gha under GITHUB_ACTIONS:\n%s\nwant:\n%s", got.stdout, gha)
+	}
+}
+
+// TestGitHubActionsNoColour: under GITHUB_ACTIONS=true the summary is plain even on a
+// TTY.
+func TestGitHubActionsNoColour(t *testing.T) {
+	out, _, _ := ttyRun(t, manyReport(2), map[string]string{"GITHUB_ACTIONS": "true"}, true, false)
+	if strings.Contains(out, "\x1b[") {
+		t.Errorf("colour under GITHUB_ACTIONS:\n%q", out)
+	}
+	if !strings.Contains(out, "::error file=f0,line=1,title=Live OpenAI key ($10/day at risk)::sk-pro...a1b2 (164).\n") {
+		t.Errorf("no gha lines:\n%s", out)
+	}
+	plain, _, _ := ttyRun(t, manyReport(2), nil, true, false, "--plain")
+	if !strings.HasPrefix(out, plain) {
+		t.Errorf("summary is not the plain one:\n%s\nwant prefix:\n%s", out, plain)
+	}
+}

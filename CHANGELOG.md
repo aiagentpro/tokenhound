@@ -205,6 +205,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   process start besides git, argument slices only); TokenHound never contacts a
   revoke or rotate host. Exit 0 when the plan was printed, 2 for usage and input
   errors. The report package adds `report.RenderFix`.
+- `tokenhound scan --format gha`: GitHub Actions workflow commands, one per location of
+  every non-suppressed finding in Report order. `::error` for live keys, `::warning`
+  for unverified high-confidence keys, `::notice` otherwise; `file`, `line` and `col`
+  for file and staged locations (other kinds are named in the message); the title
+  carries the status, provider and dollars a day, the message the redacted key and the
+  first fix step. Text is escaped per GitHub's rules and printable ASCII only; an empty
+  Report prints nothing. Under `GITHUB_ACTIONS=true` the terminal summary on stdout is
+  printed in plain style and followed by the same annotations (also with `--quiet`).
+  The report package adds `report.FormatGHA` (also through `report.Render`) and
+  `report.GHA` with `GHAOptions{NewOnly}`, which lowers baselined findings to
+  `::notice`.
 
 ### Changed
 

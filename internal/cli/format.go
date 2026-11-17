@@ -17,11 +17,12 @@ import (
 const (
 	formatTerminal = "terminal"
 	formatJSON     = "json"
+	formatGHA      = "gha"
 )
 
 // formats is the closed AD-10 list of output format names, in documented order.
 var formats = []string{
-	formatTerminal, formatJSON, "csv", "junit", "sarif", "gha", "gitlab",
+	formatTerminal, formatJSON, "csv", "junit", "sarif", formatGHA, "gitlab",
 	"html", "card", "badge", "slack", "teams", "webhook",
 }
 

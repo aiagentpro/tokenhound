@@ -51,7 +51,7 @@ func (a *app) scanCmd() *cobra.Command {
 			"Exit codes: 0 nothing matched fail_on (default: live keys; with CI=true also a\n" +
 			"timeout warning), 1 something did, 2 usage, config or fatal error.",
 		Args:        maxOnePath,
-		Annotations: map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON},
+		Annotations: map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON + "," + formatGHA},
 		RunE: func(cmd *cobra.Command, args []string) error {
 			path := "."
 			if len(args) == 1 {
@@ -208,7 +208,9 @@ func (a *app) scanOnly(cmd *cobra.Command, opts tokenhound.Options, path string)
 // writeReport routes each format (AD-10): one format goes to stdout, or to the -o
 // file; several formats need -o <dir>, where machine formats are written as
 // tokenhound.<ext> and terminal goes to stdout. When no terminal output reaches
-// stdout, the terminal summary also goes to stderr unless --quiet.
+// stdout, the terminal summary also goes to stderr unless --quiet. Under
+// GITHUB_ACTIONS=true, when the terminal summary went to stdout, the gha workflow
+// commands of the same Report follow it on stdout (also under --quiet).
 func (a *app) writeReport(rep *tokenhound.Report) error {
 	out := a.scan.output
 	termOnStdout := false
@@ -238,6 +240,11 @@ func (a *app) writeReport(rep *tokenhound.Report) error {
 			if err := a.writeFile(filepath.Join(out, "tokenhound."+f), f, rep, a.termOpts(nil)); err != nil {
 				return err
 			}
+		}
+	}
+	if termOnStdout && a.githubActions() {
+		if err := a.render(&stdout, formatGHA, rep, report.TerminalOptions{}); err != nil {
+			return err
 		}
 	}
 	if err := writeOut(a.stdout, stdout.Bytes()); err != nil {

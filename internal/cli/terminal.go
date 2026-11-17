@@ -9,15 +9,15 @@ import (
 )
 
 // termOpts decides the terminal summary options for the writer w (nil for a file):
-// colour only on a TTY with neither NO_COLOR, TERM=dumb, --no-color nor --plain; the
-// width from COLUMNS on a TTY (80 otherwise or when unset). The reporter itself reads
-// no environment.
+// plain style with --plain or GITHUB_ACTIONS=true; colour only on a TTY with neither
+// NO_COLOR, TERM=dumb, --no-color nor plain style; the width from COLUMNS on a TTY
+// (80 otherwise or when unset). The reporter itself reads no environment.
 func (a *app) termOpts(w io.Writer) report.TerminalOptions {
 	o := report.TerminalOptions{
 		Width:      report.DefaultWidth,
 		All:        a.scan.all,
 		Quiet:      a.flags.quiet,
-		Plain:      a.flags.plain,
+		Plain:      a.flags.plain || a.githubActions(),
 		NotScanned: a.notScanned,
 	}
 	if w == nil || a.deps.isTTY == nil || !a.deps.isTTY(w) {
@@ -30,8 +30,18 @@ func (a *app) termOpts(w io.Writer) report.TerminalOptions {
 	}
 	noColorEnv, _ := a.deps.lookupEnv("NO_COLOR")
 	term, _ := a.deps.lookupEnv("TERM")
-	o.Color = !a.flags.noColor && !a.flags.plain && noColorEnv == "" && term != "dumb"
+	o.Color = !a.flags.noColor && !o.Plain && noColorEnv == "" && term != "dumb"
 	return o
+}
+
+// githubActions reports whether the run is a GitHub Actions job: GITHUB_ACTIONS is
+// exactly "true".
+func (a *app) githubActions() bool {
+	if a.deps.lookupEnv == nil {
+		return false
+	}
+	v, ok := a.deps.lookupEnv("GITHUB_ACTIONS")
+	return ok && v == "true"
 }
 
 // progressLine is the single updating "scanning..." line on stderr.

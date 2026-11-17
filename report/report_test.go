@@ -563,7 +563,7 @@ func TestRenderErrors(t *testing.T) {
 	if err := Render(&buf, FormatJSON, bad); err == nil {
 		t.Error("unencodable report rendered")
 	}
-	if got := Formats(); strings.Join(got, ",") != "terminal,json" {
+	if got := Formats(); strings.Join(got, ",") != "terminal,json,gha" {
 		t.Errorf("Formats = %v", got)
 	}
 }

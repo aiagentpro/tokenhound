@@ -42,6 +42,7 @@ tokenhound scan --staged               # also the staged changes (see docs/git.m
 tokenhound scan --format json          # the JSON Report on stdout, summary on stderr
 tokenhound scan --format json -o r.json             # the JSON Report to a file
 tokenhound scan --format json,terminal -o reports   # reports/tokenhound.json, summary on stdout
+tokenhound scan --format gha           # GitHub Actions annotations on stdout, summary on stderr
 tokenhound fix th_3f9a0c1d2e4b5a69     # the fix plan of one finding (re-scans .; add a path or scan flags)
 tokenhound fix <id> --from r.json      # the fix plan from a saved JSON Report, no scan, no network
 tokenhound fix <id> --open             # also open the revoke page in your browser
@@ -64,7 +65,20 @@ terminal under 80 columns, read from `COLUMNS`) stacks each row as `key: value`
 lines. Colour follows a TTY and is off for `NO_COLOR`, `TERM=dumb`, `--no-color` and
 `--plain`; words and grade letters are always printed. On a TTY, one updating
 `scanning... N files, M commits` line goes to stderr (not when `CI=true` or with
-`--quiet`). Each target (repo, machine) gets a grade A to F with a reason, and the
+`--quiet`).
+
+`--format gha` prints one GitHub Actions workflow command per location of every
+finding that is not suppressed, so the leak shows on the pull request line:
+`::error` for a live key, `::warning` for an unverified high-confidence key and
+`::notice` otherwise, with `file`, `line` and `col` for files and staged changes, a
+title such as `Live OpenAI key ($2,880/day at risk)` and the redacted key plus the
+first fix step as the message (history, image, surface, archive, notebook and stdin
+locations are named in the message instead). With no findings it prints nothing.
+When `GITHUB_ACTIONS=true` and the terminal summary goes to stdout, the summary is
+printed in `--plain` style and the same annotations follow it on stdout (also with
+`--quiet`), so a plain `tokenhound scan` step annotates the pull request.
+
+Each target (repo, machine) gets a grade A to F with a reason, and the
 overall grade is the worst: F for a live key over `grade.f_threshold_usd_per_day`
 (default 500) of dollars at risk per day or in a public target, D for any live key, C
 for an unverified high-confidence key, B for any other finding, A for none.

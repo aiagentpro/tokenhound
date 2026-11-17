@@ -2,10 +2,13 @@ exit: 0
 --- stdout
 TokenHound 1.2.3  registry 2026.11.17  scanned fixture-repo (1 file) in 0.0s
   verification off  history not scanned: add --history
-No live keys confirmed. 1 key not verified, potential $28,800 a day at risk, grade C.
-NOT VERIFIED  OpenAI  sk-pro...TEST (56)  potential $28,800/day  .env:1
-Why C: In repo fixture-repo: 1 high-confidence key not verified live or dead.
-Next: rerun without --no-verify to check which keys are live
+
+  No live keys confirmed. 1 key not verified, potential $28,800 a day at risk, grade C.
+
+  UNVER  OpenAI  sk-pro...TEST (56)  potential $28,800/day  .env:1
+
+  Why C: In repo fixture-repo: 1 high-confidence key not verified live or dead.
+  Next:  tokenhound scan
 --- stderr
 --- file out/tokenhound.json
 {

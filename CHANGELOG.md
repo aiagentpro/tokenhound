@@ -234,8 +234,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Alt text: ...` and an `<img>` snippet on stderr, refuses to write to a terminal
   (exit 2) and takes `--card-label <text>` (printable ASCII, at most 40 characters).
   New dependency: `golang.org/x/image`.
+- `tokenhound scan --format gha`: GitHub Actions workflow commands, one per location of
+  every non-suppressed finding in Report order. `::error` for live keys, `::warning`
+  for unverified high-confidence keys, `::notice` otherwise; `file`, `line` and `col`
+  for file and staged locations (other kinds are named in the message); the title
+  carries the status, provider and dollars a day, the message the redacted key and the
+  first fix step. Text is escaped per GitHub's rules and printable ASCII only; an empty
+  Report prints nothing. Under `GITHUB_ACTIONS=true` the terminal summary on stdout is
+  printed in plain style and followed by the same annotations (also with `--quiet`).
+  The report package adds `report.FormatGHA` (also through `report.Render`) and
+  `report.GHA` with `GHAOptions{NewOnly}`, which lowers baselined findings to
+  `::notice`.
 
 ### Changed
+
+- The terminal summary follows the EXPERIENCE.md layout: meta line, blank line, the
+  headline, rows and `Why`/`Next` sections indented two spaces and separated by blank
+  lines, dollars right-aligned, the partial-results banner first, and thousands
+  separators on every count and dollar figure. The clean headline names commits only
+  when history was scanned (`No AI keys found in 4,812 files. Grade A.`). Not-verified
+  rows always print `UNVER` (no more `NOT VERIFIED` in the summary). `Next:` is now one
+  runnable command from an ordered table: `tokenhound fix <id>` for the first live key,
+  the same scan rerun without `--no-verify` for unverified keys, `tokenhound fix <id>`
+  for a dead key (preferring one in commit history), else `tokenhound hook install`.
+  The width comes from `COLUMNS`, else the terminal size. `git_not_found` now reads
+  `git not found: .gitignore not applied`. `report.TerminalOptions` adds `Rerun`.
+  The `tokenhound fix` header uses the same status words (`LIVE`, `DEAD`, `UNKNOWN`,
+  `RATE-LTD`, `UNVER`), so `NOT VERIFIED` is gone there too. A summary re-rendered by
+  `tokenhound report --from` names a plain `tokenhound scan` as its rerun, since
+  rerunning `report --from` would verify nothing.
 
 - The `FixStep` shape changed from `{kind, text, url, command}` to the fix plan shape
   above, and the library type alias `tokenhound.FixPlan` was renamed
@@ -412,7 +439,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   stdout carries no terminal output, unless `--quiet`. A binary format alone with no
   `-o` and a terminal stdout exits 2. The report package gains a format registry:
   `report.Lookup` and `report.FormatInfo` (name, `-o <dir>` file name, binary), and
-  `report.Formats()` and `Render` read it. `sarif` (`tokenhound.sarif`), `card`
+  `report.Formats()` and `Render` read it. `sarif` (`tokenhound.sarif`), `gha`
+  (`tokenhound.gha.txt`, with `--new-only` passed through), `card`
   (`tokenhound.png`, binary) and `badge` (`tokenhound.svg`) are registered, so they now
   work on `scan`, `agents`, `report` and the bare command; `report` also takes
   `--card-label`, and a card bound for a terminal exits 2 with

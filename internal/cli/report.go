@@ -95,6 +95,7 @@ func (a *app) runReport(cmd *cobra.Command, from string, args []string) error {
 		err error
 	)
 	if from != "" {
+		a.fromSaved = true
 		rep, err = a.readReport(from, reportForm)
 	} else {
 		path := "."

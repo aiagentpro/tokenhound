@@ -7,6 +7,7 @@ import (
 	"flag"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -148,14 +149,16 @@ func terminalStates() map[string]*tokenhound.Report {
 		[]string{"live_key: In repo fixture-repo: 2 live keys, $3,100 a day at risk, under the $5,000.00 threshold."},
 		liveF("th_0000000000000001", "openai", 2880, fileLoc("a.env", 1), fileLoc("b.env", 2)),
 		liveF("th_0000000000000002", "anthropic", 220, fileLoc("c.env", 3)),
-		unverF("th_0000000000000003", "groq", tokenhound.StatusUnknown, 0, fileLoc("d.env", 4)),
+		unverF("th_0000000000000003", "groq", tokenhound.StatusUnknown, 95, fileLoc("d.env", 4)),
 	)
 	one := termReport(5, 1, tokenhound.GradeF,
 		[]string{"live_public: In repo fixture-repo: 1 live key in a public target, $0 a day at risk."},
 		liveF("th_0000000000000001", "openai", 0, fileLoc("a.env", 1)))
+	purge := deadF("th_0000000000000002")
+	purge.Locations = []tokenhound.Location{commitLoc("old/key.txt", 4)}
 	only := termReport(10, 8, tokenhound.GradeB,
 		[]string{"other_finding: In repo fixture-repo: 3 findings, none live and none unverified with high confidence."},
-		deadF("th_0000000000000001"), deadF("th_0000000000000002"), deadF("th_0000000000000003"))
+		deadF("th_0000000000000001"), purge, deadF("th_0000000000000003"))
 	offline := termReport(12, 0, tokenhound.GradeC,
 		[]string{"unverified_high_confidence: In repo fixture-repo: 2 high-confidence keys not verified live or dead."},
 		unverF("th_0000000000000001", "openai", tokenhound.StatusNotVerified, 95, fileLoc("a.env", 1)),
@@ -184,17 +187,31 @@ func terminalStates() map[string]*tokenhound.Report {
 	skipped.Warnings = append(skipped.Warnings, tokenhound.Warning{Code: tokenhound.CodeFileTooLarge, Location: "g", DetailCode: ""},
 		tokenhound.Warning{Code: tokenhound.CodeUntrustedConfigKey, Location: "k", DetailCode: "project_tier"})
 	many := termReport(2301, 412, tokenhound.GradeD,
-		[]string{"live_key: In repo fixture-repo: 25 live keys, $250 a day at risk, under the $5,000.00 threshold."})
-	for i := range 25 {
+		[]string{"live_key: In repo fixture-repo: 23 live keys, $2,300 a day at risk, under the $5,000.00 threshold."})
+	for i := range 23 {
 		id := "th_" + strings.Repeat("0", 14) + string(rune('a'+i/10)) + string(rune('0'+i%10))
-		many.Findings = append(many.Findings, liveF(id, "openai", 10, fileLoc("k"+string(rune('a'+i))+".env", i+1)))
+		many.Findings = append(many.Findings, liveF(id, "openai", 100, fileLoc("k"+string(rune('a'+i))+".env", i+1)))
 	}
-	narrow := live2
+	clean := termReport(4812, 1203, tokenhound.GradeA, []string{"clean: No findings."})
+	noHistory := termReport(4812, 0, tokenhound.GradeA, []string{"clean: No findings."})
+	noHistory.Meta.HistoryScanned = false
+	suppressed := termReport(40, 2, tokenhound.GradeA, []string{"clean: No findings."})
+	for _, id := range []string{"th_0000000000000001", "th_0000000000000002", "th_0000000000000003"} {
+		f := liveF(id, "openai", 10, fileLoc("test/fixture.env", 1))
+		f.Suppressed, f.SuppressionReason = true, "test_marker"
+		suppressed.Findings = append(suppressed.Findings, f)
+	}
 	return map[string]*tokenhound.Report{
-		"clean": cleanReport(), "no-targets": {Meta: meta(0, 0)}, "live": live2, "live-singular": one, "only-dead": only, "offline": offline,
+		"clean": clean, "clean-no-history": noHistory, "all-suppressed": suppressed, "clean-meta": cleanReport(),
+		"no-targets": {Meta: meta(0, 0)}, "live": live2, "live-singular": one, "only-dead": only, "offline": offline,
 		"rate-limited": rate, "timeout": timeout, "git-missing": git, "skipped-files": skipped,
-		"many": many, "narrow": narrow, "warnings": warningsReport(), "findings": findingsReport(),
+		"many": many, "narrow": live2, "warnings": warningsReport(), "findings": findingsReport(),
 	}
+}
+
+// aliasStates are golden names that render an existing state with other options.
+var aliasStates = map[string]string{
+	"many-all": "many", "live-quiet": "live", "live-plain": "live", "live-120": "live", "rate-limited-plain": "rate-limited",
 }
 
 // termOptions are the render options of each state; the default is an 80 column table.
@@ -208,6 +225,12 @@ func termOptions(name string) TerminalOptions {
 		return TerminalOptions{Plain: true}
 	case "narrow":
 		return TerminalOptions{Width: 60}
+	case "live-120":
+		return TerminalOptions{Width: 120}
+	case "rate-limited-plain":
+		return TerminalOptions{Plain: true}
+	case "offline":
+		return TerminalOptions{Rerun: "tokenhound scan ."}
 	}
 	return TerminalOptions{}
 }
@@ -262,7 +285,9 @@ func render(t *testing.T, format string, r *tokenhound.Report) string {
 
 func TestTerminalGoldens(t *testing.T) {
 	states := terminalStates()
-	states["many-all"], states["live-quiet"], states["live-plain"] = states["many"], states["live"], states["live"]
+	for alias, base := range aliasStates {
+		states[alias] = states[base]
+	}
 	for name, r := range states {
 		for _, color := range []bool{false, true} {
 			o := termOptions(name)
@@ -285,11 +310,19 @@ func TestTerminalGoldens(t *testing.T) {
 	}
 }
 
+// nextLines are the lines of out that hold a Next command.
+func nextLines(out string) []string {
+	var got []string
+	for _, l := range strings.Split(out, "\n") {
+		if strings.HasPrefix(strings.TrimLeft(l, " "), "Next:") {
+			got = append(got, l)
+		}
+	}
+	return got
+}
+
 func TestTerminalShape(t *testing.T) {
 	st := terminalStates()
-	lines := func(name string) []string {
-		return strings.Split(strings.TrimSuffix(renderOpts(t, st[name], termOptions(name)), "\n"), "\n")
-	}
 	has := func(name string, want ...string) {
 		t.Helper()
 		out := renderOpts(t, st[name], termOptions(name))
@@ -299,71 +332,170 @@ func TestTerminalShape(t *testing.T) {
 			}
 		}
 	}
-	for _, name := range []string{"live", "live-singular", "only-dead", "offline", "rate-limited", "timeout", "clean", "many", "narrow"} {
+	for name := range st {
 		out := renderOpts(t, st[name], termOptions(name))
-		if n := strings.Count(out, "\nNext: ") + strings.Count(out, "Next: ")/max(1, strings.Count(out, "Next: ")) - 1; n != 1 {
-			t.Errorf("%s: want exactly one Next line, got %d:\n%s", name, strings.Count(out, "Next: "), out)
+		if n := len(nextLines(out)); n != 1 {
+			t.Errorf("%s: want exactly one Next line, got %d:\n%s", name, n, out)
 		}
-		if !strings.HasSuffix(strings.Split(strings.TrimSuffix(out, "\n"), "\n")[len(strings.Split(strings.TrimSuffix(out, "\n"), "\n"))-1], "") ||
-			!strings.Contains(out[strings.LastIndex(out, "\n"):], "") {
-			t.Fatal("unreachable")
-		}
-		if strings.Contains(out, " \n") {
-			t.Errorf("%s: trailing space:\n%s", name, out)
+		if strings.Contains(out, " \n") || strings.Contains(out, "\n\n\n") {
+			t.Errorf("%s: trailing space or double blank line:\n%s", name, out)
 		}
 	}
-	has("live", "2 live keys, $3,100 a day at risk, grade D\n", "LIVE     OpenAI     sk-pro...a1b2 (164)  $2,880/day        a.env:1 +1 more",
-		"Why D: In repo fixture-repo: 2 live keys")
-	has("live-singular", "1 live key, $0 a day at risk, grade F\n", "Why F: ")
-	has("clean", "No AI keys found in 3 files and 0 commits. Grade A.\n")
-	has("only-dead", "No live keys. 3 dead keys still in history, grade B.\n", "$0  old/key.txt:4")
-	has("offline", "verification off", "NOT VERIFIED", "potential $95/day", "potential $1,200.50/day",
-		"Next: rerun without --no-verify", "history not scanned: add --history")
-	has("rate-limited", "RATE-LTD", "2 keys rate-limited by Groq; rerun later.")
-	has("timeout", "Partial results: scan stopped at 120s. 3 sources incomplete.")
-	has("git-missing", "git not found: history skipped")
-	has("skipped-files", "14 files skipped, see warnings", "1 warning; see --format json.")
+	// The wide layout, exactly: meta, blank, headline, blank, rows, blank, Why, Next.
+	const wide = "TokenHound 1.2.3  registry 2026.11.13\n" +
+		"  scanned fixture-repo (120 files, 40 commits) in 1.3s\n" +
+		"\n" +
+		"  2 live keys, $3,100 a day at risk, grade D\n" +
+		"\n" +
+		"  LIVE     OpenAI     sk-pro...a1b2 (164)         $2,880/day  a.env:1 +1 more\n" +
+		"  LIVE     Anthropic  sk-pro...a1b2 (164)           $220/day  c.env:3\n" +
+		"  UNKNOWN  Groq       gsk_ab...cdef (56)   potential $95/day  d.env:4\n" +
+		"\n" +
+		"  Why D: In repo fixture-repo: 2 live keys, $3,100 a day at risk, under the $5,000.00 threshold.\n" +
+		"  Next:  tokenhound fix th_0000000000000001\n"
+	if out := renderOpts(t, st["live"], TerminalOptions{}); out != wide {
+		t.Errorf("wide layout:\n%s\nwant:\n%s", out, wide)
+	}
+	// At 120 columns the meta line fits on one line; the rows are the same.
+	if out := renderOpts(t, st["live"], TerminalOptions{Width: 120}); !strings.HasPrefix(out,
+		"TokenHound 1.2.3  registry 2026.11.13  scanned fixture-repo (120 files, 40 commits) in 1.3s\n\n  2 live keys") ||
+		!strings.Contains(out, "\n  LIVE     OpenAI     sk-pro...a1b2 (164)         $2,880/day  a.env:1 +1 more\n") {
+		t.Errorf("120 columns:\n%s", out)
+	}
+	// Stacked (plain, or under 80 columns): same sections, no indent, no padding.
+	const stacked = "TokenHound 1.2.3  registry 2026.11.13\n" +
+		"scanned fixture-repo (120 files, 40 commits) in 1.3s\n" +
+		"\n" +
+		"2 live keys, $3,100 a day at risk, grade D\n" +
+		"\n" +
+		"status: LIVE\nprovider: OpenAI\nkey: sk-pro...a1b2 (164)\ndollars: $2,880/day\nlocation: a.env:1 +1 more\n" +
+		"\n" +
+		"status: LIVE\nprovider: Anthropic\nkey: sk-pro...a1b2 (164)\ndollars: $220/day\nlocation: c.env:3\n" +
+		"\n" +
+		"status: UNKNOWN\nprovider: Groq\nkey: gsk_ab...cdef (56)\ndollars: potential $95/day\nlocation: d.env:4\n" +
+		"\n" +
+		"Why D: In repo fixture-repo: 2 live keys, $3,100 a day at risk, under the $5,000.00 threshold.\n" +
+		"Next: tokenhound fix th_0000000000000001\n"
+	for _, o := range []TerminalOptions{{Plain: true}, {Width: 79}, {Width: 60}} {
+		if out := renderOpts(t, st["live"], o); out != stacked {
+			t.Errorf("%+v stacked:\n%s\nwant:\n%s", o, out, stacked)
+		}
+	}
+	// Quiet prints only the headline, without indent.
+	if q := renderOpts(t, st["live"], TerminalOptions{Quiet: true}); q != "2 live keys, $3,100 a day at risk, grade D\n" {
+		t.Errorf("quiet = %q", q)
+	}
+	// Several Why reasons line up under the first in the wide layout.
+	has("findings", "\n  Why D: In repo fixture-repo: 1 live key", "\n         In machine local: 1 live key", "\n  Next:  tokenhound fix th_0000000000000001\n")
+
+	has("live-singular", "\n  1 live key, $0 a day at risk, grade F\n", "Why F: ")
+	has("clean", "\n  No AI keys found in 4,812 files and 1,203 commits. Grade A.\n", "(4,812 files, 1,203 commits)",
+		"\n  Next:  tokenhound hook install\n")
+	has("clean-no-history", "\n  No AI keys found in 4,812 files. Grade A.\n", "history not scanned: add --history")
+	has("clean-meta", "\n  No AI keys found in 3 files. Grade A.\n")
+	has("all-suppressed", "\n  No AI keys found in 40 files and 2 commits. Grade A.\n\n  3 suppressed (see --format json)\n\n  Next:  tokenhound hook install\n")
+	has("only-dead", "\n  No live keys. 3 dead keys still in history, grade B.\n", "  $0  old/key.txt:4", "Next:  tokenhound fix th_0000000000000002")
+	has("offline", "verification off", "  UNVER  OpenAI     gsk_ab...cdef (56)        potential $95/day  a.env:1\n", "potential $1,200.50/day",
+		"Next:  tokenhound scan .", "history not scanned: add --history")
+	has("rate-limited", "RATE-LTD", "\n  2 keys rate-limited by Groq; rerun later.\n", "\n  Next:  tokenhound scan\n")
+	if out := renderOpts(t, st["rate-limited"], TerminalOptions{Plain: true}); !strings.Contains(out, "status: RATE-LTD\n") ||
+		!strings.Contains(out, "location: b.env:2\n\n2 keys rate-limited by Groq; rerun later.\n") || !strings.HasSuffix(out, "\nNext: tokenhound scan\n") {
+		t.Errorf("rate-limited plain:\n%s", out)
+	}
+	has("timeout", "Partial results: scan stopped at 120s. 3 sources incomplete.\nTokenHound 1.2.3")
+	has("git-missing", "\n  git not found: .gitignore not applied\n")
+	has("skipped-files", "\n  14 files skipped, see warnings\n", "\n  1 warning; see --format json.\n")
 	has("findings", "WEIRD?[31M", "A Very Long Provider Nam ", "$2,880/day", "  stdin:7", "1 suppressed (see --format json)")
-	if l := lines("clean"); !strings.HasPrefix(l[0], "TokenHound 1.2.3  registry 2026.11.13  scanned fixture-repo (3 files) in 0.0s") {
+	has("many", "(2,301 files, 412 commits)", "23 live keys, $2,300 a day at risk")
+	for name := range st {
+		if out := renderOpts(t, st[name], termOptions(name)); strings.Contains(out, "NOT VERIFIED") {
+			t.Errorf("%s: NOT VERIFIED is not a status word:\n%s", name, out)
+		}
+	}
+	if timeout := renderOpts(t, st["timeout"], TerminalOptions{}); !strings.HasPrefix(timeout, "Partial results: ") {
+		t.Errorf("partial banner is not line 1:\n%s", timeout)
+	}
+	if l := strings.Split(renderOpts(t, st["clean-meta"], TerminalOptions{}), "\n"); !strings.HasPrefix(l[0], "TokenHound 1.2.3  registry 2026.11.13  scanned fixture-repo (3 files) in 0.0s") {
 		t.Errorf("meta line = %q", l[0])
 	}
 	// More than 20 rows: 20 rows, the +N line, and --all shows everything.
 	many := renderOpts(t, st["many"], TerminalOptions{})
-	if got := strings.Count(many, "LIVE "); got != 20 || !strings.Contains(many, "+5 more findings (see --format json)\n") {
+	if got := strings.Count(many, "  LIVE "); got != 20 || !strings.Contains(many, "\n  +3 more findings (see --format json)\n") {
 		t.Errorf("many: %d rows\n%s", got, many)
 	}
-	if all := renderOpts(t, st["many"], TerminalOptions{All: true}); strings.Count(all, "LIVE ") != 25 || strings.Contains(all, "more findings") {
+	if all := renderOpts(t, st["many"], TerminalOptions{All: true}); strings.Count(all, "  LIVE ") != 23 || strings.Contains(all, "more findings") {
 		t.Errorf("--all:\n%s", all)
 	}
-	if capped := renderOpts(t, st["many"], TerminalOptions{MaxRows: 3}); strings.Count(capped, "LIVE ") != 3 || !strings.Contains(capped, "+22 more findings") {
+	if capped := renderOpts(t, st["many"], TerminalOptions{MaxRows: 3}); strings.Count(capped, "  LIVE ") != 3 || !strings.Contains(capped, "+20 more findings") {
 		t.Errorf("MaxRows:\n%s", capped)
 	}
 	one := termReport(1, 0, tokenhound.GradeD, nil, liveF("th_1", "openai", 1, fileLoc("a", 1)), liveF("th_2", "openai", 1, fileLoc("b", 1)))
 	if out := renderOpts(t, one, TerminalOptions{MaxRows: 1}); !strings.Contains(out, "+1 more finding (see --format json)") {
 		t.Errorf("singular more: %s", out)
 	}
-	// Quiet prints only the headline; plain and narrow stack key: value.
-	if q := renderOpts(t, st["live"], TerminalOptions{Quiet: true}); q != "2 live keys, $3,100 a day at risk, grade D\n" {
-		t.Errorf("quiet = %q", q)
+	big := termReport(1, 0, tokenhound.GradeD, nil)
+	for range 1205 {
+		big.Findings = append(big.Findings, liveF("th_1", "openai", 1000, fileLoc("a", 1)))
 	}
-	for _, o := range []TerminalOptions{{Plain: true}, {Width: 79}} {
-		out := renderOpts(t, st["live"], o)
-		if !strings.Contains(out, "status: LIVE\nprovider: OpenAI\nkey: sk-pro...a1b2 (164)\ndollars: $2,880/day\nlocation: a.env:1 +1 more\n\nstatus: LIVE") {
-			t.Errorf("%+v not stacked:\n%s", o, out)
-		}
+	if out := renderOpts(t, big, TerminalOptions{}); !strings.Contains(out, "+1,185 more findings") || !strings.Contains(out, "1,205 live keys, $1,205,000 a day") {
+		t.Errorf("thousands in the cap line or headline:\n%s", out[:min(len(out), 400)])
 	}
 	// Colour: words and letters stay, only codes are added.
 	col := renderOpts(t, st["live"], TerminalOptions{Color: true})
-	for _, want := range []string{"\x1b[31mLIVE\x1b[0m", "grade \x1b[33;1mD\x1b[0m", "Why \x1b[33;1mD\x1b[0m: ", "\x1b[35mUNKNOWN"} {
-		if want == "\x1b[35mUNKNOWN" {
-			continue
-		}
+	for _, want := range []string{"\x1b[31mLIVE\x1b[0m", "grade \x1b[33;1mD\x1b[0m", "Why \x1b[33;1mD\x1b[0m: ", "\x1b[33mUNKNOWN\x1b[0m"} {
 		if !strings.Contains(col, want) {
 			t.Errorf("colour output lacks %q:\n%q", want, col)
 		}
 	}
 	if strings.Contains(renderOpts(t, st["live"], TerminalOptions{}), "\x1b") {
 		t.Error("ANSI codes without Color")
+	}
+}
+
+// TestTerminalCatalog checks every terminal golden: printable ASCII (ESC only in the
+// colour goldens), no dash or ellipsis characters, exactly one Next line (none
+// besides the headline under quiet), and grouped counts in the meta and headline.
+func TestTerminalCatalog(t *testing.T) {
+	files, err := filepath.Glob(filepath.Join("testdata", "term-*.txt.golden"))
+	if err != nil || len(files) < 30 {
+		t.Fatalf("goldens: %v %v", files, err)
+	}
+	ungrouped := regexp.MustCompile(`\d{4,} (files?|commits?|keys?|findings?|sources?)\b|\$\d{4,}`)
+	for _, f := range files {
+		data, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := filepath.Base(f)
+		color := strings.HasSuffix(name, "-color.txt.golden")
+		for i, c := range data {
+			escOK := c == 0x1b && color
+			if (c < 0x20 && c != '\n' && !escOK) || c >= 0x7f {
+				t.Errorf("%s: byte %d is 0x%02x", name, i, c)
+				break
+			}
+		}
+		text := stripANSI(string(data))
+		for _, bad := range []string{"\u2013", "\u2014", "\u2026", "NOT VERIFIED"} {
+			if strings.Contains(text, bad) {
+				t.Errorf("%s holds %q", name, bad)
+			}
+		}
+		quiet := strings.Contains(name, "-quiet-")
+		if n := len(nextLines(text)); (quiet && n != 0) || (!quiet && n != 1) {
+			t.Errorf("%s: %d Next lines", name, n)
+		}
+		if quiet && strings.Count(text, "\n") != 1 {
+			t.Errorf("%s: quiet prints more than the headline", name)
+		}
+		if strings.HasPrefix(name, "term-many-") || strings.HasPrefix(name, "term-clean-") {
+			head, _, _ := strings.Cut(text, "\n\n  ") // meta lines
+			rest := strings.TrimPrefix(text, head+"\n\n")
+			headline, _, _ := strings.Cut(rest, "\n")
+			if m := ungrouped.FindString(head + "\n" + headline); m != "" {
+				t.Errorf("%s: ungrouped count %q", name, m)
+			}
+		}
 	}
 }
 
@@ -391,41 +523,56 @@ func TestTerminalColors(t *testing.T) {
 
 func TestNextRules(t *testing.T) {
 	st := terminalStates()
+	last := func(out string) string {
+		return out[strings.LastIndex(strings.TrimSuffix(out, "\n"), "\n")+1:]
+	}
 	for name, want := range map[string]string{
-		"offline":       "Next: rerun without --no-verify to check which keys are live",
-		"clean":         "Next: tokenhound scan --history",
-		"git-missing":   "Next: tokenhound scan --history",
-		"live":          "Next: review the rows above and rotate live keys at the provider",
-		"only-dead":     "Next: nothing to fix; rescan after you change keys or config",
-		"skipped-files": "Next: nothing to fix; rescan after you change keys or config",
+		"live":             "tokenhound fix th_0000000000000001", // rule 1, over the unknown row
+		"findings":         "tokenhound fix th_0000000000000001",
+		"offline":          "tokenhound scan .", // rule 2 with Rerun
+		"rate-limited":     "tokenhound scan",   // rule 2, Rerun empty
+		"only-dead":        "tokenhound fix th_0000000000000002",
+		"clean":            "tokenhound hook install",
+		"clean-no-history": "tokenhound hook install",
+		"all-suppressed":   "tokenhound hook install",
+		"git-missing":      "tokenhound hook install",
+		"skipped-files":    "tokenhound hook install",
 	} {
-		out := renderOpts(t, st[name], TerminalOptions{})
-		if got := out[strings.LastIndex(strings.TrimSuffix(out, "\n"), "\n")+1:]; got != want+"\n" {
+		out := renderOpts(t, st[name], termOptions(name))
+		if got := last(out); got != "  Next:  "+want+"\n" {
 			t.Errorf("%s: last line %q, want %q", name, got, want)
 		}
-		if strings.Count(out, "Next: ") != 1 {
-			t.Errorf("%s: %d Next lines", name, strings.Count(out, "Next: "))
+		o := termOptions(name)
+		o.Plain = true
+		if got := last(renderOpts(t, st[name], o)); got != "Next: "+want+"\n" {
+			t.Errorf("%s plain: last line %q", name, got)
 		}
 	}
-	// Unverified-only runs do not say "rotate live keys".
-	if out := renderOpts(t, st["rate-limited"], TerminalOptions{}); !strings.HasSuffix(out, "Next: rerun later, or check the unverified keys at the provider\n") {
-		t.Errorf("unverified rule:\n%s", out)
+	unver := unverF("th_0000000000000009", "groq", tokenhound.StatusNotVerified, 1, fileLoc("u", 1))
+	unknown := unverF("th_000000000000000a", "groq", tokenhound.StatusUnknown, 1, fileLoc("u", 1))
+	sup := liveF("th_000000000000000b", "openai", 1, fileLoc("s", 1))
+	sup.Suppressed = true
+	dead := deadF("th_000000000000000c")
+	for _, c := range []struct {
+		name  string
+		fs    []tokenhound.Finding
+		rerun string
+		want  string
+	}{
+		{"unverified beats dead", []tokenhound.Finding{dead, unver}, "tokenhound scan ./repo", "tokenhound scan ./repo"},
+		{"unknown is unverified", []tokenhound.Finding{dead, unknown}, "", "tokenhound scan"},
+		{"rerun is ASCII", []tokenhound.Finding{unver}, "tokenhound scan '\xc3\xa9\x1b'", "tokenhound scan '??'"},
+		{"suppressed live is not visible", []tokenhound.Finding{sup, dead}, "", "tokenhound fix th_000000000000000c"},
+		{"first dead without a commit location", []tokenhound.Finding{deadF("th_1"), deadF("th_2")}, "", "tokenhound fix th_1"},
+		{"only suppressed", []tokenhound.Finding{sup}, "x", "tokenhound hook install"},
+	} {
+		r := termReport(1, 0, tokenhound.GradeC, nil, c.fs...)
+		if got := last(renderOpts(t, r, TerminalOptions{Rerun: c.rerun})); got != "  Next:  "+c.want+"\n" {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
-	// Offline beats history; history beats the default.
-	r := termReport(1, 0, tokenhound.GradeD, nil, liveF("th_1", "openai", 1, fileLoc("a", 1)))
-	r.Meta.Verification, r.Meta.HistoryScanned = tokenhound.VerificationOff, false
-	if out := renderOpts(t, r, TerminalOptions{}); !strings.HasSuffix(out, "Next: rerun without --no-verify to check which keys are live\n") {
-		t.Errorf("offline rule:\n%s", out)
-	}
-	r.Meta.Verification = tokenhound.VerificationOn
-	if out := renderOpts(t, r, TerminalOptions{}); !strings.HasSuffix(out, "Next: tokenhound scan --history\n") {
-		t.Errorf("history rule:\n%s", out)
-	}
-	// A stdin scan has no history to scan.
-	in := termReport(1, 0, tokenhound.GradeA, nil)
-	in.Targets, in.Meta.HistoryScanned = []tokenhound.Target{stdin}, false
-	if out := renderOpts(t, in, TerminalOptions{}); strings.Contains(out, "--history") {
-		t.Errorf("stdin scan suggests history:\n%s", out)
+	if len(nextRules) != 4 {
+		t.Errorf("nextRules has %d rules, want 4", len(nextRules))
 	}
 }
 
@@ -567,7 +714,7 @@ func TestRenderErrors(t *testing.T) {
 	if err := Render(&buf, FormatJSON, bad); err == nil {
 		t.Error("unencodable report rendered")
 	}
-	if got := Formats(); strings.Join(got, ",") != "terminal,json,sarif,card,badge" {
+	if got := Formats(); strings.Join(got, ",") != "terminal,json,sarif,gha,card,badge" {
 		t.Errorf("Formats = %v", got)
 	}
 }
@@ -682,7 +829,7 @@ func TestTerminalNewOnlyLine(t *testing.T) {
 	r.Findings = slices.Clone(r.Findings)
 	r.Findings[0].NewVsBaseline = &no
 	r.Findings[1].NewVsBaseline = &yes
-	const one = "\n1 baselined finding not counted for failure (--new-only)\n"
+	const one = "\n  1 baselined finding not counted for failure (--new-only)\n"
 	if out := renderOpts(t, &r, TerminalOptions{NewOnly: true}); !strings.Contains(out, one) {
 		t.Errorf("singular:\n%s", out)
 	}
@@ -691,11 +838,11 @@ func TestTerminalNewOnlyLine(t *testing.T) {
 	}
 	r.Findings[1].NewVsBaseline = &no
 	r.Findings[2].NewVsBaseline = &no
-	if out := renderOpts(t, &r, TerminalOptions{NewOnly: true}); !strings.Contains(out, "\n3 baselined findings not counted for failure (--new-only)\n") {
+	if out := renderOpts(t, &r, TerminalOptions{NewOnly: true}); !strings.Contains(out, "\n  3 baselined findings not counted for failure (--new-only)\n") {
 		t.Errorf("plural:\n%s", out)
 	}
 	r.Findings[2].Suppressed = true
-	if out := renderOpts(t, &r, TerminalOptions{NewOnly: true}); !strings.Contains(out, "\n2 baselined findings not counted") {
+	if out := renderOpts(t, &r, TerminalOptions{NewOnly: true}); !strings.Contains(out, "\n  2 baselined findings not counted") {
 		t.Errorf("suppressed counted:\n%s", out)
 	}
 	clean := terminalStates()["clean"]

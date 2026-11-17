@@ -74,7 +74,7 @@ func TestScanSARIF(t *testing.T) {
 	base := []string{"scan", dir, "--include-test-keys", "--deterministic"}
 	termOut := runWith(t, d, base...).stdout
 	r := runWith(t, d, append(base, "--format", "sarif")...)
-	if r.code != ExitOK || r.stderr != termOut {
+	if r.code != ExitOK || withoutNext(r.stderr) != withoutNext(termOut) {
 		t.Fatalf("code=%d stderr=%q", r.code, r.stderr)
 	}
 	h := decodeSARIFHead(t, r.stdout)
@@ -93,7 +93,7 @@ func TestScanSARIF(t *testing.T) {
 	t.Run("file", func(t *testing.T) {
 		file := filepath.Join(t.TempDir(), "results.sarif")
 		w := runWith(t, d, append(base, "--format", "sarif", "-o", file)...)
-		if w.code != ExitOK || w.stdout != "" || w.stderr != termOut {
+		if w.code != ExitOK || w.stdout != "" || withoutNext(w.stderr) != withoutNext(termOut) {
 			t.Fatalf("code=%d stdout=%q stderr=%q", w.code, w.stdout, w.stderr)
 		}
 		checkFile(t, file, r.stdout)
@@ -101,7 +101,7 @@ func TestScanSARIF(t *testing.T) {
 	t.Run("directory", func(t *testing.T) {
 		out := filepath.Join(t.TempDir(), "out")
 		w := runWith(t, d, append(base, "--format", "json,sarif", "-o", out)...)
-		if w.code != ExitOK || w.stdout != "" || w.stderr != termOut {
+		if w.code != ExitOK || w.stdout != "" || withoutNext(w.stderr) != withoutNext(termOut) {
 			t.Fatalf("code=%d stdout=%q stderr=%q", w.code, w.stdout, w.stderr)
 		}
 		checkFile(t, filepath.Join(out, "tokenhound.sarif"), r.stdout)

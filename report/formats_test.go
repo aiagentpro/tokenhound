@@ -39,10 +39,11 @@ func TestRegistry(t *testing.T) {
 		FormatTerminal: {Name: FormatTerminal},
 		FormatJSON:     {Name: FormatJSON, File: "tokenhound.json"},
 		FormatSARIF:    {Name: FormatSARIF, File: "tokenhound.sarif"},
+		FormatGHA:      {Name: FormatGHA, File: "tokenhound.gha.txt"},
 		FormatCard:     {Name: FormatCard, File: "tokenhound.png", Binary: true},
 		FormatBadge:    {Name: FormatBadge, File: "tokenhound.svg"},
 	}
-	if strings.Join(names, ",") != "terminal,json,sarif,card,badge" {
+	if strings.Join(names, ",") != "terminal,json,sarif,gha,card,badge" {
 		t.Errorf("Formats = %v", names)
 	}
 	for _, n := range names {
@@ -67,7 +68,8 @@ func TestRegistry(t *testing.T) {
 }
 
 // TestRegistryRenderPure: every registered format renders the same bytes twice, for
-// every terminal option set, and through Render and RenderWith alike.
+// every terminal option set, and through Render and RenderWith alike. Only gha may
+// render nothing, for a Report without findings.
 func TestRegistryRenderPure(t *testing.T) {
 	opts := []TerminalOptions{{}, {Color: true, All: true}, {Plain: true}, {Quiet: true}, {Width: 40}}
 	for _, name := range Formats() {
@@ -80,7 +82,8 @@ func TestRegistryRenderPure(t *testing.T) {
 				if err := RenderWith(&b, name, r, o); err != nil {
 					t.Fatal(err)
 				}
-				if a.Len() == 0 || !bytes.Equal(a.Bytes(), b.Bytes()) {
+				empty := a.Len() == 0 && (name != FormatGHA || len(r.Findings) != 0)
+				if empty || !bytes.Equal(a.Bytes(), b.Bytes()) {
 					t.Errorf("%s %+v not pure or empty", name, o)
 				}
 			}

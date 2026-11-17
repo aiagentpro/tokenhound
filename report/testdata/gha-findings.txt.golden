@@ -1,0 +1,7 @@
+::error file=a.env,line=1,title=Live OpenAI key ($2%2C880/day at risk)::sk-pro...zzzz (164).
+::warning file=.env,line=3,title=Unverified Anthropic key (potential $95/day)::sk-ant...x9Qa (108).
+::warning title=Unverified A Very Long Provider Name ? key::ln-k...yy (12) in stdin:7.
+::warning file=no-line.txt,title=Unverified noname key::nn-abc...wxyz (40).
+::notice file=old/key.txt,line=4,title=Dead OpenAI key::sk-pro...dead (164).
+::notice file=old/key2.txt,line=4,title=Dead OpenAI key::sk-pro...dead (164).
+::notice title=OpenAI key::sk-pro...odd1 (164).

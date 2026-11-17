@@ -42,6 +42,7 @@ tokenhound scan --staged               # also the staged changes (see docs/git.m
 tokenhound scan --format json          # the JSON Report on stdout, summary on stderr
 tokenhound scan --format json -o r.json             # the JSON Report to a file
 tokenhound scan --format json,terminal -o reports   # reports/tokenhound.json, summary on stdout
+tokenhound scan --format gha           # GitHub Actions annotations on stdout, summary on stderr
 tokenhound report --from r.json        # re-render a saved Report: ./tokenhound.json, no scan, no network
 tokenhound report --from r.json --format terminal   # the summary of a saved Report
 tokenhound report --format json,terminal -o reports # scan . and route like scan
@@ -72,6 +73,7 @@ redirect when stdout is a terminal.
 | `terminal` | stdout |
 | `json` | `tokenhound.json` |
 | `sarif` | `tokenhound.sarif` |
+| `gha` | `tokenhound.gha.txt` |
 | `card` | `tokenhound.png` (binary PNG) |
 | `badge` | `tokenhound.svg` |
 
@@ -89,22 +91,41 @@ same flags as `scan`. Without `--format` it writes the JSON Report to `-o` (defa
 `./tokenhound.json`) and prints `Wrote <file>`. It exits 0 or 1 by `fail_on` on the
 Report and 2 for a usage error or an unreadable, invalid or newer `--from` file.
 
-The terminal summary opens with a meta line, then one headline sentence such as
-`2 live keys, $3,100 a day at risk, grade D`, then ranked rows (status word,
-provider, redacted key, dollars, first location), the reasons for the grade
-(`Why D:`) and exactly one `Next:` line. It shows 20 rows and `+N more findings`;
-`--all` shows every row, `--quiet` prints only the headline, and `--plain` (or a
-terminal under 80 columns, read from `COLUMNS`) stacks each row as `key: value`
-lines. Colour follows a TTY and is off for `NO_COLOR`, `TERM=dumb`, `--no-color` and
+The terminal summary opens with a meta line, then, after a blank line and indented
+two spaces, one headline sentence such as `2 live keys, $3,100 a day at risk, grade
+D`, then ranked rows (status word `LIVE`, `DEAD`, `UNKNOWN`, `RATE-LTD` or `UNVER`,
+provider, redacted key, dollars right-aligned, first location), the reasons for the
+grade (`Why D:`) and exactly one `Next:` line naming one command to run:
+`tokenhound fix <id>` for the first live key, the same scan again (without
+`--no-verify`; a plain `tokenhound scan` for `report --from`) when keys are
+unverified, `tokenhound fix <id>` for a dead key
+(preferring one still in history), and `tokenhound hook install` when the scan is clean. Counts and dollars use
+thousands separators. It shows 20 rows and `+N more findings`; `--all` shows every
+row, `--quiet` prints only the headline, and `--plain` (or a terminal under 80
+columns, from `COLUMNS` or the terminal size) stacks each row as `key: value` lines
+without indentation. Colour follows a TTY and is off for `NO_COLOR`, `TERM=dumb`, `--no-color` and
 `--plain`; words and grade letters are always printed. On a TTY, one updating
 `scanning... N files, M commits` line goes to stderr (not when `CI=true` or with
-`--quiet`). Each target (repo, machine) gets a grade A to F with a reason, and the
+`--quiet`).
+
+`--format gha` prints one GitHub Actions workflow command per location of every
+finding that is not suppressed, so the leak shows on the pull request line:
+`::error` for a live key, `::warning` for an unverified high-confidence key and
+`::notice` otherwise, with `file`, `line` and `col` for files and staged changes, a
+title such as `Live OpenAI key ($2,880/day at risk)` and the redacted key plus the
+first fix step as the message (history, image, surface, archive, notebook and stdin
+locations are named in the message instead). With no findings it prints nothing.
+When `GITHUB_ACTIONS=true` and the terminal summary goes to stdout, the summary is
+printed in `--plain` style and the same annotations follow it on stdout (also with
+`--quiet`), so a plain `tokenhound scan` step annotates the pull request.
+
+Each target (repo, machine) gets a grade A to F with a reason, and the
 overall grade is the worst: F for a live key over `grade.f_threshold_usd_per_day`
 (default 500) of dollars at risk per day or in a public target, D for any live key, C
 for an unverified high-confidence key, B for any other finding, A for none.
 
-`tokenhound fix <id> [path|-]` prints one finding's fix plan: a header (status,
-provider, redacted key, dollars per day), a `How:` line showing the dollars
+`tokenhound fix <id> [path|-]` prints one finding's fix plan: a header (status
+word as in the summary, provider, redacted key, dollars per day), a `How:` line showing the dollars
 arithmetic, and the numbered steps (revoke, replace, purge, check usage, ScopeKeeper)
 with each command on its own line, ready to paste. The finding comes from a saved
 Report (`--from r.json`, `-` for standard input; validated against the report schema)

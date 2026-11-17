@@ -97,22 +97,6 @@ func renderBadge(r *tokenhound.Report) string {
 	return b.String()
 }
 
-// thousands formats n with comma thousands separators (1,204).
-func thousands(n int) string {
-	if n < 0 {
-		n = 0
-	}
-	s := strconv.Itoa(n)
-	var b strings.Builder
-	for i, ch := range s {
-		if i > 0 && (len(s)-i)%3 == 0 {
-			b.WriteByte(',')
-		}
-		b.WriteRune(ch)
-	}
-	return b.String()
-}
-
 // xmlEscape escapes the five XML special characters.
 func xmlEscape(s string) string {
 	return strings.NewReplacer("&", "&amp;", "<", "&lt;", ">", "&gt;", `"`, "&quot;", "'", "&#39;").Replace(s)

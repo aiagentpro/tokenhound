@@ -73,15 +73,11 @@ func visibleFindings(r *tokenhound.Report) []tokenhound.Finding {
 	return out
 }
 
-func buildRows(r *tokenhound.Report, fs []tokenhound.Finding, offline bool) []row {
+func buildRows(r *tokenhound.Report, fs []tokenhound.Finding) []row {
 	out := make([]row, 0, len(fs))
 	for _, f := range fs {
-		word := statusWord(f.Status)
-		if offline && f.Status == tokenhound.StatusNotVerified {
-			word = statusWordOffline
-		}
 		out = append(out, row{
-			status: f.Status, word: word,
+			status: f.Status, word: statusWord(f.Status),
 			provider: cut(providerName(r, f.Provider), providerWidth),
 			key:      ascii(f.Redacted), dollars: dollarsCell(f), location: firstLocation(f),
 		})
@@ -103,8 +99,8 @@ func dollarsCell(f tokenhound.Finding) string {
 	return "-"
 }
 
-// tableRows aligns status, provider, key and dollars; the location is last and
-// unpadded.
+// tableRows pads status, provider and key to their widest cell and right-aligns the
+// dollars; the location is last and unpadded. The key is never cut.
 func tableRows(rows []row, c palette) []string {
 	var sw, pw, kw, dw int
 	for _, x := range rows {
@@ -113,7 +109,7 @@ func tableRows(rows []row, c palette) []string {
 	out := make([]string, 0, len(rows))
 	for _, x := range rows {
 		out = append(out, c.status(x.status, x.word)+spaces(sw-len(x.word))+"  "+
-			pad(x.provider, pw)+"  "+pad(x.key, kw)+"  "+pad(x.dollars, dw)+"  "+x.location)
+			pad(x.provider, pw)+"  "+pad(x.key, kw)+"  "+spaces(dw-len(x.dollars))+x.dollars+"  "+x.location)
 	}
 	return out
 }
@@ -150,7 +146,7 @@ func firstLocation(f tokenhound.Finding) string {
 	}
 	s := locationText(f.Locations[0])
 	if n := len(f.Locations) - 1; n > 0 {
-		s += " +" + strconv.Itoa(n) + " more"
+		s += " +" + thousands(n) + " more"
 	}
 	return s
 }
@@ -167,12 +163,9 @@ func locationText(l tokenhound.Location) string {
 	return s
 }
 
-// Warning codes the terminal summary words specially. git_not_found belongs to the
-// git source (Story 1.16) and is not in the model yet.
-const (
-	codeGitNotFound = "git_not_found"
-	codeSurfaceFail = "surface_parse_failed"
-)
+// codeSurfaceFail is the agent surface parse warning (not exported by the public
+// package); it counts as a skipped file.
+const codeSurfaceFail = "surface_parse_failed"
 
 // skippedCodes are the warnings of files that were not scanned. notebook_parse_failed
 // is not one of them: that notebook was scanned as plain text, so it is counted with
@@ -182,7 +175,9 @@ var skippedCodes = map[string]bool{
 	tokenhound.CodeReadFailed: true, codeSurfaceFail: true,
 }
 
-// warnTally counts the warnings that have their own wording.
+// warnTally counts the warnings that have their own wording. git_not_found
+// (tokenhound.CodeGitNotFound) is a scan root walked without git, so .gitignore was
+// not applied; it gets its own note.
 type warnTally struct {
 	timeouts, gitMissing, skipped, other int
 }
@@ -193,7 +188,7 @@ func newWarnTally(r *tokenhound.Report) warnTally {
 		switch {
 		case x.Code == tokenhound.CodeTimeout:
 			w.timeouts++
-		case x.Code == codeGitNotFound:
+		case x.Code == tokenhound.CodeGitNotFound:
 			w.gitMissing++
 		case skippedCodes[x.Code]:
 			w.skipped++
@@ -223,13 +218,13 @@ func notes(r *tokenhound.Report, t tally, w warnTally, newOnly bool) []string {
 		out = append(out, plural(byProvider[n], "key", "keys")+" rate-limited by "+n+"; rerun later.")
 	}
 	if t.suppressed > 0 {
-		out = append(out, strconv.Itoa(t.suppressed)+" suppressed (see --format json)")
+		out = append(out, thousands(t.suppressed)+" suppressed (see --format json)")
 	}
 	if newOnly && t.baselined > 0 {
 		out = append(out, plural(t.baselined, "baselined finding", "baselined findings")+" not counted for failure (--new-only)")
 	}
 	if w.gitMissing > 0 {
-		out = append(out, "git not found: history skipped")
+		out = append(out, "git not found: .gitignore not applied")
 	}
 	if w.skipped > 0 {
 		out = append(out, plural(w.skipped, "file", "files")+" skipped, see warnings")
@@ -260,7 +255,7 @@ func plural(n int, one, many string) string {
 	if n == 1 {
 		return "1 " + one
 	}
-	return strconv.Itoa(n) + " " + many
+	return thousands(n) + " " + many
 }
 
 func pluralWord(n int, one, many string) string {

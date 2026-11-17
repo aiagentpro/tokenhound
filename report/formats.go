@@ -29,7 +29,7 @@ type format struct {
 // accepted --format values and the -o <dir> file names all read it.
 //
 // A reporter registers itself with one entry at its place in that order (see the
-// sarif, card and badge entries below).
+// sarif, gha, card and badge entries below).
 //
 // A render function is pure: its output depends only on r and opts. It writes to an
 // in-memory buffer, so it returns only its own errors; Render reports write failures
@@ -53,6 +53,11 @@ var formatRegistry = []format{
 			return err
 		}
 		_, err = w.Write(b)
+		return err
+	}},
+	// gha takes --new-only from the terminal options.
+	{FormatInfo{Name: FormatGHA, File: "tokenhound.gha.txt"}, func(w io.Writer, r *tokenhound.Report, opts TerminalOptions) error {
+		_, err := io.WriteString(w, renderGHA(r, GHAOptions{NewOnly: opts.NewOnly}))
 		return err
 	}},
 	// The card renders with no label here; RenderCard takes one.

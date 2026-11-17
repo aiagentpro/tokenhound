@@ -25,9 +25,9 @@ func TestBadgeGoldens(t *testing.T) {
 		r                            *tokenhound.Report
 	}{
 		{"badge-live.svg", "D &#183; 2 live", "#E8772E", "2 live keys, $3,100 a day at risk, grade D", liveCardReport()},
-		{"badge-clean.svg", "A &#183; 0 live", "#2EA043", "No AI keys found in 3 files and 0 commits. Grade A.", cleanReport()},
+		{"badge-clean.svg", "A &#183; 0 live", "#2EA043", "No AI keys found in 3 files. Grade A.", cleanReport()},
 		{"badge-dead.svg", "B &#183; 0 live", "#1F9E8F", "No live keys. 3 dead keys still in history, grade B.", deadCardReport()},
-		{"badge-f.svg", "F &#183; 1,204 live", "#E5484D", "1204 live keys, $123,410 a day at risk, grade F", fCardReport()},
+		{"badge-f.svg", "F &#183; 1,204 live", "#E5484D", "1,204 live keys, $123,410 a day at risk, grade F", fCardReport()},
 	}
 	for _, tt := range tests {
 		t.Run(tt.golden, func(t *testing.T) {
@@ -126,7 +126,7 @@ func TestBadgeErrors(t *testing.T) {
 	if a.String() != b.String() {
 		t.Error("Render badge differs from RenderBadge")
 	}
-	if thousands(-3) != "0" || thousands(1234567) != "1,234,567" {
+	if thousands(1234567) != "1,234,567" {
 		t.Error("thousands")
 	}
 }

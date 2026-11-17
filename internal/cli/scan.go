@@ -234,6 +234,8 @@ func (a *app) scanOnly(cmd *cobra.Command, opts tokenhound.Options, path string)
 // goes to stdout. A card adds its alt text and an <img> snippet to stderr. When no
 // terminal output reaches stdout, the terminal summary also goes to stderr unless
 // --quiet.
+// Under GITHUB_ACTIONS=true, when the terminal summary went to stdout, the gha
+// workflow commands of the same Report follow it on stdout (also under --quiet).
 func (a *app) writeReport(rep *tokenhound.Report) error {
 	out := a.scan.output
 	termOnStdout := false
@@ -278,6 +280,11 @@ func (a *app) writeReport(rep *tokenhound.Report) error {
 			if f == formatCard {
 				cardSrc = info.File
 			}
+		}
+	}
+	if termOnStdout && a.githubActions() {
+		if err := a.render(&stdout, formatGHA, rep, report.TerminalOptions{NewOnly: a.opts.FailOn.NewOnly}); err != nil {
+			return err
 		}
 	}
 	if err := writeOut(a.stdout, stdout.Bytes()); err != nil {

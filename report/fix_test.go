@@ -253,3 +253,22 @@ func TestDecimalAndThousands(t *testing.T) {
 		}
 	}
 }
+
+// TestRenderFixStatusWords: the fix header uses the terminal summary's status words,
+// with verification on or off.
+func TestRenderFixStatusWords(t *testing.T) {
+	for _, mode := range []string{tokenhound.VerificationOff, tokenhound.VerificationOn} {
+		for st, want := range statusWords {
+			f := finding("th_3333333333333333", "openai", "sk-pro...TEST (56)", st, fileLoc(".env", 1))
+			r := fixReport(f)
+			r.Meta.Verification = mode
+			var buf bytes.Buffer
+			if err := RenderFix(&buf, FormatTerminal, r, f, tokenhound.FixPlan(f), TerminalOptions{}); err != nil {
+				t.Fatal(err)
+			}
+			if !strings.HasPrefix(buf.String(), want+"  OpenAI  ") || strings.Contains(buf.String(), "NOT VERIFIED") {
+				t.Errorf("%s %s header:\n%s", mode, st, buf.String())
+			}
+		}
+	}
+}

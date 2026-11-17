@@ -186,6 +186,12 @@ func TestReportRescan(t *testing.T) {
 		scan := runWith(t, scanDeps(t), append([]string{"scan"}, args...)...)
 		rep := runWith(t, scanDeps(t), append([]string{"report"}, args...)...)
 		scan.stderr, rep.stderr = logTime.ReplaceAllString(scan.stderr, ""), logTime.ReplaceAllString(rep.stderr, "")
+		// The Next line reruns each invocation's own verb.
+		if strings.Contains(rep.stdout, "Next:") && !strings.Contains(rep.stdout, "  Next:  tokenhound report ") {
+			t.Errorf("%v: report Next line does not rerun report:\n%s", flags, rep.stdout)
+		}
+		scan.stdout, rep.stdout = withoutNext(scan.stdout), withoutNext(rep.stdout)
+		scan.stderr, rep.stderr = withoutNext(scan.stderr), withoutNext(rep.stderr)
 		if scan.code != ExitFindings || rep != scan {
 			t.Errorf("%v: report %+v\nscan %+v", flags, rep, scan)
 		}
@@ -354,10 +360,14 @@ func TestReportDeterministicRoundTrip(t *testing.T) {
 		t.Error("round trip report has no findings")
 	}
 	checkFile(t, "b.json", string(a))
-	// The terminal summary of the saved Report equals the scan's.
+	// The terminal summary of the saved Report equals the scan's, except the Next line:
+	// rerunning report --from verifies nothing, so it names a plain scan.
 	scanTerm := runWith(t, scanDeps(t), "scan", dir, "--include-test-keys", "--deterministic")
 	repTerm := runWith(t, reportFromDeps(t), "report", "--from", "a.json", "--format", "terminal")
-	if scanTerm.stdout != repTerm.stdout {
+	if !strings.HasSuffix(repTerm.stdout, "\n  Next:  tokenhound scan\n") {
+		t.Errorf("report --from Next line:\n%s", repTerm.stdout)
+	}
+	if withoutNext(scanTerm.stdout) != withoutNext(repTerm.stdout) {
 		t.Errorf("terminal differs\n got: %s\nwant: %s", repTerm.stdout, scanTerm.stdout)
 	}
 }

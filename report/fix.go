@@ -32,10 +32,10 @@ type fixEnvelope struct {
 // RenderFix writes the fix plan of finding f (plan, as tokenhound.FixPlan returns it)
 // in format: "terminal" prints a header (status word, provider, redacted key and
 // dollars per day), the How line of a metered dollars figure and the numbered steps,
-// with each command on its own unindented line; "json" prints fixEnvelope. r supplies
-// the provider name and the verification mode. Every string from r, f and plan is
-// reduced to printable ASCII, and only redacted forms are printed. Only opts.Color is
-// read. The output is a pure function of its arguments.
+// with each command on its own unindented line; "json" prints fixEnvelope. The status
+// word is the terminal summary's (LIVE, DEAD, UNKNOWN, RATE-LTD, UNVER). r supplies
+// the provider name. Every string from r, f and plan is reduced to printable ASCII,
+// and only redacted forms are printed. Only opts.Color is read. The output is a pure function of its arguments.
 func RenderFix(w io.Writer, format string, r *tokenhound.Report, f tokenhound.Finding, plan tokenhound.FixPlanResult, opts TerminalOptions) error {
 	if r == nil {
 		return ErrNilReport
@@ -94,11 +94,7 @@ func fixTerminal(r *tokenhound.Report, f tokenhound.Finding, plan tokenhound.Fix
 	var b strings.Builder
 	line := func(s string) { b.WriteString(s + "\n") }
 
-	word := statusWord(f.Status)
-	if r.Meta.Verification == tokenhound.VerificationOff && f.Status == tokenhound.StatusNotVerified {
-		word = statusWordOffline
-	}
-	head := c.status(f.Status, word) + "  " + providerName(r, f.Provider) + "  " + ascii(f.Redacted)
+	head := c.status(f.Status, statusWord(f.Status)) + "  " + providerName(r, f.Provider) + "  " + ascii(f.Redacted)
 	if d := dollarsCell(f); d != "-" {
 		head += "  " + d
 	}

@@ -1,0 +1,140 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "TokenHound",
+          "version": "1.2.3",
+          "informationUri": "https://github.com/aiagentpro/tokenhound",
+          "rules": [
+            {
+              "id": "groq.key",
+              "name": "groq.key",
+              "shortDescription": {
+                "text": "Groq key (groq.key)"
+              },
+              "help": {
+                "text": "Revoke and rotate this key."
+              }
+            },
+            {
+              "id": "openai.key",
+              "name": "project key",
+              "shortDescription": {
+                "text": "OpenAI key (project key)"
+              },
+              "helpUri": "https://platform.openai.com/docs/api-reference/authentication",
+              "help": {
+                "text": "Revoke: https://platform.openai.com/api-keys\nRotate: https://platform.openai.com/docs/api-reference/authentication"
+              }
+            }
+          ]
+        }
+      },
+      "automationDetails": {
+        "id": "tokenhound/repo/fixture-repo/"
+      },
+      "results": [
+        {
+          "ruleId": "openai.key",
+          "ruleIndex": 1,
+          "level": "error",
+          "message": {
+            "text": "Live OpenAI key ($10/day at risk): sk-pro...newk (51)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "a.env",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "tokenhound/v1": "th_00000000000000b1"
+          },
+          "baselineState": "new",
+          "properties": {
+            "finding_id": "th_00000000000000b1",
+            "status": "live",
+            "confidence": "high",
+            "dollars_at_risk_per_day": 10.00
+          }
+        },
+        {
+          "ruleId": "openai.key",
+          "ruleIndex": 1,
+          "level": "note",
+          "message": {
+            "text": "Dead OpenAI key: sk-pro...oldk (51)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "b.env",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 2
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "tokenhound/v1": "th_00000000000000b2"
+          },
+          "baselineState": "unchanged",
+          "properties": {
+            "finding_id": "th_00000000000000b2",
+            "status": "dead",
+            "confidence": "high"
+          }
+        },
+        {
+          "ruleId": "groq.key",
+          "ruleIndex": 0,
+          "level": "warning",
+          "message": {
+            "text": "Unverified Groq key: gsk_ab...supp (56)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "c.env",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 3
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "tokenhound/v1": "th_00000000000000b3"
+          },
+          "baselineState": "new",
+          "suppressions": [
+            {
+              "kind": "external",
+              "justification": "test_key"
+            }
+          ],
+          "properties": {
+            "finding_id": "th_00000000000000b3",
+            "status": "not-verified",
+            "confidence": "high"
+          }
+        }
+      ]
+    }
+  ]
+}

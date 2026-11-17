@@ -7,3 +7,9 @@ The data files under registry/ (provider, surface and spend registries and their
 schemas) are dedicated to the public domain under CC0 1.0 Universal
 (see registry/LICENSE). You may copy, modify and redistribute them without
 restriction or attribution.
+
+report/testdata/sarif-schema-2.1.0.json is the OASIS Static Analysis Results
+Interchange Format (SARIF) Version 2.1.0 JSON schema, copied unchanged from
+https://github.com/oasis-tcs/sarif-spec (sarif-2.1/schema/sarif-schema-2.1.0.json).
+Copyright (c) OASIS Open 2020. It is used only as a test fixture to validate
+SARIF output and is not part of the TokenHound binary.

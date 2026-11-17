@@ -151,6 +151,8 @@ func TestLeakEveryOutput(t *testing.T) {
 		{"json,terminal -o dir", []string{"--format", "json,terminal"}, "dir"},
 		{"json -o file", []string{"--format", "json"}, "file"},
 		{"json log-format json", []string{"--format", "json", "--log-format", "json"}, ""},
+		{"sarif", []string{"--format", "sarif"}, ""},
+		{"sarif -o file", []string{"--format", "sarif"}, "file"},
 	}
 	for _, target := range []string{"dir", "stdin"} {
 		for _, m := range modes {

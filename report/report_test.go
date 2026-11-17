@@ -545,7 +545,7 @@ func TestRenderErrors(t *testing.T) {
 	if err := Render(&buf, FormatJSON, nil); !errors.Is(err, ErrNilReport) {
 		t.Errorf("nil report: %v", err)
 	}
-	if err := Render(&buf, "sarif", cleanReport()); !errors.Is(err, ErrUnknownFormat) {
+	if err := Render(&buf, "csv", cleanReport()); !errors.Is(err, ErrUnknownFormat) {
 		t.Errorf("unknown format: %v", err)
 	}
 	if buf.Len() != 0 {
@@ -563,7 +563,7 @@ func TestRenderErrors(t *testing.T) {
 	if err := Render(&buf, FormatJSON, bad); err == nil {
 		t.Error("unencodable report rendered")
 	}
-	if got := Formats(); strings.Join(got, ",") != "terminal,json" {
+	if got := Formats(); strings.Join(got, ",") != "terminal,json,sarif" {
 		t.Errorf("Formats = %v", got)
 	}
 }

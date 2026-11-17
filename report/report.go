@@ -15,6 +15,8 @@ const (
 	FormatTerminal = "terminal"
 	// FormatJSON is the canonical JSON Report (docs/schema/report.v1.json).
 	FormatJSON = "json"
+	// FormatSARIF is SARIF 2.1.0 for code scanning, one run per target.
+	FormatSARIF = "sarif"
 )
 
 // Errors returned by Render.
@@ -28,7 +30,7 @@ var (
 )
 
 // Formats returns the formats Render implements, in documented order.
-func Formats() []string { return []string{FormatTerminal, FormatJSON} }
+func Formats() []string { return []string{FormatTerminal, FormatJSON, FormatSARIF} }
 
 // Render writes r to w in format. It is the only output path for a Report, and every
 // reporter is a pure function of r: the same Report always renders the same bytes.
@@ -50,6 +52,8 @@ func RenderWith(w io.Writer, format string, r *tokenhound.Report, opts TerminalO
 	switch format {
 	case FormatJSON:
 		b, err = renderJSON(r)
+	case FormatSARIF:
+		b, err = renderSARIF(r)
 	case FormatTerminal:
 		b = []byte(renderTerminal(r, opts))
 	default:

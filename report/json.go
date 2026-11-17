@@ -12,12 +12,16 @@ import (
 
 // renderJSON encodes r as two-space indented, newline-terminated JSON without HTML
 // escaping, with every non-ASCII rune written as a \uXXXX escape.
-func renderJSON(r *tokenhound.Report) ([]byte, error) {
+func renderJSON(r *tokenhound.Report) ([]byte, error) { return encodeJSON(r) }
+
+// encodeJSON is the one JSON pipeline of the machine formats: two-space indent, a
+// trailing newline, no HTML escaping and every non-ASCII rune as a \uXXXX escape.
+func encodeJSON(v any) ([]byte, error) {
 	var buf bytes.Buffer
 	enc := json.NewEncoder(&buf)
 	enc.SetEscapeHTML(false)
 	enc.SetIndent("", "  ")
-	if err := enc.Encode(r); err != nil {
+	if err := enc.Encode(v); err != nil {
 		return nil, fmt.Errorf("report: encode json: %w", err)
 	}
 	return asciiJSON(unescapeHTML(buf.Bytes())), nil

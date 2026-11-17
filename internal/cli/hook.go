@@ -93,11 +93,17 @@ func (a *app) hookConfig(cmd *cobra.Command) hook.Config {
 	modeSet, onErrorSet := fl.Changed("mode"), fl.Changed("on-error")
 	invalid := (modeSet && !validHookMode(a.hook.mode)) || (onErrorSet && !validOnError(a.hook.onError))
 
-	opts, err := config.Load(config.Input{
+	in := config.Input{
 		ConfigFile:    a.flags.config,
 		LookupEnv:     a.deps.lookupEnv,
 		UserConfigDir: a.deps.userConfigDir,
-	})
+	}
+	// --no-verify sets the flag layer only when true, as loadConfig does.
+	if fl.Changed(flagNoVerify) && a.flags.noVerify {
+		v := false
+		in.Flags.Verify = &v
+	}
+	opts, err := config.Load(in)
 	if err != nil || invalid {
 		onError := hook.OnErrorWarnAllow
 		if v, ok := a.deps.lookupEnv(envHookOnError); ok && validOnError(strings.TrimSpace(v)) {

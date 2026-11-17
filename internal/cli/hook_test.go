@@ -121,6 +121,7 @@ func hookCases(t *testing.T) []hookCase {
 		{name: "block-multiple", d: hookLiveDeps(t, 200), keys: []string{oai, oai2, mistral},
 			payload: bash("export A=" + oai + " B=" + oai2 + " MISTRAL_API_KEY=" + mistral)},
 		{name: "block-inline-allow", d: offline, payload: bash("export OPENAI_API_KEY=" + oai + " # tokenhound:allow"), keys: []string{oai}},
+		{name: "no-verify-flag", d: hookLiveDeps(t, 200), payload: curl, args: []string{"--no-verify"}, keys: []string{oai}},
 		{name: "warn-dead", d: hookLiveDeps(t, 401), payload: curl, keys: []string{oai}},
 		{name: "warn-medium", d: offline, payload: bash("export K=" + gemini), keys: []string{gemini}},
 		{name: "warn-mode-flag", d: hookLiveDeps(t, 200), payload: curl, args: []string{"--mode", "warn"}, keys: []string{oai}},

@@ -218,6 +218,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   baseline data. No snippets, timestamps or host paths. Only `scan` takes it.
   Library: `report.FormatSARIF`, `report.RenderSARIF`. The OASIS schema is vendored as a
   test fixture (see `NOTICE`).
+- Share card and README badge: `report.RenderCard(w, CardData)` draws a 1200x630 PNG
+  (wordmark, the card sentence such as "2 live keys, $3,100 a day at risk, grade D",
+  the grade tile, a Hound amber rule and the footer) from a four-field `CardData`
+  (live count, dollars at risk per day, grade, optional label) derived with
+  `report.CardDataFrom`, so no path, provider, finding id or key can reach it. Fonts
+  (Inter, JetBrains Mono, SIL OFL 1.1) are embedded and glyphs are rasterized with
+  integer arithmetic, so the PNG is byte-identical on every OS and architecture; its
+  only text chunk is the alt text (`report.CardAltText`). `report.RenderBadge(w,
+  *Report)` writes a shields.io flat-style SVG (`tokenhound`, then the grade, a middle
+  dot and the live count on the grade colour, the headline sentence as `<title>`, no
+  external references) sized with an embedded 11px Verdana width table (anafanafo,
+  MIT). `tokenhound scan --format card|badge` exposes them (`-o <file>`, or
+  `tokenhound.png` and `tokenhound.svg` in an `-o` directory); a card prints
+  `Alt text: ...` and an `<img>` snippet on stderr, refuses to write to a terminal
+  (exit 2) and takes `--card-label <text>` (printable ASCII, at most 40 characters).
+  New dependency: `golang.org/x/image`.
 
 ### Changed
 

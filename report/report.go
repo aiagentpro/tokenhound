@@ -1,6 +1,7 @@
 package report
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -17,6 +18,11 @@ const (
 	FormatJSON = "json"
 	// FormatSARIF is SARIF 2.1.0 for code scanning, one run per target.
 	FormatSARIF = "sarif"
+	// FormatCard is the 1200x630 PNG share card (RenderCard); through Render it has
+	// no label.
+	FormatCard = "card"
+	// FormatBadge is the shields.io flat-style SVG README badge (RenderBadge).
+	FormatBadge = "badge"
 )
 
 // Errors returned by Render.
@@ -30,11 +36,13 @@ var (
 )
 
 // Formats returns the formats Render implements, in documented order.
-func Formats() []string { return []string{FormatTerminal, FormatJSON, FormatSARIF} }
+func Formats() []string {
+	return []string{FormatTerminal, FormatJSON, FormatSARIF, FormatCard, FormatBadge}
+}
 
 // Render writes r to w in format. It is the only output path for a Report, and every
 // reporter is a pure function of r: the same Report always renders the same bytes.
-// Output is ASCII only.
+// Output is ASCII only, except the card, which is a PNG image.
 func Render(w io.Writer, format string, r *tokenhound.Report) error {
 	return RenderWith(w, format, r, TerminalOptions{})
 }
@@ -56,6 +64,12 @@ func RenderWith(w io.Writer, format string, r *tokenhound.Report, opts TerminalO
 		b, err = renderSARIF(r)
 	case FormatTerminal:
 		b = []byte(renderTerminal(r, opts))
+	case FormatBadge:
+		b = []byte(renderBadge(r))
+	case FormatCard:
+		var buf bytes.Buffer
+		err = RenderCard(&buf, CardDataFrom(r, ""))
+		b = buf.Bytes()
 	default:
 		return fmt.Errorf("%w: %q", ErrUnknownFormat, ascii(format))
 	}

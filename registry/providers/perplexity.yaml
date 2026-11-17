@@ -7,6 +7,7 @@ docs_url: https://docs.perplexity.ai/guides/getting-started
 revoke_url: https://www.perplexity.ai/settings/api
 rotate_doc: https://docs.perplexity.ai/guides/getting-started
 usage_url: https://www.perplexity.ai/settings/api
+env_vars: [PERPLEXITY_API_KEY]
 
 patterns:
   # API keys: pplx- followed by 48 alphanumerics.

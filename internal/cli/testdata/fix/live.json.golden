@@ -1,0 +1,51 @@
+{
+  "schema_version": 1,
+  "id": "th_a9872d45f2a53920",
+  "provider": "openai",
+  "status": "live",
+  "redacted": "sk-pro...TEST (56)",
+  "fix_plan": {
+    "steps": [
+      {
+        "n": 1,
+        "kind": "revoke",
+        "title": "Revoke the key",
+        "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+        "url": "https://platform.openai.com/api-keys"
+      },
+      {
+        "n": 2,
+        "kind": "replace",
+        "title": "Replace the key everywhere it is used",
+        "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+        "locations": [
+          {
+            "target": {
+              "kind": "repo",
+              "id": "fixture-repo",
+              "visibility": "unknown"
+            },
+            "kind": "file",
+            "path": ".env",
+            "line": 1,
+            "column": 16
+          }
+        ]
+      },
+      {
+        "n": 3,
+        "kind": "check_usage",
+        "title": "Check usage for abuse",
+        "detail": "Look for usage you do not recognize since the key was first exposed.",
+        "url": "https://platform.openai.com/usage"
+      },
+      {
+        "n": 4,
+        "kind": "scopekeeper",
+        "title": "Replace the raw key with a ScopeKeeper credential",
+        "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+        "url": "https://github.com/aiagentpro/scopekeeper"
+      }
+    ]
+  }
+}

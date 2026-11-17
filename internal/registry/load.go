@@ -42,11 +42,19 @@ const snapshotSchema = `{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "type": "object",
   "additionalProperties": false,
-  "required": ["snapshot_version", "schema_version", "min_binary_version"],
+  "required": ["snapshot_version", "schema_version", "min_binary_version", "links"],
   "properties": {
     "snapshot_version": {"type": "string", "pattern": "^[0-9]{4}\\.[0-9]{2}\\.[0-9]{2}(\\.[0-9]+)?$"},
     "schema_version": {"const": 1},
-    "min_binary_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"}
+    "min_binary_version": {"type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$"},
+    "links": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scopekeeper"],
+      "properties": {
+        "scopekeeper": {"type": "string", "format": "uri", "pattern": "^https://[^\\s]+$", "maxLength": 2048}
+      }
+    }
   }
 }`
 

@@ -58,13 +58,14 @@ func (s Secret) IsZero() bool { return s.p == nil }
 // shorter keys show at most half their runes in total.
 func (s Secret) Redacted() string {
 	r := []rune(s.Reveal())
-	pre, suf := split(len(r))
+	pre, suf := Split(len(r))
 	return string(r[:pre]) + "..." + string(r[len(r)-suf:]) + " (" + strconv.Itoa(len(r)) + ")"
 }
 
-// split returns how many leading and trailing runes the redacted form of an n-rune key
-// shows. pre+suf never exceeds n/2.
-func split(n int) (pre, suf int) {
+// Split returns how many leading and trailing runes the redacted form of an n-rune key
+// shows. pre+suf never exceeds n/2. Readers of a redacted form use it to find the
+// prefix and suffix by length, never by searching for "...".
+func Split(n int) (pre, suf int) {
 	switch {
 	case n >= 20:
 		return 6, 4

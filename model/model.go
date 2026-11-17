@@ -230,12 +230,44 @@ func (p FixPlan) MarshalJSON() ([]byte, error) {
 	return json.Marshal(plain(p))
 }
 
-// FixStep is one fix plan step.
+// FixKind is the kind of a fix plan step.
+type FixKind string
+
+// Fix step kinds, in plan order. The set is closed.
+const (
+	FixRevoke      FixKind = "revoke"
+	FixReplace     FixKind = "replace"
+	FixPurge       FixKind = "purge"
+	FixCheckUsage  FixKind = "check_usage"
+	FixScopeKeeper FixKind = "scopekeeper"
+)
+
+var fixKinds = []FixKind{FixRevoke, FixReplace, FixPurge, FixCheckUsage, FixScopeKeeper}
+
+// Valid reports whether k is a known fix step kind.
+func (k FixKind) Valid() bool { return slices.Contains(fixKinds, k) }
+
+// FixStep is one fix plan step. It holds links and commands only, never key material
+// beyond the redacted form.
 type FixStep struct {
-	Kind    string `json:"kind"`
-	Text    string `json:"text"`
+	// N is the 1-based step number.
+	N     int     `json:"n"`
+	Kind  FixKind `json:"kind"`
+	Title string  `json:"title"`
+	// Detail is plain text; lines are separated by "\n".
+	Detail  string `json:"detail,omitempty"`
 	URL     string `json:"url,omitempty"`
 	Command string `json:"command,omitempty"`
+	// Locations are the places the step applies to, in Report location order.
+	Locations []Location `json:"locations,omitempty"`
+}
+
+// CredentialPart is the redacted form of one part of a multi-part credential.
+type CredentialPart struct {
+	// Name is the registry credential part name, for example "access_key_id".
+	Name string `json:"name"`
+	// Redacted is the display form of the part, for example "AKIAAB...TEST (20)".
+	Redacted string `json:"redacted"`
 }
 
 // Finding is one unique credential with every place it was seen. It never holds key
@@ -248,20 +280,23 @@ type Finding struct {
 	AlsoMatchedBy []string   `json:"also_matched_by,omitempty"`
 	Confidence    Confidence `json:"confidence"`
 	// Redacted is the display form, for example "sk-pro...a1b2 (51)".
-	Redacted          string          `json:"redacted"`
-	Locations         []Location      `json:"locations"`
-	Suppressed        bool            `json:"suppressed"`
-	SuppressionReason string          `json:"suppression_reason,omitempty"`
-	NewVsBaseline     *bool           `json:"new_vs_baseline,omitempty"`
-	Status            Status          `json:"status"`
-	StatusReason      string          `json:"status_reason,omitempty"`
-	Verified          bool            `json:"verified"`
-	VerifyEvidence    *VerifyEvidence `json:"verify_evidence,omitempty"`
-	Tier              string          `json:"tier,omitempty"`
-	Scopes            []string        `json:"scopes,omitempty"`
-	Org               string          `json:"org,omitempty"`
-	FirstSeen         *FirstSeen      `json:"first_seen,omitempty"`
-	AgeDays           *int            `json:"age_days,omitempty"`
+	Redacted string `json:"redacted"`
+	// CredentialParts are the redacted forms of every part of a multi-part credential,
+	// in registry part order; empty for a single-part key.
+	CredentialParts   []CredentialPart `json:"credential_parts,omitempty"`
+	Locations         []Location       `json:"locations"`
+	Suppressed        bool             `json:"suppressed"`
+	SuppressionReason string           `json:"suppression_reason,omitempty"`
+	NewVsBaseline     *bool            `json:"new_vs_baseline,omitempty"`
+	Status            Status           `json:"status"`
+	StatusReason      string           `json:"status_reason,omitempty"`
+	Verified          bool             `json:"verified"`
+	VerifyEvidence    *VerifyEvidence  `json:"verify_evidence,omitempty"`
+	Tier              string           `json:"tier,omitempty"`
+	Scopes            []string         `json:"scopes,omitempty"`
+	Org               string           `json:"org,omitempty"`
+	FirstSeen         *FirstSeen       `json:"first_seen,omitempty"`
+	AgeDays           *int             `json:"age_days,omitempty"`
 	// DollarsAtRiskPerDay is set for verified keys; dead keys carry 0.
 	DollarsAtRiskPerDay *USD `json:"dollars_at_risk_per_day,omitempty"`
 	// PotentialDollarsAtRiskPerDay is set for unverified keys and never graded.
@@ -493,6 +528,9 @@ const (
 	ProviderGeneric = "generic"
 	// ProviderGenericName is the display name of ProviderGeneric.
 	ProviderGenericName = "Generic"
+	// GenericValueClass is the character class of a value the generic detector
+	// accepts, as a regex bracket expression valid in Go RE2 and Python re.
+	GenericValueClass = "[A-Za-z0-9+/=_.~-]"
 	// DetectorGenericHighEntropy is the detector id of the generic entropy detector.
 	DetectorGenericHighEntropy = "generic.high-entropy"
 	// DetectorGenericHighEntropyName is the pattern name of DetectorGenericHighEntropy.

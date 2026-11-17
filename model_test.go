@@ -126,6 +126,10 @@ func TestModelAliases(t *testing.T) {
 		{reflect.TypeOf(StatusLive), reflect.TypeOf(model.StatusLive)},
 		{reflect.TypeOf(USD(0)), reflect.TypeOf(model.USD(0))},
 		{reflect.TypeOf(Timestamp{}), reflect.TypeOf(model.Timestamp{})},
+		{reflect.TypeOf(FixPlanResult{}), reflect.TypeOf(model.FixPlan{})},
+		{reflect.TypeOf(FixStep{}), reflect.TypeOf(model.FixStep{})},
+		{reflect.TypeOf(FixScopeKeeper), reflect.TypeOf(model.FixScopeKeeper)},
+		{reflect.TypeOf(CredentialPart{}), reflect.TypeOf(model.CredentialPart{})},
 	}
 	for _, p := range pairs {
 		if p[0] != p[1] {

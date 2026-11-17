@@ -97,7 +97,7 @@ var defaults = Adapters{
 	Verify:   verify.Off,
 	Enrich:   enrich.Spend,
 	Grade:    grade.Default,
-	FixPlan:  fixplan.Noop,
+	FixPlan:  fixplan.Default,
 }
 
 // Config configures one scan.
@@ -325,8 +325,21 @@ func (r *Run) buildStages() error {
 		return err
 	}
 	r.st.planner, err = lookup("fixplan", pick(a.FixPlan, defaults.FixPlan), fixplan.Lookup,
-		func(f fixplan.Factory) (fixplan.FixPlanner, error) { return f(fixplan.Options{}) })
+		func(f fixplan.Factory) (fixplan.FixPlanner, error) { return f(fixplan.Options{Registry: r.reg}) })
 	return err
+}
+
+// BuildFixPlan returns the fix plan of f built with the embedded registry: the same
+// plan the default fixplan stage sets during a scan.
+func BuildFixPlan(f model.Finding) (*model.FixPlan, error) {
+	reg, _, err := loadDefaultRegistry()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRegistry, err)
+	}
+	if reg == nil {
+		return nil, ErrRegistry
+	}
+	return fixplan.Build(f, reg), nil
 }
 
 type chunkItem struct {
@@ -545,6 +558,7 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 		if m, ok := r.st.detector.Merged(id); ok {
 			f.ID, f.Provider, f.Detector = m.ID, m.Provider, m.Detector
 			f.AlsoMatchedBy, f.Confidence, f.Redacted, f.Locations = m.AlsoMatchedBy, m.Confidence, m.Redacted, m.Locations
+			f.CredentialParts = m.CredentialParts
 		}
 		slices.SortFunc(f.Locations, compareLocation)
 		// first_seen needs every Location, so it is set here, after the merge.

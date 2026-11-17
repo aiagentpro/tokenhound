@@ -19,6 +19,13 @@
     "revoke_url": { "$ref": "#/$defs/https_url" },
     "rotate_doc": { "$ref": "#/$defs/https_url" },
     "usage_url": { "$ref": "#/$defs/https_url" },
+    "env_vars": {
+      "description": "Conventional environment variable names of the key, suggested by fix plans. A multi-part credential lists one per part, in credential part order.",
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$", "maxLength": 64 }
+    },
     "credential": { "$ref": "#/$defs/credential" },
     "patterns": {
       "type": "array",

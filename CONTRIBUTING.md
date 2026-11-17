@@ -102,6 +102,10 @@ Rules the schema and loader enforce:
   skipped with a `registry_entry_skipped` warning.
 - Links (`docs_url`, `revoke_url`, `rotate_doc`, `usage_url`) are `https` URLs.
   TokenHound never calls revoke or rotate URLs; it only shows them.
+- `env_vars` (optional) lists the conventional environment variable names of the
+  key (`^[A-Z][A-Z0-9_]*$`, unique), one per credential part in part order for a
+  multi-part credential. Fix plans suggest them in the replace step.
+- `snapshot.yaml` holds `links.scopekeeper`, the https link that ends every fix plan.
 - Files whose names start with `_` are never embedded or loaded.
 
 ### Test keys

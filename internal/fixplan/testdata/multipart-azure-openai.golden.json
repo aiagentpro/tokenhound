@@ -1,0 +1,64 @@
+{
+  "steps": [
+    {
+      "n": 1,
+      "kind": "revoke",
+      "title": "Revoke the key",
+      "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+      "url": "https://portal.azure.com/"
+    },
+    {
+      "n": 2,
+      "kind": "replace",
+      "title": "Replace the key everywhere it is used",
+      "detail": "Create a new key and update every location below.\nStore it in AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT.",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example",
+            "visibility": "private"
+          },
+          "kind": "commit",
+          "path": "src/config.py",
+          "line": 7,
+          "commit": "8c1e2f0"
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "kind": "purge",
+      "title": "Purge the key from git history",
+      "detail": "Save these lines as tokenhound-purge-th_2222222222222222.txt:\nregex:623b54[0-9a-f]{22}5354==>TOKENHOUND_REMOVED_azure-openai\nregex:544f4b[\\-0-9a-z]{18}5354==>TOKENHOUND_REMOVED_azure-openai\nThen run the command. Rewriting history needs a force-push, and every collaborator must re-clone.",
+      "command": "git filter-repo --replace-text tokenhound-purge-th_2222222222222222.txt",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example",
+            "visibility": "private"
+          },
+          "kind": "commit",
+          "path": "src/config.py",
+          "line": 7,
+          "commit": "8c1e2f0"
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "kind": "check_usage",
+      "title": "Check usage for abuse",
+      "detail": "Look for usage you do not recognize since the key was first exposed.",
+      "url": "https://portal.azure.com/"
+    },
+    {
+      "n": 5,
+      "kind": "scopekeeper",
+      "title": "Replace the raw key with a ScopeKeeper credential",
+      "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+      "url": "https://github.com/aiagentpro/scopekeeper"
+    }
+  ]
+}

@@ -7,6 +7,7 @@ docs_url: https://platform.openai.com/docs/api-reference/authentication
 revoke_url: https://platform.openai.com/api-keys
 rotate_doc: https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety
 usage_url: https://platform.openai.com/usage
+env_vars: [OPENAI_API_KEY]
 
 patterns:
   # Project keys: sk-proj-, a URL-safe body with the T3BlbkFJ marker in the middle.

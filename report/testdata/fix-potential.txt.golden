@@ -1,0 +1,19 @@
+UNVER  Groq  gsk_ab...TEST (56)  potential $95.04/day
+How: 30 requests/min x $0.0022 x 1,440 = potential $95.04/day (free, assumed tier)
+
+1. Revoke the key
+   Revoke the key now, before anything else. TokenHound never revokes keys itself.
+   https://console.groq.com/keys
+
+2. Replace the key everywhere it is used
+   Create a new key and update every location below.
+   Store it in GROQ_API_KEY.
+   - groq.env:2
+
+3. Check usage for abuse
+   Look for usage you do not recognize since the key was first exposed.
+   https://console.groq.com/settings/usage
+
+4. Replace the raw key with a ScopeKeeper credential
+   Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.
+   https://github.com/aiagentpro/scopekeeper

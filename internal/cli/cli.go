@@ -14,6 +14,7 @@ import (
 	"github.com/spf13/cobra"
 
 	tokenhound "github.com/aiagentpro/tokenhound"
+	"github.com/aiagentpro/tokenhound/internal/browser"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 )
 
@@ -79,6 +80,9 @@ type deps struct {
 	// inRepo reports whether dir is inside a git work tree, for the bare command (the
 	// git check of gitx when nil).
 	inRepo func(ctx context.Context, dir string) (bool, error)
+	// openURL opens a URL in the OS browser, for `fix --open` only. Tests inject a
+	// fake so no browser is launched.
+	openURL func(url string) error
 }
 
 // defaultDeps returns the production dependencies.
@@ -95,6 +99,7 @@ func defaultDeps() deps {
 		userConfigDir: os.UserConfigDir,
 		isTTY:         isTerminal,
 		scanProgress:  scanReportProgress,
+		openURL:       browser.Open,
 	}
 }
 
@@ -243,7 +248,7 @@ func (a *app) root() *cobra.Command {
 	// The bare command takes the flags of scan, through the same helper.
 	a.addScanFlags(root.Flags(), true)
 
-	root.AddCommand(a.scanCmd(), a.agentsCmd(), a.versionCmd(), a.providersCmd())
+	root.AddCommand(a.scanCmd(), a.fixCmd(), a.agentsCmd(), a.versionCmd(), a.providersCmd())
 	return root
 }
 

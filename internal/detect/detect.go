@@ -498,14 +498,22 @@ func (r *record) finding(locs []model.Location) model.Finding {
 	for i, k := range r.parts {
 		raws[i] = k.Reveal()
 	}
+	var parts []model.CredentialPart
+	if r.names != nil {
+		parts = make([]model.CredentialPart, len(r.parts))
+		for i, k := range r.parts {
+			parts[i] = model.CredentialPart{Name: r.names[i], Redacted: k.Redacted()}
+		}
+	}
 	return model.Finding{
-		ID:            Fingerprint(r.winner.provider, raws...),
-		Provider:      r.winner.provider,
-		Detector:      r.winner.id,
-		AlsoMatchedBy: also,
-		Confidence:    r.winner.confidence,
-		Redacted:      r.redacted,
-		Locations:     locs,
+		ID:              Fingerprint(r.winner.provider, raws...),
+		Provider:        r.winner.provider,
+		Detector:        r.winner.id,
+		AlsoMatchedBy:   also,
+		Confidence:      r.winner.confidence,
+		Redacted:        r.redacted,
+		CredentialParts: parts,
+		Locations:       locs,
 	}
 }
 

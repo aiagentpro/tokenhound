@@ -178,8 +178,39 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tier defaults and the default tier flagged `assumed`. `tokenhound providers --spend`
   lists the tiers (`--format json` supported). All spend figures are unconfirmed against
   live pricing pages; see `docs/spend.md`.
+- Fix plans (snapshot `2026.11.17`): every finding of a Report, including dead,
+  unverified and suppressed ones, carries `fix_plan` with numbered steps `{n, kind,
+  title, detail, url, command, locations}` in the order revoke, replace (every location,
+  plus the provider's `env_vars`), purge (only with a commit or image location: a
+  `git filter-repo --replace-text` command with one `regex:` line per credential part
+  built from the redacted form, length and registry pattern, never the key; a
+  `--invert-paths` alternative for dotenv and npmrc-style files; a rebuild-without-layer
+  note for images), check usage and ScopeKeeper (always last, link from the new
+  required `links.scopekeeper` snapshot field). Links only, no network call.
+  `internal/fixplan.Build` is the only implementation; the library adds
+  `tokenhound.FixPlan(f)`, `FixKind` and its constants, and `CredentialPart`.
+  Multi-part findings carry `credential_parts` (part name and redacted form). Providers
+  gain the optional `env_vars` field.
+- `tokenhound fix <id> [path|-]`: prints the fix plan of one finding with a header
+  (status word, provider, redacted key, dollars per day), a `How:` line for metered
+  dollars figures (limit x price x 1,440, cap and tier source) and the numbered steps,
+  commands flush left on their own lines. `--from <file|->` reads a saved Report
+  (bounded to 64 MiB, checked for `meta.schema_version` and validated against
+  `docs/schema/report.v1.json`) without scanning or any network call; without it, the
+  path is re-scanned through the public API with the scan flags (`--history`,
+  `--since`, `--staged`, `--include-ignored`, `--include-test-keys`, `--timeout`,
+  `--no-verify`, `--config`, `--deterministic`) and nothing is written. `--format json`
+  prints `{schema_version, id, provider, status, redacted, fix_plan}`. `--open` hands
+  an https revoke URL to the OS browser opener (new `internal/browser`, the only
+  process start besides git, argument slices only); TokenHound never contacts a
+  revoke or rotate host. Exit 0 when the plan was printed, 2 for usage and input
+  errors. The report package adds `report.RenderFix`.
 
 ### Changed
+
+- The `FixStep` shape changed from `{kind, text, url, command}` to the fix plan shape
+  above, and the library type alias `tokenhound.FixPlan` was renamed
+  `tokenhound.FixPlanResult` (the name `FixPlan` is now the function).
 
 - `dollars_method` in the Report now lists `formula`, `tier`, `tier_source`, `assumed`,
   `limit_per_min`, `limit_source`, `limit_unit`, `unit_price_usd`, `price_unit_size`,

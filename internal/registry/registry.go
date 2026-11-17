@@ -22,19 +22,32 @@ type Snapshot struct {
 	// MinBinaryVersion is the oldest TokenHound release that can read the snapshot.
 	// Exposed only; enforced by registry refresh.
 	MinBinaryVersion string `json:"min_binary_version"`
+	// Links are project links shown to users, for example in fix plans.
+	Links SnapshotLinks `json:"links"`
+}
+
+// SnapshotLinks are the project links of a snapshot. They are registry data, so a
+// maintainer can change them without a release.
+type SnapshotLinks struct {
+	// ScopeKeeper is the https URL of ScopeKeeper, the last step of every fix plan.
+	ScopeKeeper string `json:"scopekeeper"`
 }
 
 // Provider is one provider registry entry. Values returned by a Registry are deep
 // copies: changing them never changes the Registry.
 type Provider struct {
-	ID         string      `json:"id"`
-	Name       string      `json:"name"`
-	Aliases    []string    `json:"aliases,omitempty"`
-	Deprecated bool        `json:"deprecated,omitempty"`
-	DocsURL    string      `json:"docs_url"`
-	RevokeURL  string      `json:"revoke_url"`
-	RotateDoc  string      `json:"rotate_doc"`
-	UsageURL   string      `json:"usage_url"`
+	ID         string   `json:"id"`
+	Name       string   `json:"name"`
+	Aliases    []string `json:"aliases,omitempty"`
+	Deprecated bool     `json:"deprecated,omitempty"`
+	DocsURL    string   `json:"docs_url"`
+	RevokeURL  string   `json:"revoke_url"`
+	RotateDoc  string   `json:"rotate_doc"`
+	UsageURL   string   `json:"usage_url"`
+	// EnvVars are the conventional environment variable names of the key, one per
+	// credential part in part order for a multi-part credential; empty when the
+	// provider has no convention.
+	EnvVars    []string    `json:"env_vars,omitempty"`
 	Credential *Credential `json:"credential,omitempty"`
 	// Patterns keep the order of the YAML file.
 	Patterns []Pattern `json:"patterns"`
@@ -242,6 +255,7 @@ func Default() (*Registry, []Warning, error) {
 func (p Provider) clone() Provider {
 	c := p
 	c.Aliases = slices.Clone(p.Aliases)
+	c.EnvVars = slices.Clone(p.EnvVars)
 	if p.Credential != nil {
 		cr := *p.Credential
 		cr.Parts = slices.Clone(p.Credential.Parts)

@@ -133,12 +133,24 @@
     "fix_step": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "text"],
+      "required": ["n", "kind", "title"],
       "properties": {
-        "kind": {"type": "string"},
-        "text": {"type": "string"},
+        "n": {"type": "integer", "minimum": 1},
+        "kind": {"enum": ["revoke", "replace", "purge", "check_usage", "scopekeeper"]},
+        "title": {"type": "string"},
+        "detail": {"type": "string"},
         "url": {"type": "string"},
-        "command": {"type": "string"}
+        "command": {"type": "string"},
+        "locations": {"type": "array", "items": {"$ref": "#/$defs/location"}}
+      }
+    },
+    "credential_part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "redacted"],
+      "properties": {
+        "name": {"type": "string"},
+        "redacted": {"type": "string"}
       }
     },
     "fix_plan": {
@@ -160,6 +172,7 @@
         "also_matched_by": {"type": "array", "items": {"type": "string"}},
         "confidence": {"$ref": "#/$defs/confidence"},
         "redacted": {"type": "string"},
+        "credential_parts": {"type": "array", "items": {"$ref": "#/$defs/credential_part"}},
         "locations": {"type": "array", "items": {"$ref": "#/$defs/location"}},
         "suppressed": {"type": "boolean"},
         "suppression_reason": {"type": "string"},

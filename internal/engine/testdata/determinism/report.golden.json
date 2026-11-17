@@ -2,7 +2,7 @@
   "meta": {
     "schema_version": 1,
     "tool_version": "dev",
-    "registry_snapshot": "2026.11.13.4",
+    "registry_snapshot": "2026.11.17",
     "generated_at": "2026-11-11T12:00:00Z",
     "duration_ms": 0,
     "files_scanned": 18,
@@ -190,6 +190,101 @@
         "price_unit_size": 1000000,
         "model": "gpt-5",
         "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.openai.com/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "commit",
+                "path": "old/secret.txt",
+                "line": 1,
+                "column": 9,
+                "commit": "630df6c874c4b1cc7d1a5aee147e9b85ec71db96",
+                "author": "Alice Example",
+                "date": "2026-11-01T12:00:00Z"
+              },
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "surface",
+                "path": ".env",
+                "line": 1,
+                "column": 1,
+                "surface_id": "dotenv"
+              },
+              {
+                "target": {
+                  "kind": "machine",
+                  "id": "local",
+                  "visibility": "unknown"
+                },
+                "kind": "surface",
+                "path": "~/.zsh_history",
+                "line": 1,
+                "column": 1,
+                "surface_id": "shell-history-zsh",
+                "field": "commands[0]"
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "purge",
+            "title": "Purge the key from git history",
+            "detail": "Save these lines as tokenhound-purge-th_a99c85a5161f3dc8.txt:\nregex:sk\\-pro[\\-0-9A-Z_a-z]{46}TEST==>TOKENHOUND_REMOVED_openai\nThen run the command. Rewriting history needs a force-push, and every collaborator must re-clone.",
+            "command": "git filter-repo --replace-text tokenhound-purge-th_a99c85a5161f3dc8.txt",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "commit",
+                "path": "old/secret.txt",
+                "line": 1,
+                "column": 9,
+                "commit": "630df6c874c4b1cc7d1a5aee147e9b85ec71db96",
+                "author": "Alice Example",
+                "date": "2026-11-01T12:00:00Z"
+              }
+            ]
+          },
+          {
+            "n": 4,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.openai.com/usage"
+          },
+          {
+            "n": 5,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
       }
     },
     {
@@ -239,6 +334,61 @@
         "price_unit_size": 1000000,
         "model": "anthropic/claude-opus",
         "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://openrouter.ai/settings/keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENROUTER_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "staged.txt",
+                "line": 1,
+                "column": 10
+              },
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "staged",
+                "path": "staged.txt",
+                "line": 1,
+                "column": 10
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://openrouter.ai/activity"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
       }
     },
     {
@@ -304,6 +454,74 @@
         "price_unit_size": 1000000,
         "model": "claude-opus",
         "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.anthropic.com/settings/keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in ANTHROPIC_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "B.txt",
+                "line": 1,
+                "column": 6
+              },
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "a.txt",
+                "line": 1,
+                "column": 6
+              },
+              {
+                "target": {
+                  "kind": "machine",
+                  "id": "local",
+                  "visibility": "unknown"
+                },
+                "kind": "surface",
+                "path": "~/.claude/settings.json",
+                "line": 1,
+                "column": 1,
+                "surface_id": "claude-code",
+                "field": "env"
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.anthropic.com/settings/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
       }
     },
     {
@@ -343,6 +561,51 @@
         "price_unit_size": 1000000,
         "model": "grok-4",
         "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.x.ai/"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in XAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "notebook",
+                "path": "nb/analysis.ipynb",
+                "line": 2,
+                "column": 6,
+                "cell": 1
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.x.ai/"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
       }
     },
     {
@@ -393,6 +656,62 @@
         "price_unit_size": 1,
         "model": "meta-llama/Llama-3.3-70B-Instruct via inference providers",
         "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://huggingface.co/settings/tokens"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in HF_TOKEN.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "notebook",
+                "path": "nb/analysis.ipynb",
+                "line": 1,
+                "column": 1,
+                "cell": 1
+              },
+              {
+                "target": {
+                  "kind": "stdin",
+                  "id": "stdin",
+                  "visibility": "unknown"
+                },
+                "kind": "stdin",
+                "path": "-",
+                "line": 1,
+                "column": 13
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://huggingface.co/settings/billing"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
       }
     },
     {
@@ -447,6 +766,63 @@
         "price_unit_size": 1000000,
         "model": "deepseek-r1-distill-llama-70b",
         "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.groq.com/keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in GROQ_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "sub/dir/z.txt",
+                "line": 2,
+                "column": 5
+              },
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "surface",
+                "path": ".claude/settings.local.json",
+                "line": 1,
+                "column": 1,
+                "surface_id": "claude-code",
+                "field": "env"
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.groq.com/settings/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
       }
     },
     {
@@ -485,6 +861,50 @@
         "price_unit_size": 1000000,
         "model": "deepseek-reasoner",
         "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.deepseek.com/api_keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in DEEPSEEK_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "nb/broken.ipynb",
+                "line": 1,
+                "column": 31
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.deepseek.com/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
       }
     }
   ],

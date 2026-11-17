@@ -1,6 +1,9 @@
 package tokenhound
 
-import "github.com/aiagentpro/tokenhound/model"
+import (
+	"github.com/aiagentpro/tokenhound/internal/engine"
+	"github.com/aiagentpro/tokenhound/model"
+)
 
 // The Finding and Report model lives in package model, so internal packages can share
 // it without importing this package. Every exported model identifier is re-exported
@@ -37,10 +40,15 @@ type (
 	FirstSeen = model.FirstSeen
 	// DollarsMethod lists the inputs behind a dollars-at-risk figure.
 	DollarsMethod = model.DollarsMethod
-	// FixPlan is the ordered list of steps to contain a finding.
-	FixPlan = model.FixPlan
+	// FixPlanResult is the ordered list of steps to contain a finding (model.FixPlan),
+	// as FixPlan returns it.
+	FixPlanResult = model.FixPlan
 	// FixStep is one fix plan step.
 	FixStep = model.FixStep
+	// FixKind is the kind of a fix plan step.
+	FixKind = model.FixKind
+	// CredentialPart is the redacted form of one part of a multi-part credential.
+	CredentialPart = model.CredentialPart
 	// Finding is one unique credential with every place it was seen.
 	Finding = model.Finding
 	// TargetGrade is the grade of one target with the reasons that set it.
@@ -73,6 +81,15 @@ const (
 	SurfaceNotInstalled = model.SurfaceNotInstalled
 	SurfaceUnreadable   = model.SurfaceUnreadable
 	SurfaceNotVisited   = model.SurfaceNotVisited
+)
+
+// Fix step kinds, in plan order.
+const (
+	FixRevoke      = model.FixRevoke
+	FixReplace     = model.FixReplace
+	FixPurge       = model.FixPurge
+	FixCheckUsage  = model.FixCheckUsage
+	FixScopeKeeper = model.FixScopeKeeper
 )
 
 // Verification statuses.
@@ -178,3 +195,19 @@ const (
 
 // WarningCodes returns every documented warning code, sorted.
 func WarningCodes() []string { return model.WarningCodes() }
+
+// FixPlan returns the fix plan of f: f.FixPlan when it is set (every finding of a
+// Report has one), else the plan the scan would have built, from the embedded
+// registry. Both paths give identical plans for the same finding. It returns an
+// empty plan only when the embedded registry fails to load. It never makes a network
+// call and never reads key material.
+func FixPlan(f Finding) FixPlanResult {
+	if f.FixPlan != nil {
+		return *f.FixPlan
+	}
+	p, err := engine.BuildFixPlan(f)
+	if err != nil || p == nil {
+		return FixPlanResult{}
+	}
+	return *p
+}

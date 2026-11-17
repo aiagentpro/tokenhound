@@ -10,6 +10,7 @@ docs_url: https://langfuse.com/faq/all/where-are-langfuse-api-keys
 revoke_url: https://cloud.langfuse.com/
 rotate_doc: https://langfuse.com/faq/all/where-are-langfuse-api-keys
 usage_url: https://cloud.langfuse.com/
+env_vars: [LANGFUSE_SECRET_KEY, LANGFUSE_PUBLIC_KEY]
 
 credential:
   parts:

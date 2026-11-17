@@ -56,6 +56,10 @@ func fullReport() Report {
 			AlsoMatchedBy: []string{"openai.legacy-user-key"},
 			Confidence:    ConfidenceHigh,
 			Redacted:      "sk-pro...a1b2 (51)",
+			CredentialParts: []CredentialPart{
+				{Name: "access_key_id", Redacted: "sk-pro...a1b2 (51)"},
+				{Name: "secret_access_key", Redacted: "abcd...yz (16)"},
+			},
 			Locations: []Location{
 				{
 					Target: repo, Kind: LocationCommit, Path: "src/config.py", Line: 12, Column: 9,
@@ -91,8 +95,9 @@ func fullReport() Report {
 				CapUSDPerDay: ptr(USD(1000)), SpendAsOf: "2026-11-13",
 			},
 			FixPlan: &FixPlan{Steps: []FixStep{
-				{Kind: "revoke", Text: "Revoke the key.", URL: "https://platform.openai.com/api-keys"},
-				{Kind: "purge", Text: "Remove the key from history.", Command: "git filter-repo --path src/config.py --invert-paths"},
+				{N: 1, Kind: FixRevoke, Title: "Revoke the key", Detail: "Revoke the key.", URL: "https://platform.openai.com/api-keys"},
+				{N: 2, Kind: FixPurge, Title: "Remove the key from history", Command: "git filter-repo --path src/config.py --invert-paths",
+					Locations: []Location{{Target: repo, Kind: LocationCommit, Path: "src/config.py", Line: 3, Commit: "0123456789abcdef0123456789abcdef01234567"}}},
 			}},
 		}},
 		Warnings: []Warning{{Code: CodeReadFailed, Location: "src/broken.bin", DetailCode: "permission_denied"}},
@@ -528,5 +533,18 @@ func TestSurfacesCheckedMarshal(t *testing.T) {
 	}
 	if err := validateJSON(sch, b); err != nil {
 		t.Errorf("does not validate: %v", err)
+	}
+}
+
+func TestFixKindValid(t *testing.T) {
+	for _, k := range []FixKind{FixRevoke, FixReplace, FixPurge, FixCheckUsage, FixScopeKeeper} {
+		if !k.Valid() {
+			t.Errorf("%q not valid", k)
+		}
+	}
+	for _, k := range []FixKind{"", "rotate", "Revoke"} {
+		if k.Valid() {
+			t.Errorf("%q valid", k)
+		}
 	}
 }

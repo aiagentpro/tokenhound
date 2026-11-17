@@ -93,7 +93,7 @@ func fixtureRegistry(t *testing.T) *registry.Registry {
 		t.Fatalf("read embedded spend schema: %v", err)
 	}
 	fsys := fstest.MapFS{
-		"snapshot.yaml":        {Data: []byte("snapshot_version: \"2026.11.13\"\nschema_version: 1\nmin_binary_version: \"0.1.0\"\n")},
+		"snapshot.yaml":        {Data: []byte("snapshot_version: \"2026.11.13\"\nschema_version: 1\nmin_binary_version: \"0.1.0\"\nlinks:\n  scopekeeper: https://github.com/aiagentpro/scopekeeper\n")},
 		"schema/provider.json": {Data: schema},
 		"schema/spend.json":    {Data: spendSchema},
 		"spend/alpha.yaml":     {Data: []byte(fixtureSpend)},
@@ -125,7 +125,14 @@ func testDeps(loader func() (*registry.Registry, []registry.Warning, error)) dep
 		scan:          offlineScan,
 		lookupEnv:     func(string) (string, bool) { return "", false },
 		userConfigDir: func() (string, error) { return "", errNoUserDir },
+		openURL:       noBrowser,
 	}
+}
+
+// noBrowser is the openURL of testDeps: a test that reaches the browser opener
+// without injecting a fake fails loudly instead of launching a browser.
+func noBrowser(url string) error {
+	panic("test reached the browser opener without a fake openURL: " + url)
 }
 
 // offlineScan is the scan seam of tests: it forces verification off, so no test can

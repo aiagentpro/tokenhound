@@ -1,0 +1,95 @@
+{
+  "schema_version": 1,
+  "id": "th_0123456789abcdef",
+  "provider": "openai",
+  "status": "live",
+  "redacted": "sk-pro...TEST (56)",
+  "fix_plan": {
+    "steps": [
+      {
+        "n": 1,
+        "kind": "revoke",
+        "title": "Revoke the key",
+        "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+        "url": "https://platform.openai.com/api-keys"
+      },
+      {
+        "n": 2,
+        "kind": "replace",
+        "title": "Replace the key everywhere it is used",
+        "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+        "locations": [
+          {
+            "target": {
+              "kind": "repo",
+              "id": "fixture-repo",
+              "visibility": "unknown"
+            },
+            "kind": "file",
+            "path": ".env",
+            "line": 3
+          },
+          {
+            "target": {
+              "kind": "repo",
+              "id": "fixture-repo",
+              "visibility": "unknown"
+            },
+            "kind": "commit",
+            "path": ".env",
+            "line": 3,
+            "commit": "8c1e2f0",
+            "author": "dev",
+            "date": "1970-01-01T00:00:00Z"
+          },
+          {
+            "target": {
+              "kind": "stdin",
+              "id": "stdin",
+              "visibility": "unknown"
+            },
+            "kind": "stdin",
+            "path": "-",
+            "line": 2
+          }
+        ]
+      },
+      {
+        "n": 3,
+        "kind": "purge",
+        "title": "Purge the key from git history",
+        "detail": "Save these lines as tokenhound-purge-th_0123456789abcdef.txt:\nregex:sk\\-pro[\\-0-9A-Z_a-z]{46}TEST==>TOKENHOUND_REMOVED_openai\nThen run the command. Rewriting history needs a force-push, and every collaborator must re-clone.\nOr remove the whole file from history:\ngit filter-repo --invert-paths --path .env",
+        "command": "git filter-repo --replace-text tokenhound-purge-th_0123456789abcdef.txt",
+        "locations": [
+          {
+            "target": {
+              "kind": "repo",
+              "id": "fixture-repo",
+              "visibility": "unknown"
+            },
+            "kind": "commit",
+            "path": ".env",
+            "line": 3,
+            "commit": "8c1e2f0",
+            "author": "dev",
+            "date": "1970-01-01T00:00:00Z"
+          }
+        ]
+      },
+      {
+        "n": 4,
+        "kind": "check_usage",
+        "title": "Check usage for abuse",
+        "detail": "Look for usage you do not recognize since the key was first exposed.",
+        "url": "https://platform.openai.com/usage"
+      },
+      {
+        "n": 5,
+        "kind": "scopekeeper",
+        "title": "Replace the raw key with a ScopeKeeper credential",
+        "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+        "url": "https://github.com/aiagentpro/scopekeeper"
+      }
+    ]
+  }
+}

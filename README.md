@@ -42,6 +42,9 @@ tokenhound scan --staged               # also the staged changes (see docs/git.m
 tokenhound scan --format json          # the JSON Report on stdout, summary on stderr
 tokenhound scan --format json -o r.json             # the JSON Report to a file
 tokenhound scan --format json,terminal -o reports   # reports/tokenhound.json, summary on stdout
+tokenhound fix th_3f9a0c1d2e4b5a69     # the fix plan of one finding (re-scans .; add a path or scan flags)
+tokenhound fix <id> --from r.json      # the fix plan from a saved JSON Report, no scan, no network
+tokenhound fix <id> --open             # also open the revoke page in your browser
 tokenhound version                     # version, build and registry snapshot
 tokenhound providers                   # providers and detectors this binary knows
 tokenhound providers --format json     # the same as JSON
@@ -65,6 +68,17 @@ lines. Colour follows a TTY and is off for `NO_COLOR`, `TERM=dumb`, `--no-color`
 overall grade is the worst: F for a live key over `grade.f_threshold_usd_per_day`
 (default 500) of dollars at risk per day or in a public target, D for any live key, C
 for an unverified high-confidence key, B for any other finding, A for none.
+
+`tokenhound fix <id> [path|-]` prints one finding's fix plan: a header (status,
+provider, redacted key, dollars per day), a `How:` line showing the dollars
+arithmetic, and the numbered steps (revoke, replace, purge, check usage, ScopeKeeper)
+with each command on its own line, ready to paste. The finding comes from a saved
+Report (`--from r.json`, `-` for standard input; validated against the report schema)
+or from a new scan of path with the same scan flags, which writes nothing.
+`--format json` prints `{schema_version, id, provider, status, redacted, fix_plan}`.
+TokenHound never revokes a key and never contacts a revoke page: `--open` only hands
+the https revoke URL to your OS browser. `fix` exits 0 when the plan was printed and
+2 for a bad or unknown id or an unreadable, invalid or newer `--from` file.
 
 `scan` exit codes: `0` no unsuppressed finding matched `fail_on` (by default, no live
 key) and no warning matched `fail_on.warnings`, `1` at least one did, `2` a usage

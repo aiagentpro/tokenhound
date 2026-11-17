@@ -48,11 +48,12 @@ linters:
         - pattern: ^httputil\.(ReverseProxy|NewSingleHostReverseProxy)$
           pkg: ^net/http/httputil$
           msg: "[AD-7 dial] network connections are opened only in internal/netx"
-        # Only internal/gitx runs processes (git), and tools/ for dev tooling. Everything
-        # else stays out so no stage can shell out.
+        # Only internal/gitx runs processes (git), internal/browser starts the OS
+        # browser opener for `fix --open`, and tools/ holds dev tooling. Everything else
+        # stays out so no stage can shell out.
         - pattern: ^exec\.(Command|CommandContext)$
           pkg: ^os/exec$
-          msg: "[AD-14 exec] processes are started only in internal/gitx and tools"
+          msg: "[AD-14 exec] processes are started only in internal/gitx, internal/browser and tools"
         # AD-3 text hygiene: foreign error text never reaches warnings or logs.
         # Matches err.Error() on the error interface and on concrete *Error types.
         - pattern: ^(error|[A-Za-z0-9_]+\.[A-Za-z0-9_]*Error)\.Error$
@@ -367,7 +368,7 @@ linters:
       - path: ^internal/netx/
         linters: [forbidigo]
         text: "AD-7 "
-      - path: ^(internal/gitx|tools)/
+      - path: ^(internal/gitx|internal/browser|tools)/
         linters: [forbidigo]
         text: "AD-14 exec"
       - path: ^internal/warnx/

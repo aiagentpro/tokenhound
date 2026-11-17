@@ -148,16 +148,21 @@ func firstLocation(f tokenhound.Finding) string {
 	if len(f.Locations) == 0 {
 		return "-"
 	}
-	l := f.Locations[0]
+	s := locationText(f.Locations[0])
+	if n := len(f.Locations) - 1; n > 0 {
+		s += " +" + strconv.Itoa(n) + " more"
+	}
+	return s
+}
+
+// locationText is "path:line" of l ("stdin" for standard input), ASCII only.
+func locationText(l tokenhound.Location) string {
 	s := ascii(l.Path)
 	if l.Kind == tokenhound.LocationStdin && l.Path == "-" {
 		s = "stdin"
 	}
 	if l.Line > 0 {
 		s += ":" + strconv.Itoa(l.Line)
-	}
-	if n := len(f.Locations) - 1; n > 0 {
-		s += " +" + strconv.Itoa(n) + " more"
 	}
 	return s
 }

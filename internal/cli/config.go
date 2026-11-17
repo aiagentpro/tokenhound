@@ -75,12 +75,19 @@ func (a *app) loadConfig(cmd *cobra.Command, args []string) error {
 	return nil
 }
 
-// configRoot is the project root of this run.
+// configRoot is the project root of this run: the path of `scan <path>` or
+// `fix <id> <path>`, else "" (the working directory).
 func configRoot(cmd *cobra.Command, args []string) string {
-	if cmd.Name() != "scan" || len(args) != 1 || args[0] == stdinPath {
+	var p string
+	switch {
+	case cmd.Name() == "scan" && len(args) == 1:
+		p = args[0]
+	case cmd.Name() == "fix" && len(args) == 2:
+		p = args[1]
+	}
+	if p == "" || p == stdinPath {
 		return ""
 	}
-	p := args[0]
 	if info, err := os.Stat(p); err == nil && !info.IsDir() {
 		return filepath.Dir(p)
 	}

@@ -125,7 +125,14 @@ func testDeps(loader func() (*registry.Registry, []registry.Warning, error)) dep
 		scan:          offlineScan,
 		lookupEnv:     func(string) (string, bool) { return "", false },
 		userConfigDir: func() (string, error) { return "", errNoUserDir },
+		openURL:       noBrowser,
 	}
+}
+
+// noBrowser is the openURL of testDeps: a test that reaches the browser opener
+// without injecting a fake fails loudly instead of launching a browser.
+func noBrowser(url string) error {
+	panic("test reached the browser opener without a fake openURL: " + url)
 }
 
 // offlineScan is the scan seam of tests: it forces verification off, so no test can

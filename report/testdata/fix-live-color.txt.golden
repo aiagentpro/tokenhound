@@ -1,0 +1,30 @@
+[31mLIVE[0m  OpenAI  sk-pro...TEST (56)  $2,880/day
+How: 200,000 tokens/min x $10 per 1,000,000 tokens x 1,440 = $2,880/day (tier-1, verified)
+
+1. Revoke the key
+   Revoke the key now, before anything else. TokenHound never revokes keys itself.
+   https://platform.openai.com/api-keys
+
+2. Replace the key everywhere it is used
+   Create a new key and update every location below.
+   Store it in OPENAI_API_KEY.
+   - .env:3
+   - .env:3
+   - stdin:2
+
+3. Purge the key from git history
+   Save these lines as tokenhound-purge-th_0123456789abcdef.txt:
+regex:sk\-pro[\-0-9A-Z_a-z]{46}TEST==>TOKENHOUND_REMOVED_openai
+   Then run the command. Rewriting history needs a force-push, and every collaborator must re-clone.
+   Or remove the whole file from history:
+git filter-repo --invert-paths --path .env
+   - .env:3
+git filter-repo --replace-text tokenhound-purge-th_0123456789abcdef.txt
+
+4. Check usage for abuse
+   Look for usage you do not recognize since the key was first exposed.
+   https://platform.openai.com/usage
+
+5. Replace the raw key with a ScopeKeeper credential
+   Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.
+   https://github.com/aiagentpro/scopekeeper

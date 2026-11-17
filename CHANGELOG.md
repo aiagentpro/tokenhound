@@ -191,6 +191,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tokenhound.FixPlan(f)`, `FixKind` and its constants, and `CredentialPart`.
   Multi-part findings carry `credential_parts` (part name and redacted form). Providers
   gain the optional `env_vars` field.
+- `tokenhound fix <id> [path|-]`: prints the fix plan of one finding with a header
+  (status word, provider, redacted key, dollars per day), a `How:` line for metered
+  dollars figures (limit x price x 1,440, cap and tier source) and the numbered steps,
+  commands flush left on their own lines. `--from <file|->` reads a saved Report
+  (bounded to 64 MiB, checked for `meta.schema_version` and validated against
+  `docs/schema/report.v1.json`) without scanning or any network call; without it, the
+  path is re-scanned through the public API with the scan flags (`--history`,
+  `--since`, `--staged`, `--include-ignored`, `--include-test-keys`, `--timeout`,
+  `--no-verify`, `--config`, `--deterministic`) and nothing is written. `--format json`
+  prints `{schema_version, id, provider, status, redacted, fix_plan}`. `--open` hands
+  an https revoke URL to the OS browser opener (new `internal/browser`, the only
+  process start besides git, argument slices only); TokenHound never contacts a
+  revoke or rotate host. Exit 0 when the plan was printed, 2 for usage and input
+  errors. The report package adds `report.RenderFix`.
 
 ### Changed
 

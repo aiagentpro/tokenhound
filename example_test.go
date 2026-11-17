@@ -81,7 +81,15 @@ func setupExampleFixture(tb *mainTB) error {
 	if err := os.WriteFile(filepath.Join(project, ".env"), []byte("OPENAI_API_KEY="+projectKey+"\n"), 0o600); err != nil {
 		return err
 	}
-	for _, name := range []string{"HOME", "USERPROFILE"} {
+	// On Windows surfaces also resolve %APPDATA% and %LOCALAPPDATA%: keep them in the
+	// fixture home so no real profile file is read.
+	fixtureEnv := map[string]string{
+		"HOME":         home,
+		"USERPROFILE":  home,
+		"APPDATA":      filepath.Join(home, "AppData", "Roaming"),
+		"LOCALAPPDATA": filepath.Join(home, "AppData", "Local"),
+	}
+	for _, name := range []string{"HOME", "USERPROFILE", "APPDATA", "LOCALAPPDATA"} {
 		old, had := os.LookupEnv(name)
 		tb.Cleanup(func() {
 			if had {
@@ -90,7 +98,7 @@ func setupExampleFixture(tb *mainTB) error {
 				_ = os.Unsetenv(name)
 			}
 		})
-		if err := os.Setenv(name, home); err != nil {
+		if err := os.Setenv(name, fixtureEnv[name]); err != nil {
 			return err
 		}
 	}

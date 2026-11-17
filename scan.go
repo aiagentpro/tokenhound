@@ -2,11 +2,15 @@ package tokenhound
 
 import (
 	"context"
+	"crypto/x509"
 	"errors"
 	"fmt"
 	"io"
+	"math"
+	"net/url"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/aiagentpro/tokenhound/internal/engine"
@@ -147,7 +151,7 @@ func History(repo string, opts HistoryOptions) Source {
 
 // Since scans the added lines of the commits reachable from HEAD but not from ref in
 // the git repository at repo: the same Source as History(repo, HistoryOptions{Since:
-// ref}). Scan returns ErrInvalidRef when ref is not acceptable or does not resolve to
+// ref}). An empty ref, as in History, means every commit of every ref. Scan returns ErrInvalidRef when ref is not acceptable or does not resolve to
 // a commit.
 func Since(repo, ref string) Source { return History(repo, HistoryOptions{Since: ref}) }
 
@@ -315,7 +319,31 @@ func validate(opts Options) error {
 			return fmt.Errorf("%w: %s is negative", ErrInvalidOptions, n.field)
 		}
 	}
+	if t := opts.Grade.FThresholdUSDPerDay; math.IsNaN(t) || math.IsInf(t, 0) {
+		return fmt.Errorf("%w: Grade.FThresholdUSDPerDay is not finite", ErrInvalidOptions)
+	}
+	// The network rules mirror internal/netx, so a bad value fails here and not later
+	// in the verify stage with an error that does not match ErrInvalidOptions.
+	if len(opts.Network.CABundle) > 0 && !x509.NewCertPool().AppendCertsFromPEM(opts.Network.CABundle) {
+		return fmt.Errorf("%w: Network.CABundle has no PEM certificate", ErrInvalidOptions)
+	}
+	if !validProxy(opts.Network.HTTPSProxy) {
+		return fmt.Errorf("%w: Network.HTTPSProxy is not a valid proxy URL", ErrInvalidOptions)
+	}
 	return nil
+}
+
+// validProxy reports whether internal/netx accepts raw as a proxy URL: empty, or an
+// http or https URL with a host, where a bare host:port means http.
+func validProxy(raw string) bool {
+	if raw == "" {
+		return true
+	}
+	if !strings.Contains(raw, "://") {
+		raw = "http://" + raw
+	}
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "http" || u.Scheme == "https") && u.Hostname() != ""
 }
 
 // cloneBaseline copies b so the scan never shares the caller's slice.

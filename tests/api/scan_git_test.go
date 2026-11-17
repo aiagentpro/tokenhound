@@ -13,6 +13,7 @@ import (
 
 	"github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/gitx/gitxtest"
+	"github.com/aiagentpro/tokenhound/internal/netx/netxtest"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
@@ -257,7 +258,7 @@ func TestCAFileRemovedAfterScan(t *testing.T) {
 	r.Commit("one", "A", gitDay0)
 	scanGit(t, tokenhound.Options{
 		Sources: []tokenhound.Source{tokenhound.History(r.Dir, tokenhound.HistoryOptions{})},
-		Network: tokenhound.NetworkOptions{CABundle: []byte("not a real bundle")},
+		Network: tokenhound.NetworkOptions{CABundle: netxtest.NewCA(t).PEM()},
 	})
 	deadline := time.Now().Add(5 * time.Second)
 	for {

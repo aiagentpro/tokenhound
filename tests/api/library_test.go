@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -43,6 +44,13 @@ func TestInvalidOptions(t *testing.T) {
 		{"archive depth", tokenhound.Options{Sources: ok, Limits: tokenhound.Limits{ArchiveMaxDepth: -1}}, nil, "Limits.ArchiveMaxDepth"},
 		{"archive entries", tokenhound.Options{Sources: ok, Limits: tokenhound.Limits{ArchiveMaxEntries: -1}}, nil, "Limits.ArchiveMaxEntries"},
 		{"decode depth", tokenhound.Options{Sources: ok, Limits: tokenhound.Limits{DecodeMaxDepth: -1}}, nil, "Limits.DecodeMaxDepth"},
+		{"grade NaN", tokenhound.Options{Sources: ok, Grade: tokenhound.GradeOptions{FThresholdUSDPerDay: math.NaN()}}, nil, "Grade.FThresholdUSDPerDay"},
+		{"grade Inf", tokenhound.Options{Sources: ok, Grade: tokenhound.GradeOptions{FThresholdUSDPerDay: math.Inf(1)}}, nil, "Grade.FThresholdUSDPerDay"},
+		{"grade -Inf", tokenhound.Options{Sources: ok, Grade: tokenhound.GradeOptions{FThresholdUSDPerDay: math.Inf(-1)}}, nil, "Grade.FThresholdUSDPerDay"},
+		{"ca bundle", tokenhound.Options{Sources: ok, Network: tokenhound.NetworkOptions{CABundle: []byte(secretish)}}, nil, "Network.CABundle"},
+		{"proxy scheme", tokenhound.Options{Sources: ok, Network: tokenhound.NetworkOptions{HTTPSProxy: "socks5://" + secretish + "@proxy.example:1080"}}, nil, "Network.HTTPSProxy"},
+		{"proxy host", tokenhound.Options{Sources: ok, Network: tokenhound.NetworkOptions{HTTPSProxy: "http://" + secretish + "@:8080"}}, nil, "Network.HTTPSProxy"},
+		{"proxy parse", tokenhound.Options{Sources: ok, Network: tokenhound.NetworkOptions{HTTPSProxy: "http://" + secretish + "@[::1"}}, nil, "Network.HTTPSProxy"},
 		{"ignore rule", tokenhound.Options{Sources: ok, Ignore: []tokenhound.IgnoreRule{{Kind: "regex", Pattern: secretish, Scope: tokenhound.IgnoreScopeProject}}}, tokenhound.ErrInvalidIgnoreRule, ""},
 		{"baseline", tokenhound.Options{Sources: ok, Baseline: &tokenhound.Baseline{SchemaVersion: 1, Findings: []tokenhound.BaselineFinding{{ID: secretish}}}}, tokenhound.ErrInvalidBaseline, ""},
 	}
@@ -355,6 +363,10 @@ func TestAgentSurfacesIsMachineSurfaces(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	// On Windows surfaces also resolve %APPDATA% and %LOCALAPPDATA%: keep them in the
+	// fixture so no real profile file is read.
+	t.Setenv("APPDATA", filepath.Join(home, "AppData", "Roaming"))
+	t.Setenv("LOCALAPPDATA", filepath.Join(home, "AppData", "Local"))
 	if err := os.WriteFile(filepath.Join(home, ".zsh_history"), []byte("export OPENAI_API_KEY="+gitKey(t, "openai", 81)+"\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}

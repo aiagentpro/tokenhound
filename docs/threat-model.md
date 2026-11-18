@@ -99,27 +99,30 @@ then. Until then no verb makes a registry network call.
 
 ## B5: Agent hook stdin
 
-`tokenhound hook run` reads the agent's pre-tool JSON from stdin (AD-18). The adapter
-and its golden tests (Story 3.3, `internal/hook`) are not in this tree yet; see
-[Evidence pending the Epic 3 merge](#evidence-pending-the-epic-3-merge). The rows
-below cite the stdin and redaction guards the hook is built on.
+`tokenhound hook run` reads the agent's pre-tool JSON from stdin (AD-18). The shared
+policy and the Claude Code adapter live in `internal/hook` (Story 3.3) with per-agent
+protocol golden tests; the rows below also cite the stdin and redaction guards the
+hook is built on.
 
 | ID | STRIDE | Threat | Mitigation | Evidence |
 | --- | --- | --- | --- | --- |
 | B5.1 | D | An agent sends an endless or huge payload and the hook stalls the agent. | AD-11 and AD-18: stdin reads are size-bounded and stop at the deadline with partial results. | `test:internal/source/stdin.TestMaxBytes`, `test:internal/source/stdin.TestBlockingReaderStopsAtDeadline`, `test:internal/cli.TestScanTimeoutPartialResults` |
 | B5.2 | I | The block message shown to the agent, and so to the model provider, contains the key. | AD-3 and AD-18: hook output is built from the redacted Report only. | `test:internal/cli.TestLeakEveryOutput`, `test:internal/secret.TestEveryPrintPath`, `lint:AD-3 reveal` |
 | B5.3 | E | The hook bypasses the public API and grows its own detection rules that disagree with the CLI. | AD-13: front doors call `tokenhound.Scan` and never import the engine or stages. | `lint:front-doors-use-public-api`, `lint:only-engine-imports-stages` |
+| B5.4 | T | Malformed or hostile hook JSON crashes the adapter or is read as allow. | AD-18: per-agent protocol golden tests for allow, block and error; `hook.on_error` defaults to `warn-allow`. | `test:internal/hook.TestClaudeCodeInvalidPayloads`, `test:internal/hook.TestClaudeCodeProtocol`, `test:internal/hook.TestRunOutcomes` |
+| B5.5 | T | Inline `tokenhound:allow` in proposed content silences the hook. | AD-18: `hook run` does not honour inline allow. | `test:internal/hook.TestScanOptions` |
 
 ## B6: MCP clients
 
 `tokenhound mcp` serves scan, verify status, fix plan and report tools to an MCP
-client (Story 3.8, `internal/mcpserver`), which is not in this tree yet; see
-[Evidence pending the Epic 3 merge](#evidence-pending-the-epic-3-merge).
+client (Story 3.8, `internal/mcpserver`).
 
 | ID | STRIDE | Threat | Mitigation | Evidence |
 | --- | --- | --- | --- | --- |
-| B6.1 | I | A tool result puts a full key into the model's context, transcript and provider logs. | AD-3: MCP output renders from the redacted Report; the leak test covers MCP config surfaces today and every MCP tool once Story 3.8 merges. | `test:internal/engine.TestLeakNotebookAndMCPScan`, `test:internal/cli.TestLeakEveryOutput`, `lint:AD-3 reveal` |
+| B6.1 | I | A tool result puts a full key into the model's context, transcript and provider logs. | AD-3: MCP output renders from the redacted Report; the leak tests cover MCP config surfaces and every MCP tool. | `test:internal/engine.TestLeakNotebookAndMCPScan`, `test:internal/mcpserver.TestLeakMCP`, `test:internal/cli.TestLeakEveryOutput`, `lint:AD-3 reveal` |
 | B6.2 | E | An MCP server grows a second scan path that skips suppression or trust tiers. | AD-13 and AD-23: the server calls the public API and keeps only the last Report in memory. | `lint:front-doors-use-public-api` |
+| B6.3 | I | An MCP tool result or error carries key material or foreign error text. | AD-3: MCP leak test over every tool; errors are fixed lines that never echo client input. | `test:internal/mcpserver.TestLeakMCP`, `test:internal/mcpserver.TestUnknownToolNotEchoed` |
+| B6.4 | E | A client scans outside the roots it was granted. | AD-23 and AD-24: scans are confined to the client roots. | `test:internal/mcpserver.TestRoots`, `test:internal/mcpserver.TestGitTopOutsideRoots`, `test:internal/mcpserver.TestSessionsIsolated` |
 
 ## B7: Release supply chain
 
@@ -138,15 +141,3 @@ client (Story 3.8, `internal/mcpserver`), which is not in this tree yet; see
 
 SLSA provenance (`actions/attest` in an isolated reusable workflow, AD-27) ships with
 Story 5.16; `gh attestation verify` applies from then.
-
-## Evidence pending the Epic 3 merge
-
-These mitigations exist on the Epic 3 branch and are not yet in this tree. When it
-merges, move each into its boundary table above with `test:` references.
-
-| Boundary | Threat | Mitigation | Evidence to cite after the merge |
-| --- | --- | --- | --- |
-| B5 | Malformed or hostile hook JSON crashes the adapter or is read as allow. | AD-18: per-agent protocol golden tests for allow, block and error; `hook.on_error` defaults to `warn-allow`. | `internal/hook` TestClaudeCodeInvalidPayloads, TestClaudeCodeProtocol, TestRunOutcomes |
-| B5 | Inline `tokenhound:allow` in proposed content silences the hook. | AD-18: `hook run` does not honour inline allow. | `internal/hook` TestScanOptions |
-| B6 | An MCP tool result or error carries key material or foreign error text. | AD-3: MCP leak test over every tool. | `internal/mcpserver` TestLeakMCP, TestUnknownToolNotEchoed |
-| B6 | A client scans outside the roots it was granted. | AD-23 and AD-24: scans are confined to the client roots. | `internal/mcpserver` TestRoots, TestGitTopOutsideRoots, TestSessionsIsolated |

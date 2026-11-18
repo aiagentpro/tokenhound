@@ -10,6 +10,7 @@ docs_url: https://docs.aws.amazon.com/IAM/latest/UserGuide/id_credentials_access
 revoke_url: https://console.aws.amazon.com/iam/home#/security_credentials
 rotate_doc: https://docs.aws.amazon.com/IAM/latest/UserGuide/id-credentials-access-keys-update.html
 usage_url: https://console.aws.amazon.com/billing/home
+env_vars: [AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY]
 
 credential:
   parts:

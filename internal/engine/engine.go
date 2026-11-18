@@ -56,6 +56,8 @@ const (
 	ScopeMachine = source.ScopeMachine
 	// ScopeProject reads project-tier agent files below the scan root.
 	ScopeProject = source.ScopeProject
+	// ScopeFiles reads exactly SourceSpec.Files with one surface's parser.
+	ScopeFiles = source.ScopeFiles
 )
 
 // DefaultToolVersion is Meta.ToolVersion when Config.ToolVersion is empty.
@@ -70,18 +72,29 @@ type SourceSpec struct {
 	// Since limits a git-history source to commits reachable from HEAD but not from
 	// this ref (empty: the whole history).
 	Since string
+	// Until is the tip of a git-history source (empty: HEAD, or every ref when Since
+	// is empty and ExcludeRemotes is false).
+	Until string
+	// ExcludeRemotes leaves out commits reachable from refs/remotes/* (git-history).
+	ExcludeRemotes bool
 	// Name is the display name of a stream source ("-" when empty).
 	Name string
 	// Reader is the stream of a stream source.
 	Reader io.Reader
 	// FS replaces the operating system file system of an fs source (tests only).
 	FS fs.FS
-	// Scope is ScopeMachine or ScopeProject (surface source).
+	// Scope is ScopeMachine, ScopeProject or ScopeFiles (surface source).
 	Scope string
+	// SurfaceID is the registry surface whose parser reads Files (ScopeFiles).
+	SurfaceID string
+	// Files are the files of a ScopeFiles surface source.
+	Files []string
 	// Home is the home directory of a machine surface scan; empty means the OS home.
 	Home string
 	// Root is the scan root of a project surface scan; empty means Path.
 	Root string
+	// TargetID is the target id of a stream source; empty means "stdin".
+	TargetID string
 }
 
 // Adapters names the adapter of each stage. Empty fields select the defaults.
@@ -97,7 +110,7 @@ var defaults = Adapters{
 	Verify:   verify.Off,
 	Enrich:   enrich.Spend,
 	Grade:    grade.Default,
-	FixPlan:  fixplan.Noop,
+	FixPlan:  fixplan.Default,
 }
 
 // Config configures one scan.
@@ -105,6 +118,12 @@ type Config struct {
 	Sources []SourceSpec
 	// IncludeTestKeys keeps findings from generated test keys unsuppressed.
 	IncludeTestKeys bool
+	// Ignore are the ignore rules the suppress stage applies; an invalid rule makes
+	// Start return ErrIgnoreRule.
+	Ignore []model.IgnoreRule
+	// Baseline is the accepted set of findings the suppress stage compares final ids
+	// with (nil: no comparison); an invalid one makes Start return ErrBaseline.
+	Baseline *model.Baseline
 	// Timeout stops the scan and returns partial results; 0 means no timeout.
 	Timeout time.Duration
 	// Deterministic pins Meta.GeneratedAt to the Unix epoch and DurationMS to 0.
@@ -143,6 +162,11 @@ type Config struct {
 	VerifyMaxConcurrency int
 	// VerifyTimeout bounds one verify call (0: the verifier default, 10s).
 	VerifyTimeout time.Duration
+	// VerifyDeadline bounds all verification from the start of the scan (0: none);
+	// findings not verified by then are unknown with status_reason deadline.
+	VerifyDeadline time.Duration
+	// NoInlineAllow makes inline tokenhound:allow markers suppress nothing.
+	NoInlineAllow bool
 	// Network is the transport configuration of the verify client (proxy, CA bundle,
 	// and the DialAddrs test hook, which only tests set).
 	Network netx.Config
@@ -163,6 +187,10 @@ var (
 	ErrUnknownAdapter = errors.New("engine: unknown adapter")
 	// ErrRegistry: the embedded registry failed to load.
 	ErrRegistry = errors.New("engine: registry failed to load")
+	// ErrIgnoreRule: an ignore rule in Config.Ignore is invalid.
+	ErrIgnoreRule = errors.New("engine: invalid ignore rule")
+	// ErrBaseline: Config.Baseline is invalid.
+	ErrBaseline = errors.New("engine: invalid baseline")
 )
 
 // loadDefaultRegistry loads the embedded registry when Config.Registry is nil.
@@ -240,8 +268,10 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 		}
 		s, err := f(source.Spec{
 			Path: spec.Path, Name: spec.Name, Reader: spec.Reader, FS: spec.FS, MaxBytes: cfg.MaxFileBytes,
-			Scope: spec.Scope, Home: spec.Home, Root: spec.Root, Registry: r.reg,
-			IncludeIgnored: cfg.IncludeIgnored, Since: spec.Since, GitConfig: cfg.Git, Share: share,
+			Scope: spec.Scope, Home: spec.Home, Root: spec.Root, TargetID: spec.TargetID, Registry: r.reg,
+			SurfaceID: spec.SurfaceID, Files: spec.Files,
+			IncludeIgnored: cfg.IncludeIgnored, Since: spec.Since, Until: spec.Until,
+			ExcludeRemotes: spec.ExcludeRemotes, GitConfig: cfg.Git, Share: share,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("%w: source %d: %w", ErrSource, i, err)
@@ -254,6 +284,14 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 	}
 	go r.run(ctx)
 	return r, nil
+}
+
+// verifyDeadline is the absolute verification deadline, or the zero time for none.
+func (r *Run) verifyDeadline() time.Time {
+	if r.cfg.VerifyDeadline <= 0 {
+		return time.Time{}
+	}
+	return r.started.Add(r.cfg.VerifyDeadline)
 }
 
 // verifyDefault is the verify adapter used when Adapters.Verify is empty.
@@ -300,8 +338,17 @@ func (r *Run) buildStages() error {
 	}
 	if r.st.supp, err = lookup("suppress", pick(a.Suppress, defaults.Suppress), suppress.Lookup,
 		func(f suppress.Factory) (suppress.Suppressor, error) {
-			return f(suppress.Options{IncludeTestKeys: r.cfg.IncludeTestKeys})
+			return f(suppress.Options{
+				IncludeTestKeys: r.cfg.IncludeTestKeys, Rules: r.cfg.Ignore, Baseline: r.cfg.Baseline,
+				NoInlineAllow: r.cfg.NoInlineAllow,
+			})
 		}); err != nil {
+		if errors.Is(err, suppress.ErrInvalidRule) {
+			return fmt.Errorf("%w: %w", ErrIgnoreRule, err)
+		}
+		if errors.Is(err, suppress.ErrInvalidBaseline) {
+			return fmt.Errorf("%w: %w", ErrBaseline, err)
+		}
 		return err
 	}
 	r.st.verifierOff = pick(a.Verify, r.verifyDefault()) == verify.Off
@@ -310,6 +357,7 @@ func (r *Run) buildStages() error {
 			return f(verify.Options{
 				Registry: r.reg, Network: r.cfg.Network, AllowHosts: r.cfg.AllowHosts,
 				Timeout: r.cfg.VerifyTimeout, MaxConcurrency: r.cfg.VerifyMaxConcurrency,
+				Deadline: r.verifyDeadline(),
 			})
 		}); err != nil {
 		return err
@@ -325,8 +373,21 @@ func (r *Run) buildStages() error {
 		return err
 	}
 	r.st.planner, err = lookup("fixplan", pick(a.FixPlan, defaults.FixPlan), fixplan.Lookup,
-		func(f fixplan.Factory) (fixplan.FixPlanner, error) { return f(fixplan.Options{}) })
+		func(f fixplan.Factory) (fixplan.FixPlanner, error) { return f(fixplan.Options{Registry: r.reg}) })
 	return err
+}
+
+// BuildFixPlan returns the fix plan of f built with the embedded registry: the same
+// plan the default fixplan stage sets during a scan.
+func BuildFixPlan(f model.Finding) (*model.FixPlan, error) {
+	reg, _, err := loadDefaultRegistry()
+	if err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrRegistry, err)
+	}
+	if reg == nil {
+		return nil, ErrRegistry
+	}
+	return fixplan.Build(f, reg), nil
 }
 
 type chunkItem struct {
@@ -471,8 +532,33 @@ func (r *Run) run(parent context.Context) {
 		close(cands)
 	}()
 
-	// Suppress, verify and enrich workers.
-	var postWG sync.WaitGroup
+	// verifyEnrich runs verify and enrich on a decided candidate and hands the
+	// finding to the barrier.
+	verifyEnrich := func(it candItem, c candidate.Candidate) {
+		f := r.st.verifier.Verify(ctx, c)
+		// A not-verified result tells a reader nothing new, so only a result
+		// verification actually produced is announced.
+		if f.Status != model.StatusNotVerified && (f.Status != c.Finding.Status || f.Verified != c.Finding.Verified) {
+			r.event(model.Event{Kind: model.EventStatusUpdated, ID: f.ID, Provider: f.Provider, Detector: f.Detector, Redacted: f.Redacted})
+		}
+		r.st.enricher.Enrich(ctx, &f)
+		select {
+		case finds <- f:
+		case <-ctx.Done():
+			states[it.src].incomplete.Store(true)
+		}
+	}
+
+	// Suppress, verify and enrich workers. A candidate whose first location is
+	// covered by a location-level fact (path or loc rule, inline allow) is held: a
+	// later location may be uncovered, so it is neither verified nor enriched until
+	// every source has finished detecting. Every other candidate streams on (AD-11):
+	// its first location is uncovered, so it can never be fully covered.
+	var (
+		postWG sync.WaitGroup
+		heldMu sync.Mutex
+		held   []candItem
+	)
 	for range r.workers {
 		postWG.Go(func() {
 			for it := range cands {
@@ -481,24 +567,23 @@ func (r *Run) run(parent context.Context) {
 					continue // drop and drain
 				}
 				c := it.cand
+				if r.st.supp.Hold(c) {
+					heldMu.Lock()
+					held = append(held, it)
+					heldMu.Unlock()
+					continue
+				}
 				r.st.supp.Suppress(&c)
-				f := r.st.verifier.Verify(ctx, c)
-				// A not-verified result tells a reader nothing new, so only a result
-				// verification actually produced is announced.
-				if f.Status != model.StatusNotVerified && (f.Status != c.Finding.Status || f.Verified != c.Finding.Verified) {
-					r.event(model.Event{Kind: model.EventStatusUpdated, ID: f.ID, Provider: f.Provider, Detector: f.Detector, Redacted: f.Redacted})
-				}
-				r.st.enricher.Enrich(ctx, &f)
-				select {
-				case finds <- f:
-				case <-ctx.Done():
-					states[it.src].incomplete.Store(true)
-				}
+				verifyEnrich(it, c)
 			}
 		})
 	}
 	go func() {
+		// cands closes only after detection is complete, so once every post worker
+		// has returned the merged locations and facts of each held candidate are
+		// final.
 		postWG.Wait()
+		r.decideHeld(ctx, held, states, verifyEnrich)
 		close(finds)
 	}()
 
@@ -529,7 +614,82 @@ func (r *Run) run(parent context.Context) {
 	close(r.done)
 }
 
-// build runs the post-barrier steps: overlay of detect-owned fields, fix plans,
+// decideHeld decides every held candidate on its merged locations and inline allow
+// facts, then verifies and enriches it (a suppressed one takes verify's suppressed
+// path, with no network call). Held candidates left when the scan stops are dropped
+// and their source marked incomplete, like any candidate dropped by a stop.
+func (r *Run) decideHeld(ctx context.Context, held []candItem, states []srcState, verifyEnrich func(candItem, candidate.Candidate)) {
+	slices.SortFunc(held, func(a, b candItem) int { return cmp.Compare(a.cand.Finding.ID, b.cand.Finding.ID) })
+	work := make(chan candItem)
+	var wg sync.WaitGroup
+	for range min(r.workers, max(len(held), 1)) {
+		wg.Go(func() {
+			for it := range work {
+				if ctx.Err() != nil {
+					states[it.src].incomplete.Store(true)
+					continue
+				}
+				c := it.cand
+				d := r.decision(c)
+				c.Finding.Suppressed, c.Finding.SuppressionReason = d.Finding.Suppressed, d.Finding.SuppressionReason
+				verifyEnrich(it, c)
+			}
+		})
+	}
+	for _, it := range held {
+		work <- it
+	}
+	close(work)
+	wg.Wait()
+}
+
+// decision returns c run through suppress with the merged detect-owned fields (final
+// id, detector and every location) and the merged suppression context. The
+// first-sight id stays in the context, so rules naming either id apply. c itself is
+// not changed: the engine collects findings under their first-sight id.
+func (r *Run) decision(c candidate.Candidate) candidate.Candidate {
+	id := c.Finding.ID
+	if m, ok := r.st.detector.Merged(id); ok {
+		c.Finding.ID, c.Finding.Detector, c.Finding.Locations = m.ID, m.Detector, m.Locations
+	}
+	if mctx, ok := r.st.detector.MergedCtx(id); ok {
+		c.Ctx = mctx
+	}
+	if c.Ctx.FirstID == "" {
+		c.Ctx.FirstID = id
+	}
+	c.Finding.Suppressed, c.Finding.SuppressionReason = false, ""
+	r.st.supp.Suppress(&c)
+	return c
+}
+
+// recheck runs suppress again on a collected finding with its merged fields. Merged
+// may pick a better winner after the finding streamed on, so its final id or detector
+// can newly match an id or detector rule. Then the finding is suppressed and re-run
+// through verify (its suppressed path: not-verified/suppressed) and enrich, with the
+// enrich-owned fields cleared first so no spend is left. This is rare, and a verify
+// call may already have been spent on the first-sight form. A finding is never
+// unsuppressed here: that would need a verify call after the barrier.
+func (r *Run) recheck(f *model.Finding) {
+	m, ok := r.st.detector.Merged(f.ID)
+	if !ok || (m.ID == f.ID && m.Detector == f.Detector) {
+		return // the decision already saw this id and detector
+	}
+	d := r.decision(candidate.Candidate{Finding: *f})
+	if !d.Finding.Suppressed || (f.Suppressed && f.SuppressionReason == d.Finding.SuppressionReason) {
+		return
+	}
+	c := candidate.Candidate{Finding: *f}
+	c.Finding.Suppressed, c.Finding.SuppressionReason = true, d.Finding.SuppressionReason
+	c.Finding.Tier, c.Finding.Scopes, c.Finding.Org = "", nil, ""
+	c.Finding.DollarsAtRiskPerDay, c.Finding.PotentialDollarsAtRiskPerDay, c.Finding.DollarsMethod = nil, nil, nil
+	out := r.st.verifier.Verify(context.Background(), c)
+	r.st.enricher.Enrich(context.Background(), &out)
+	*f = out
+}
+
+// build runs the post-barrier steps: overlay of detect-owned fields, the baseline
+// comparison, fix plans,
 // targets, sorting, grades, providers, detectors, meta and warnings.
 func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Target]bool, srcWarnings []model.Warning) *model.Report {
 	generatedAt := time.Now().UTC()
@@ -542,10 +702,16 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 	generatedAt = generatedAt.Truncate(time.Second) // the whole seconds meta.generated_at shows
 	findings := make([]model.Finding, 0, len(collected))
 	for id, f := range collected {
+		r.recheck(&f)
 		if m, ok := r.st.detector.Merged(id); ok {
 			f.ID, f.Provider, f.Detector = m.ID, m.Provider, m.Detector
 			f.AlsoMatchedBy, f.Confidence, f.Redacted, f.Locations = m.AlsoMatchedBy, m.Confidence, m.Redacted, m.Locations
+			f.CredentialParts = m.CredentialParts
 		}
+		// The baseline is compared here, on the final id after the merge and recheck,
+		// never on the streaming path: Merged can change the winning id, and the
+		// baseline verb writes final ids.
+		r.st.supp.Compare(&f)
 		slices.SortFunc(f.Locations, compareLocation)
 		// first_seen needs every Location, so it is set here, after the merge.
 		enrich.ApplyFirstSeen(&f, generatedAt)
@@ -574,6 +740,9 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 	addRegistryProvider := func(id string) {
 		if p, ok := r.reg.Provider(id); ok {
 			info := model.ProviderInfo{Name: p.Name, RevokeURL: p.RevokeURL, RotateDoc: p.RotateDoc}
+			if len(p.EnvVars) > 0 {
+				info.EnvVar = p.EnvVars[0]
+			}
 			if host, note, ok := verify.Describe(p); ok {
 				info.VerifyHost, info.VerifyNote = host, note
 			}
@@ -629,6 +798,7 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 		HistoryScanned:   historyRan,
 		CommitsScanned:   commits,
 		BinarySkipped:    r.binarySkipped(),
+		PathPrefix:       r.pathPrefix(),
 	}
 	if r.cfg.Deterministic {
 		rep.Meta.DurationMS = 0
@@ -655,6 +825,17 @@ func (r *Run) history() (ran bool, commits int) {
 		}
 	}
 	return ran, commits
+}
+
+// pathPrefix is the path prefix of the first source that reports one (the fs
+// source): the scan root relative to its git top level, "" when there is none.
+func (r *Run) pathPrefix() string {
+	for _, s := range r.sources {
+		if p, ok := s.(source.PathPrefixReporter); ok {
+			return p.PathPrefix()
+		}
+	}
+	return ""
 }
 
 // binarySkipped sums the files every source skipped as binary.

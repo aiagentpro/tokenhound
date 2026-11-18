@@ -285,9 +285,5 @@ func TestBenchmarkScanThroughCLI(t *testing.T) {
 	if !strings.Contains(r.stderr, "verify") || !strings.Contains(r.stderr, "level=DEBUG") {
 		t.Errorf("stderr holds no verify debug log: %q", r.stderr)
 	}
-	for where, s := range map[string]string{"stdout": r.stdout, "stderr": r.stderr} {
-		if w, ok := leaks(s, []string{oai, ant, gem, grq}); ok {
-			t.Errorf("%s leaks key substring %q", where, w)
-		}
-	}
+	assertNoLeaks(t, "benchmark", map[string]string{"stdout": r.stdout, "stderr": r.stderr}, []string{oai, ant, gem, grq})
 }

@@ -207,15 +207,15 @@ func TestScanJSON(t *testing.T) {
 		}
 	}
 	if !strings.HasPrefix(r.stderr, "TokenHound 1.2.3  registry "+rep.Meta.RegistrySnapshot+"  scanned fixture-repo (5 files) in ") ||
-		!strings.Contains(r.stderr, "\nNo live keys confirmed. 36 keys not verified, potential $") ||
+		!strings.Contains(r.stderr, "\n  No live keys confirmed. 36 keys not verified, potential $") ||
 		!strings.Contains(r.stderr, " a day at risk, grade C.\n") || !strings.Contains(r.stderr, "verification off") ||
-		strings.Count(r.stderr, "\nNext: ") != 1 {
+		strings.Count(r.stderr, "\n  Next:  ") != 1 {
 		t.Errorf("stderr is not the terminal summary: %q", r.stderr)
 	}
 	// Without --include-test-keys every finding is suppressed.
 	r = runWith(t, scanDeps(t), "scan", dir, "--format", "json")
 	for _, f := range decodeReport(t, r.stdout).Findings {
-		if !f.Suppressed || f.SuppressionReason != "test_key" {
+		if !f.Suppressed || f.SuppressionReason != "test_marker" {
 			t.Errorf("test key not suppressed: %+v", f)
 		}
 	}
@@ -239,7 +239,11 @@ func TestScanDeterministicGoldens(t *testing.T) {
 	if term.code != ExitOK || term.stderr != "" {
 		t.Fatalf("terminal: code=%d stderr=%q", term.code, term.stderr)
 	}
-	golden(t, "scan-fixture.txt.golden", term.stdout)
+	// The Next line reruns the scan of the temporary fixture directory.
+	if !strings.Contains(term.stdout, "\n  Next:  tokenhound scan "+shellQuote(asciiText(dir))+" --include-test-keys --deterministic\n") {
+		t.Errorf("Next does not rerun the scan:\n%s", term.stdout)
+	}
+	golden(t, "scan-fixture.txt.golden", strings.ReplaceAll(term.stdout, shellQuote(asciiText(dir)), "<dir>"))
 }
 
 func TestScanStdin(t *testing.T) {
@@ -293,13 +297,13 @@ func TestScanClean(t *testing.T) {
 		t.Fatalf("code=%d stderr=%q", r.code, r.stderr)
 	}
 	if !strings.HasPrefix(r.stdout, "TokenHound 1.2.3  registry ") ||
-		!strings.Contains(r.stdout, "\nNo AI keys found in 3 files and 0 commits. Grade A.\n") ||
+		!strings.Contains(r.stdout, "\n  No AI keys found in 3 files. Grade A.\n") ||
 		strings.Contains(r.stdout, "\x1b") {
 		t.Errorf("stdout = %q", r.stdout)
 	}
 	d := scanDeps(t)
 	d.stdin = strings.NewReader("x")
-	if r := runWith(t, d, "scan", "-"); !strings.Contains(r.stdout, "\nNo AI keys found in 1 file and 0 commits. Grade A.\n") {
+	if r := runWith(t, d, "scan", "-"); !strings.Contains(r.stdout, "\n  No AI keys found in 1 file. Grade A.\n") {
 		t.Errorf("stdin clean = %q", r.stdout)
 	}
 }
@@ -316,8 +320,8 @@ func TestScanUsageErrors(t *testing.T) {
 			"Error: several formats need -o <dir>\nUsage: tokenhound scan [path|-] --format json,terminal -o <dir>\n"},
 		{[]string{"scan", "--format", "json,json", "-o", "out"}, "Error: format \"json\" listed twice\nUsage: tokenhound scan [path|-] [flags]\n"},
 		{[]string{"scan", "--format", "terminal,json,terminal", "-o", "out"}, "Error: format \"terminal\" listed twice\nUsage: tokenhound scan [path|-] [flags]\n"},
-		{[]string{"scan", "--format", "sarif"}, "Error: format sarif is not available in this version\nUsage: tokenhound scan [path|-] [flags]\n"},
-		{[]string{"scan", "--format", "json,sarif", "-o", "x"}, "Error: format sarif is not available in this version\nUsage: tokenhound scan [path|-] [flags]\n"},
+		{[]string{"scan", "--format", "csv"}, "Error: format csv is not available in this version\nUsage: tokenhound scan [path|-] [flags]\n"},
+		{[]string{"scan", "--format", "json,csv", "-o", "x"}, "Error: format csv is not available in this version\nUsage: tokenhound scan [path|-] [flags]\n"},
 		{[]string{"scan", "-o"}, "Error: flag needs an argument: 'o' in -o\nUsage: tokenhound scan [path|-] [flags]\n"},
 	}
 	for _, tt := range tests {
@@ -340,7 +344,7 @@ func TestScanOutput(t *testing.T) {
 	t.Run("several formats", func(t *testing.T) {
 		out := filepath.Join(t.TempDir(), "new", "out")
 		r := runWith(t, d, append(base, "--format", "json,terminal", "-o", out)...)
-		if r.code != ExitOK || r.stdout != termOut || r.stderr != "" {
+		if r.code != ExitOK || withoutNext(r.stdout) != withoutNext(termOut) || r.stderr != "" {
 			t.Fatalf("code=%d stdout=%q stderr=%q", r.code, r.stdout, r.stderr)
 		}
 		checkFile(t, filepath.Join(out, "tokenhound.json"), jsonOut)
@@ -376,7 +380,7 @@ func TestScanOutput(t *testing.T) {
 	t.Run("single format file", func(t *testing.T) {
 		file := filepath.Join(t.TempDir(), "r.json")
 		r := runWith(t, d, append(base, "--format", "json", "-o", file)...)
-		if r.code != ExitOK || r.stdout != "" || r.stderr != termOut {
+		if r.code != ExitOK || r.stdout != "" || withoutNext(r.stderr) != withoutNext(termOut) {
 			t.Fatalf("code=%d stdout=%q stderr=%q", r.code, r.stdout, r.stderr)
 		}
 		checkFile(t, file, jsonOut)
@@ -563,10 +567,20 @@ func TestCLIImports(t *testing.T) {
 // headlineOf is the headline sentence of a terminal summary: the first line after
 // the meta lines (which start with TokenHound or two spaces).
 func headlineOf(summary string) string {
-	for _, l := range strings.Split(summary, "\n") {
-		if l != "" && !strings.HasPrefix(l, "TokenHound ") && !strings.HasPrefix(l, "  ") {
-			return l
+	_, rest, _ := strings.Cut(summary, "\n\n")
+	head, _, _ := strings.Cut(rest, "\n")
+	return strings.TrimPrefix(head, "  ")
+}
+
+// withoutNext drops the Next line of a terminal summary: it reruns the invocation's
+// own arguments, so runs with different flags differ there.
+func withoutNext(summary string) string {
+	lines := strings.Split(summary, "\n")
+	out := lines[:0]
+	for _, l := range lines {
+		if !strings.HasPrefix(strings.TrimLeft(l, " "), "Next:") {
+			out = append(out, l)
 		}
 	}
-	return ""
+	return strings.Join(out, "\n")
 }

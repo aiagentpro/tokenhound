@@ -1,0 +1,34 @@
+exit: 0
+--- stdout
+--- stderr
+TokenHound: 1 new live OpenAI key in ~/.claude.json:5 (sk-pro...TEST (56)). Run: tokenhound fix th_4788e140301a8613
+--- file state/last-session-findings.json
+{
+  "schema_version": 1,
+  "session_id": "sess-1",
+  "scanned_at": "2026-11-18T09:30:00Z",
+  "findings": [
+    {
+      "id": "th_4788e140301a8613",
+      "provider": "openai",
+      "status": "live",
+      "redacted": "sk-pro...TEST (56)",
+      "location": "~/.claude.json:5"
+    }
+  ],
+  "warnings": []
+}
+--- file state/claude-code-baseline.json
+{
+  "schema_version": 1,
+  "tool_version": "1.2.3",
+  "registry_snapshot": "2026.11.17",
+  "findings": [
+    {
+      "id": "th_4788e140301a8613",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "redacted": "sk-pro...TEST (56)"
+    }
+  ]
+}

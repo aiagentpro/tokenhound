@@ -75,6 +75,10 @@ var (
 	ErrNoRoot = errors.New("surface source: project scope needs a root")
 	// ErrNoHome is returned when the home directory cannot be found.
 	ErrNoHome = errors.New("surface source: no home directory")
+	// ErrUnknownSurface is returned for a files scope naming no registry surface.
+	ErrUnknownSurface = errors.New("surface source: unknown surface id")
+	// ErrNoFiles is returned for a files scope without files.
+	ErrNoFiles = errors.New("surface source: files scope needs files")
 )
 
 // MachineTarget is the target of every machine surface.
@@ -82,8 +86,10 @@ var MachineTarget = model.Target{Kind: model.TargetMachine, ID: "local", Visibil
 
 // Source reads the surfaces of one scope.
 type Source struct {
-	scope    string
-	root     string // project scope: absolute scan root
+	scope string
+	root  string // project scope: absolute scan root
+	// files are the files of the files scope, as absolute OS paths.
+	files    []string
 	env      Env
 	surfaces []registry.Surface
 	target   model.Target
@@ -138,6 +144,21 @@ func New(spec source.Spec) (source.Source, error) {
 			s.env.Home = home
 		}
 		s.env.Home = cleanBase(s.env.Home, s.env.GOOS == "windows")
+	case source.ScopeFiles:
+		s.target = MachineTarget
+		if len(spec.Files) == 0 {
+			return nil, ErrNoFiles
+		}
+		for _, f := range spec.Files {
+			if f == "" {
+				return nil, ErrNoFiles
+			}
+			abs, err := filepath.Abs(f)
+			if err != nil {
+				return nil, err
+			}
+			s.files = append(s.files, abs)
+		}
 	case source.ScopeProject:
 		root := spec.Root
 		if root == "" {
@@ -171,6 +192,15 @@ func New(spec source.Spec) (source.Source, error) {
 		if reg, _, err = registry.Default(); err != nil || reg == nil {
 			return nil, errors.New("surface source: registry unavailable")
 		}
+	}
+	if spec.Scope == source.ScopeFiles {
+		surf, ok := reg.Surface(spec.SurfaceID)
+		if !ok {
+			return nil, ErrUnknownSurface
+		}
+		s.surfaces = []registry.Surface{surf}
+		s.status[surf.ID] = model.SurfaceNotVisited
+		return s, nil
 	}
 	s.surfaces = reg.Surfaces()
 	if !s.skip {
@@ -242,11 +272,14 @@ func (s *Source) Surfaces() []model.SurfaceStatus {
 	return out
 }
 
-// Name returns the display name: "surfaces" for the machine scope, the scan root for
-// the project scope.
+// Name returns the display name: "surfaces" for the machine scope, the surface id for
+// the files scope, the scan root for the project scope.
 func (s *Source) Name() string {
-	if s.scope == source.ScopeMachine {
+	switch s.scope {
+	case source.ScopeMachine:
 		return "surfaces"
+	case source.ScopeFiles:
+		return s.surfaces[0].ID
 	}
 	return filepath.ToSlash(s.root)
 }
@@ -274,6 +307,9 @@ func (s *Source) patterns(surf registry.Surface) []Pattern {
 func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn func(model.Warning)) error {
 	if s.skip {
 		return nil
+	}
+	if s.scope == source.ScopeFiles {
+		return s.scanFiles(ctx, emit, warn)
 	}
 	var root *os.Root
 	if s.scope == source.ScopeProject {
@@ -310,6 +346,54 @@ func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn
 		if !sc.surface(ctx, surf, pats) {
 			return source.Stopped(ctx)
 		}
+	}
+	return ctx.Err()
+}
+
+// scanFiles reads exactly the files of the files scope with the one surface's parser.
+// A missing file is skipped silently; nothing else is listed or walked.
+func (s *Source) scanFiles(ctx context.Context, emit func(candidate.Chunk) bool, warn func(model.Warning)) error {
+	surf := s.surfaces[0]
+	sc := &scan{Source: s, emit: emit, warn: warn, ck: &chunker{}, cut: map[string]bool{}}
+	if !parse.Supported(surf.Parse) {
+		warn(warnx.From(warnx.WithDetail(model.CodeSurfaceParseFailed, surf.ID, DetailUnsupportedFormat, nil)))
+		return nil
+	}
+	var sels []parse.Selector
+	for _, f := range surf.Fields {
+		if sel, err := parse.ParseSelector(f); err == nil {
+			sels = append(sels, sel)
+		}
+	}
+	seen := map[string]bool{}
+	for _, abs := range s.files {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
+		if seen[abs] {
+			continue
+		}
+		seen[abs] = true
+		f := file{display: filepath.ToSlash(abs), abs: abs}
+		ok, err := regularLstat(abs)
+		switch {
+		case errors.Is(err, errNotRegular):
+			s.mark(surf.ID, model.SurfaceUnreadable)
+			warn(warnx.From(warnx.WithDetail(model.CodeFileUnreadable, f.display, DetailNotRegularFile, nil)))
+			continue
+		case err != nil:
+			s.mark(surf.ID, model.SurfaceUnreadable)
+			warn(warnx.From(warnx.New(model.CodeFileUnreadable, f.display, err)))
+			continue
+		case !ok:
+			continue
+		}
+		if !sc.file(surf, sels, f) {
+			return source.Stopped(ctx)
+		}
+	}
+	if ctx.Err() == nil {
+		s.mark(surf.ID, model.SurfaceNotInstalled)
 	}
 	return ctx.Err()
 }
@@ -513,6 +597,11 @@ func (sc *scan) file(surf registry.Surface, sels []parse.Selector, f file) bool 
 			sc.binary.Add(1)
 			return true
 		}
+	}
+	if sc.scope == source.ScopeFiles && surf.Parse == registry.ParseJSONL && size > sc.limit {
+		// A files scope bounds a whole transcript, not only each line.
+		sc.warn(warnx.From(warnx.WithDetail(model.CodeFileTooLarge, f.display, source.DetailSizeLimit, nil)))
+		return true
 	}
 	if sc.exceeds(f, surf.Parse, size) || !sc.claim(f, rc) {
 		return true

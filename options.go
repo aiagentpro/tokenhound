@@ -8,7 +8,7 @@ import "time"
 // file or the environment. Zero numeric values mean the default.
 //
 // In this version Scan consumes Verify, Network (proxy, CA bundle and AllowHosts for
-// verification), Limits.MaxFileBytes, Limits.DecodeMaxDepth and Warnings; the other
+// verification), Limits.MaxFileBytes, Limits.DecodeMaxDepth, Ignore, Baseline and Warnings; the other
 // values are handed to the stages that use them (pricing, grading, hooks and alerts)
 // as those land.
 
@@ -20,6 +20,10 @@ type VerifyOptions struct {
 	MaxConcurrency int
 	// Timeout bounds one verification call (default 10s).
 	Timeout time.Duration
+	// Deadline bounds all verification, measured from the start of the scan; 0
+	// means none. A finding whose verification has not finished by then is reported
+	// unknown with status_reason deadline instead of being dropped.
+	Deadline time.Duration
 }
 
 // FailOn is the policy that makes a run fail (exit code 1 in the CLI).
@@ -31,6 +35,10 @@ type FailOn struct {
 	MinDollarsAtRisk float64
 	// Warnings fail the run when the Report has a warning with one of these codes.
 	Warnings []string
+	// NewOnly (--new-only, user-tier new_only) leaves findings in the baseline out of
+	// Statuses and MinDollarsAtRisk: a finding whose NewVsBaseline is false never
+	// fails the run. Findings without the field (no baseline loaded) still count.
+	NewOnly bool
 }
 
 // GradeOptions configures grading.
@@ -77,14 +85,21 @@ type HookOptions struct {
 	Mode string
 	// OnError is "warn-allow" (default) or "block".
 	OnError string
+	// SessionScan is hook.session_scan: the Claude Code SessionEnd hook scans the
+	// session's Claude Code files. The config package sets it true unless the user
+	// config turns it off; Scan does not read it.
+	SessionScan bool
 }
 
 // AlertsOptions configures alerts. The webhook URLs are read from the named
 // environment variables when an alert is sent.
 type AlertsOptions struct {
+	// SlackWebhookEnv names the environment variable holding the Slack webhook URL.
 	SlackWebhookEnv string
+	// TeamsWebhookEnv names the environment variable holding the Teams webhook URL.
 	TeamsWebhookEnv string
-	WebhookURLEnv   string
+	// WebhookURLEnv names the environment variable holding a generic webhook URL.
+	WebhookURLEnv string
 	// OnStatuses are the statuses that trigger an alert.
 	OnStatuses []Status
 	// Timeout bounds one alert call.

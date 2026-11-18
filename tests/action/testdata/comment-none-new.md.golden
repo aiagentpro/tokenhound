@@ -1,0 +1,12 @@
+<!-- tokenhound-action:summary -->
+### No new AI keys in this PR.
+
+1 live key, $2,880 a day at risk, grade F
+
+<details><summary>2 existing findings in the baseline</summary>
+
+These keys are in the base branch baseline file, so they are not new in this PR. They are still in the code scanning results.
+
+</details>
+
+[Code scanning results](https://github.com/o/r/security/code-scanning?query=tool%3ATokenHound+pr%3A7) | [Allow a test key](https://github.com/aiagentpro/tokenhound/blob/main/docs/schema/ignore.v1.md) | [Baseline existing keys](https://github.com/aiagentpro/tokenhound/blob/main/README.md#usage)

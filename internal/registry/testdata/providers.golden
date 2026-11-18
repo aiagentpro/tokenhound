@@ -7,6 +7,9 @@
   "revoke_url": "https://console.anthropic.com/settings/keys",
   "rotate_doc": "https://support.anthropic.com/en/articles/9767949-api-key-best-practices-keeping-your-keys-safe-and-secure",
   "usage_url": "https://console.anthropic.com/settings/usage",
+  "env_vars": [
+    "ANTHROPIC_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -110,6 +113,10 @@
   "revoke_url": "https://console.aws.amazon.com/iam/home#/security_credentials",
   "rotate_doc": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id-credentials-access-keys-update.html",
   "usage_url": "https://console.aws.amazon.com/billing/home",
+  "env_vars": [
+    "AWS_ACCESS_KEY_ID",
+    "AWS_SECRET_ACCESS_KEY"
+  ],
   "credential": {
     "parts": [
       {
@@ -231,6 +238,10 @@
   "revoke_url": "https://portal.azure.com/",
   "rotate_doc": "https://learn.microsoft.com/en-us/azure/ai-services/rotate-keys",
   "usage_url": "https://portal.azure.com/",
+  "env_vars": [
+    "AZURE_OPENAI_API_KEY",
+    "AZURE_OPENAI_ENDPOINT"
+  ],
   "credential": {
     "parts": [
       {
@@ -312,6 +323,9 @@
   "revoke_url": "https://cloud.cerebras.ai/platform",
   "rotate_doc": "https://inference-docs.cerebras.ai/introduction",
   "usage_url": "https://cloud.cerebras.ai/platform",
+  "env_vars": [
+    "CEREBRAS_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -339,6 +353,9 @@
   "revoke_url": "https://dashboard.cohere.com/api-keys",
   "rotate_doc": "https://docs.cohere.com/reference/about",
   "usage_url": "https://dashboard.cohere.com/billing",
+  "env_vars": [
+    "CO_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -391,6 +408,9 @@
   "revoke_url": "https://platform.deepseek.com/api_keys",
   "rotate_doc": "https://api-docs.deepseek.com/",
   "usage_url": "https://platform.deepseek.com/usage",
+  "env_vars": [
+    "DEEPSEEK_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -439,6 +459,9 @@
   "revoke_url": "https://elevenlabs.io/app/settings/api-keys",
   "rotate_doc": "https://elevenlabs.io/docs/api-reference/authentication",
   "usage_url": "https://elevenlabs.io/app/subscription",
+  "env_vars": [
+    "ELEVENLABS_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -467,6 +490,9 @@
   "revoke_url": "https://app.fireworks.ai/settings/users/api-keys",
   "rotate_doc": "https://docs.fireworks.ai/getting-started/quickstart",
   "usage_url": "https://app.fireworks.ai/billing",
+  "env_vars": [
+    "FIREWORKS_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -494,6 +520,9 @@
   "revoke_url": "https://aistudio.google.com/app/apikey",
   "rotate_doc": "https://cloud.google.com/docs/authentication/api-keys-best-practices",
   "usage_url": "https://aistudio.google.com/usage",
+  "env_vars": [
+    "GEMINI_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -596,6 +625,9 @@
   "revoke_url": "https://console.groq.com/keys",
   "rotate_doc": "https://console.groq.com/docs/quickstart",
   "usage_url": "https://console.groq.com/settings/usage",
+  "env_vars": [
+    "GROQ_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -644,6 +676,9 @@
   "revoke_url": "https://us.helicone.ai/developer",
   "rotate_doc": "https://docs.helicone.ai/helicone-headers/helicone-auth",
   "usage_url": "https://us.helicone.ai/usage",
+  "env_vars": [
+    "HELICONE_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -671,6 +706,9 @@
   "revoke_url": "https://huggingface.co/settings/tokens",
   "rotate_doc": "https://huggingface.co/docs/hub/security-tokens",
   "usage_url": "https://huggingface.co/settings/billing",
+  "env_vars": [
+    "HF_TOKEN"
+  ],
   "patterns": [
     {
       "name": "user-token",
@@ -737,6 +775,9 @@
   "revoke_url": "https://jina.ai/api-dashboard/key-manager",
   "rotate_doc": "https://jina.ai/api-dashboard/key-manager",
   "usage_url": "https://jina.ai/api-dashboard/usage",
+  "env_vars": [
+    "JINA_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -764,6 +805,10 @@
   "revoke_url": "https://cloud.langfuse.com/",
   "rotate_doc": "https://langfuse.com/faq/all/where-are-langfuse-api-keys",
   "usage_url": "https://cloud.langfuse.com/",
+  "env_vars": [
+    "LANGFUSE_SECRET_KEY",
+    "LANGFUSE_PUBLIC_KEY"
+  ],
   "credential": {
     "parts": [
       {
@@ -820,6 +865,9 @@
   "revoke_url": "https://smith.langchain.com/settings",
   "rotate_doc": "https://docs.smith.langchain.com/administration/how_to_guides/organization_management/create_account_api_key",
   "usage_url": "https://smith.langchain.com/settings/payments",
+  "env_vars": [
+    "LANGSMITH_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -848,6 +896,9 @@
   "revoke_url": "https://console.mistral.ai/api-keys",
   "rotate_doc": "https://docs.mistral.ai/getting-started/quickstart/",
   "usage_url": "https://console.mistral.ai/usage",
+  "env_vars": [
+    "MISTRAL_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -899,6 +950,9 @@
   "revoke_url": "https://platform.openai.com/api-keys",
   "rotate_doc": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
   "usage_url": "https://platform.openai.com/usage",
+  "env_vars": [
+    "OPENAI_API_KEY"
+  ],
   "patterns": [
     {
       "name": "project-key",
@@ -1017,6 +1071,9 @@
   "revoke_url": "https://openrouter.ai/settings/keys",
   "rotate_doc": "https://openrouter.ai/docs/api-reference/authentication",
   "usage_url": "https://openrouter.ai/activity",
+  "env_vars": [
+    "OPENROUTER_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -1065,6 +1122,9 @@
   "revoke_url": "https://www.perplexity.ai/settings/api",
   "rotate_doc": "https://docs.perplexity.ai/guides/getting-started",
   "usage_url": "https://www.perplexity.ai/settings/api",
+  "env_vars": [
+    "PERPLEXITY_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -1114,6 +1174,9 @@
   "revoke_url": "https://app.pinecone.io/organizations/-/projects/-/keys",
   "rotate_doc": "https://docs.pinecone.io/guides/projects/manage-api-keys",
   "usage_url": "https://app.pinecone.io/organizations/-/billing/usage",
+  "env_vars": [
+    "PINECONE_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -1141,6 +1204,9 @@
   "revoke_url": "https://replicate.com/account/api-tokens",
   "rotate_doc": "https://replicate.com/docs/reference/http",
   "usage_url": "https://replicate.com/account/billing",
+  "env_vars": [
+    "REPLICATE_API_TOKEN"
+  ],
   "patterns": [
     {
       "name": "api-token",
@@ -1168,6 +1234,9 @@
   "revoke_url": "https://platform.stability.ai/account/keys",
   "rotate_doc": "https://platform.stability.ai/docs/api-reference",
   "usage_url": "https://platform.stability.ai/account/credits",
+  "env_vars": [
+    "STABILITY_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -1197,6 +1266,9 @@
   "revoke_url": "https://api.together.ai/settings/api-keys",
   "rotate_doc": "https://docs.together.ai/docs/quickstart",
   "usage_url": "https://api.together.ai/settings/billing",
+  "env_vars": [
+    "TOGETHER_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key-v1",
@@ -1240,6 +1312,9 @@
   "revoke_url": "https://dashboard.voyageai.com/organization/api-keys",
   "rotate_doc": "https://docs.voyageai.com/docs/api-key-and-installation",
   "usage_url": "https://dashboard.voyageai.com/organization/billing/overview",
+  "env_vars": [
+    "VOYAGE_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",
@@ -1267,6 +1342,9 @@
   "revoke_url": "https://console.x.ai/",
   "rotate_doc": "https://docs.x.ai/docs/overview",
   "usage_url": "https://console.x.ai/",
+  "env_vars": [
+    "XAI_API_KEY"
+  ],
   "patterns": [
     {
       "name": "api-key",

@@ -34,6 +34,7 @@ run makes no network call and every finding is `not-verified` (`status_reason`
 | no answer within the timeout (default 10 s, `verify.timeout`) | `unknown` | `timeout` | false |
 | any other network failure | `unknown` | `network_error` | false |
 | 429 after 3 retries | `rate-limited` | `rate_limited` | false |
+| not finished at the run's verify deadline (`VerifyOptions.Deadline`; the agent hook uses 3 s) | `unknown` | `deadline` | false |
 
 A 429 is retried at most 3 times (4 requests in all) after a wait of 500 ms, 1 s and
 2 s, or the `Retry-After` seconds when the response gives them; no wait is longer than

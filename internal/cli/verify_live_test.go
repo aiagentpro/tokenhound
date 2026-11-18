@@ -86,11 +86,7 @@ func TestLiveScanReportAndLogsNeverLeak(t *testing.T) {
 	if !strings.Contains(r.stderr, "verify") {
 		t.Errorf("-v shows no verify log line: %q", r.stderr)
 	}
-	for where, s := range map[string]string{"stdout": r.stdout, "stderr": r.stderr} {
-		if w, ok := leaks(s, []string{oai, ant}); ok {
-			t.Errorf("%s leaks key substring %q", where, w)
-		}
-	}
+	assertNoLeaks(t, "json", map[string]string{"stdout": r.stdout, "stderr": r.stderr}, []string{oai, ant})
 }
 
 func TestLiveScanSuppressedMakesNoCall(t *testing.T) {

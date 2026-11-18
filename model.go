@@ -1,6 +1,9 @@
 package tokenhound
 
-import "github.com/aiagentpro/tokenhound/model"
+import (
+	"github.com/aiagentpro/tokenhound/internal/engine"
+	"github.com/aiagentpro/tokenhound/model"
+)
 
 // The Finding and Report model lives in package model, so internal packages can share
 // it without importing this package. Every exported model identifier is re-exported
@@ -37,10 +40,15 @@ type (
 	FirstSeen = model.FirstSeen
 	// DollarsMethod lists the inputs behind a dollars-at-risk figure.
 	DollarsMethod = model.DollarsMethod
-	// FixPlan is the ordered list of steps to contain a finding.
-	FixPlan = model.FixPlan
+	// FixPlanResult is the ordered list of steps to contain a finding (model.FixPlan),
+	// as FixPlan returns it.
+	FixPlanResult = model.FixPlan
 	// FixStep is one fix plan step.
 	FixStep = model.FixStep
+	// FixKind is the kind of a fix plan step.
+	FixKind = model.FixKind
+	// CredentialPart is the redacted form of one part of a multi-part credential.
+	CredentialPart = model.CredentialPart
 	// Finding is one unique credential with every place it was seen.
 	Finding = model.Finding
 	// TargetGrade is the grade of one target with the reasons that set it.
@@ -57,14 +65,55 @@ type (
 	SurfaceStatus = model.SurfaceStatus
 	// Warning is a non-fatal problem: a documented code, a location and a detail code.
 	Warning = model.Warning
-	// EventKind is the kind of a scan progress event.
+	// EventKind is the kind of a scan progress event: EventFindingDetected,
+	// EventLocationAdded or EventStatusUpdated.
 	EventKind = model.EventKind
-	// Event is a scan progress event. It carries the redacted form of a key only.
+	// Event is a scan progress event sent on Results.Events. It is progress, never
+	// final, and carries the redacted form of a key only.
 	Event = model.Event
 	// USD is an amount in US dollars that marshals with exactly two decimals.
 	USD = model.USD
 	// Timestamp is a point in time that marshals as RFC 3339 in UTC.
 	Timestamp = model.Timestamp
+	// IgnoreRule is one parsed ignore rule (docs/schema/ignore.v1.md).
+	IgnoreRule = model.IgnoreRule
+	// IgnoreKind is the kind of an ignore rule.
+	IgnoreKind = model.IgnoreKind
+	// IgnoreScope says which locations the path and loc rules of an ignore file match.
+	IgnoreScope = model.IgnoreScope
+	// Baseline is an accepted set of findings (docs/schema/baseline.v1.json).
+	Baseline = model.Baseline
+	// BaselineFinding is one accepted finding of a Baseline.
+	BaselineFinding = model.BaselineFinding
+)
+
+// BaselineSchemaVersion is the version of the baseline file schema
+// (docs/schema/baseline.v1.json) this model reads and writes.
+const BaselineSchemaVersion = model.BaselineSchemaVersion
+
+// Ignore rule kinds.
+const (
+	IgnorePath     = model.IgnorePath
+	IgnoreID       = model.IgnoreID
+	IgnoreDetector = model.IgnoreDetector
+	IgnoreLoc      = model.IgnoreLoc
+)
+
+// Ignore scopes.
+const (
+	IgnoreScopeProject = model.IgnoreScopeProject
+	IgnoreScopeMachine = model.IgnoreScopeMachine
+)
+
+// Suppression reasons of Finding.SuppressionReason, in precedence order.
+const (
+	ReasonIgnoreID          = model.ReasonIgnoreID
+	ReasonIgnoreDetector    = model.ReasonIgnoreDetector
+	ReasonIgnorePath        = model.ReasonIgnorePath
+	ReasonIgnoreLoc         = model.ReasonIgnoreLoc
+	ReasonInlineAllow       = model.ReasonInlineAllow
+	ReasonTestMarker        = model.ReasonTestMarker
+	ReasonImportedAllowlist = model.ReasonImportedAllowlist
 )
 
 // Surface statuses of Report.SurfacesChecked.
@@ -73,6 +122,15 @@ const (
 	SurfaceNotInstalled = model.SurfaceNotInstalled
 	SurfaceUnreadable   = model.SurfaceUnreadable
 	SurfaceNotVisited   = model.SurfaceNotVisited
+)
+
+// Fix step kinds, in plan order.
+const (
+	FixRevoke      = model.FixRevoke
+	FixReplace     = model.FixReplace
+	FixPurge       = model.FixPurge
+	FixCheckUsage  = model.FixCheckUsage
+	FixScopeKeeper = model.FixScopeKeeper
 )
 
 // Verification statuses.
@@ -156,6 +214,9 @@ const (
 	// CodeGitNotFound is a scan root inside a git repository that was walked without
 	// git, so .gitignore was not applied.
 	CodeGitNotFound = model.CodeGitNotFound
+	// CodeBaselineMissing is a run with new_only on and no baseline file; every
+	// finding then counts for fail_on.
+	CodeBaselineMissing = model.CodeBaselineMissing
 	// CodeBenchmarkNetworkBlocked is a request a benchmark build refused before any
 	// dial (every purpose but verify). Default builds never emit it.
 	CodeBenchmarkNetworkBlocked = model.CodeBenchmarkNetworkBlocked
@@ -173,15 +234,38 @@ const (
 	VerificationOff = model.VerificationOff
 )
 
-// Event kinds.
+// Event kinds: the only three kinds Results.Events sends. Every event is progress,
+// never final; the final result is the Report that Results.Wait returns.
 const (
-	// EventFindingDetected is sent the first time a credential is seen.
+	// EventFindingDetected is sent the first time a credential is seen. It is
+	// progress, never final: the finding may still be suppressed or merged.
 	EventFindingDetected = model.EventFindingDetected
-	// EventLocationAdded is sent for every later sighting of a known credential.
+	// EventLocationAdded is sent for every later sighting of a known credential. It
+	// is progress, never final.
 	EventLocationAdded = model.EventLocationAdded
-	// EventStatusUpdated is sent when verification changes a finding's status.
+	// EventStatusUpdated is sent when verification changes a finding's status. It is
+	// progress, never final.
 	EventStatusUpdated = model.EventStatusUpdated
 )
 
 // WarningCodes returns every documented warning code, sorted.
 func WarningCodes() []string { return model.WarningCodes() }
+
+// FixPlan returns the fix plan of f: f.FixPlan when it is set (every finding of a
+// Report has one), else the plan the scan would have built, from the embedded
+// registry. Both paths give identical plans for the same finding. It returns an
+// empty plan only when the embedded registry fails to load. It never makes a network
+// call and never reads key material.
+func FixPlan(f Finding) FixPlanResult {
+	if f.FixPlan != nil {
+		return *f.FixPlan
+	}
+	p, err := engine.BuildFixPlan(f)
+	if err != nil || p == nil {
+		return FixPlanResult{}
+	}
+	return *p
+}
+
+// SuppressionReasons returns every suppression reason in precedence order.
+func SuppressionReasons() []string { return model.SuppressionReasons() }

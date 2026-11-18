@@ -19,9 +19,12 @@ grade and fixplan. Each stage talks to the next only through shared model types,
 only `internal/engine` connects the stages and decides their order.
 
 - Stages never import each other, and never import the engine.
-- Only `internal/engine` imports stage packages.
+- Only `internal/engine` imports stage packages. One exception: `internal/agenthook`
+  imports `internal/source/surface` (and no other stage) to resolve the Claude Code
+  surface paths when it checks that Claude Code is installed.
 
-Enforced by depguard rules `only-engine-imports-stages` and `stage-<name>`.
+Enforced by depguard rules `only-engine-imports-stages`, `agenthook-imports-only-surface`
+and `stage-<name>`.
 
 ### AD-3: Key material is opaque, and error text stays out of output
 
@@ -66,9 +69,13 @@ Outside `internal/netx`, forbidigo bans `http.DefaultClient`, `http.DefaultTrans
 `-c core.hooksPath=<null device>`, `-c core.quotePath=false` and, for `log` and `diff`,
 `--no-ext-diff --no-textconv --no-color`; builds the child environment from a short
 allowlist plus `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0` and `GIT_PAGER=cat`; and
-validates every user-supplied ref. Outside `internal/gitx` and `scripts/`, forbidigo
-bans `exec.Command` and `exec.CommandContext` (`AD-14 exec`). A test repository with
-hostile `core.fsmonitor`, `diff.external`, textconv and hooks config proves none runs.
+validates every user-supplied ref. The one other process TokenHound starts is the OS
+browser opener of `tokenhound fix --open` (`open`, `xdg-open` or `rundll32
+url.dll,FileProtocolHandler`), in `internal/browser`, with an argument slice and only
+for an https revoke URL. Outside `internal/gitx`, `internal/browser` and `tools/`,
+forbidigo bans `exec.Command` and `exec.CommandContext` (`AD-14 exec`). A test
+repository with hostile `core.fsmonitor`, `diff.external`, textconv and hooks config
+proves none runs.
 
 ### AD-12 and AD-24: Config is resolved once, in trust tiers
 

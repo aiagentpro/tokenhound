@@ -1,0 +1,4 @@
+exit: 0
+--- stdout
+{"systemMessage":"Warning: this Bash command contains an unverified Google Gemini key (AIzaC4...TEST (39)). Use $GEMINI_API_KEY instead and keep the key in your shell env or a secret manager."}
+--- stderr

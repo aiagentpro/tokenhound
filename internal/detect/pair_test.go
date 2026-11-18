@@ -9,6 +9,7 @@ import (
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/registry"
+	"github.com/aiagentpro/tokenhound/internal/secret"
 	"github.com/aiagentpro/tokenhound/model"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
@@ -138,6 +139,13 @@ func TestAWSPair(t *testing.T) {
 	m, ok := d.Merged(f.ID)
 	if !ok || len(m.Locations) != 1 || m.Locations[0].Line != 1 || m.Locations[0].Column != len("AWS_ACCESS_KEY_ID=")+1 {
 		t.Fatalf("merged = %+v", m)
+	}
+	wantParts := []model.CredentialPart{
+		{Name: "access_key_id", Redacted: secret.New(akid).Redacted()},
+		{Name: "secret_access_key", Redacted: secret.New(sec).Redacted()},
+	}
+	if !slices.Equal(f.CredentialParts, wantParts) || !slices.Equal(m.CredentialParts, wantParts) {
+		t.Errorf("credential parts = %v, merged %v, want %v", f.CredentialParts, m.CredentialParts, wantParts)
 	}
 	for _, a := range m.AlsoMatchedBy {
 		if strings.HasPrefix(a, "aws.") {

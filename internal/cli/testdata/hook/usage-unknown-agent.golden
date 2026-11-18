@@ -1,0 +1,5 @@
+exit: 2
+--- stdout
+--- stderr
+Error: unknown agent "codex" (use claude-code)
+Usage: tokenhound hook run --agent claude-code [--event session-end] [flags]

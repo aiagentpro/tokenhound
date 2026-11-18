@@ -57,7 +57,8 @@
         "verification": {"enum": ["on", "off"], "description": "on when keys were verified with read-only calls, off for an offline run (--no-verify). Absent when unknown."},
         "history_scanned": {"type": "boolean", "description": "True when git history was scanned. Omitted when false."},
         "commits_scanned": {"type": "integer", "minimum": 0, "description": "Commits of the scanned git history. Omitted when 0."},
-        "binary_skipped": {"type": "integer", "minimum": 0, "description": "Files skipped as binary because a NUL byte appears in their first 8 KiB. They are not warnings and are not counted in files_scanned. Omitted when 0."}
+        "binary_skipped": {"type": "integer", "minimum": 0, "description": "Files skipped as binary because a NUL byte appears in their first 8 KiB. They are not warnings and are not counted in files_scanned. Omitted when 0."},
+        "path_prefix": {"type": "string", "pattern": "^[^/]", "description": "Slash path of the scan root relative to the top level of its git work tree (sub/dir for a scan of sub/dir). File location paths are relative to the scan root; reporters that need repository paths (gha, SARIF) join this prefix. Omitted at the top level, outside git or without a path source."}
       }
     },
     "target": {
@@ -133,12 +134,24 @@
     "fix_step": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["kind", "text"],
+      "required": ["n", "kind", "title"],
       "properties": {
-        "kind": {"type": "string"},
-        "text": {"type": "string"},
+        "n": {"type": "integer", "minimum": 1},
+        "kind": {"enum": ["revoke", "replace", "purge", "check_usage", "scopekeeper"]},
+        "title": {"type": "string"},
+        "detail": {"type": "string"},
         "url": {"type": "string"},
-        "command": {"type": "string"}
+        "command": {"type": "string"},
+        "locations": {"type": "array", "items": {"$ref": "#/$defs/location"}}
+      }
+    },
+    "credential_part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "redacted"],
+      "properties": {
+        "name": {"type": "string"},
+        "redacted": {"type": "string"}
       }
     },
     "fix_plan": {
@@ -160,12 +173,13 @@
         "also_matched_by": {"type": "array", "items": {"type": "string"}},
         "confidence": {"$ref": "#/$defs/confidence"},
         "redacted": {"type": "string"},
+        "credential_parts": {"type": "array", "items": {"$ref": "#/$defs/credential_part"}},
         "locations": {"type": "array", "items": {"$ref": "#/$defs/location"}},
         "suppressed": {"type": "boolean"},
-        "suppression_reason": {"type": "string"},
-        "new_vs_baseline": {"type": "boolean"},
+        "suppression_reason": {"type": "string", "enum": ["ignore_id", "ignore_detector", "ignore_path", "ignore_loc", "inline_allow", "test_marker", "imported_allowlist"]},
+        "new_vs_baseline": {"type": "boolean", "description": "Set on unsuppressed findings when a baseline is loaded: false when the final id is in the baseline, true otherwise. Absent when no baseline is loaded and on suppressed findings."},
         "status": {"$ref": "#/$defs/status"},
-        "status_reason": {"enum": ["suppressed", "verification_off", "unpaired", "no_verify_spec", "unexpected_response", "redirect", "timeout", "network_error", "rate_limited", "deadline", "not_in_ground_truth"], "description": "Why the status is what it is. deadline is set by the agent hook (AD-18) when its verification deadline passes. not_in_ground_truth appears only in a benchmark build (docs/benchmark.md)."},
+        "status_reason": {"enum": ["suppressed", "verification_off", "unpaired", "no_verify_spec", "unexpected_response", "redirect", "timeout", "network_error", "rate_limited", "deadline", "not_in_ground_truth"], "description": "Why the status is what it is. deadline means the run's verify deadline passed (the agent hook, AD-18) before verification finished, so the call was cut short or never made. not_in_ground_truth appears only in a benchmark build (docs/benchmark.md)."},
         "verified": {"type": "boolean"},
         "verify_evidence": {"$ref": "#/$defs/verify_evidence"},
         "tier": {"type": "string"},
@@ -184,7 +198,7 @@
       "additionalProperties": false,
       "required": ["code", "location", "detail_code"],
       "properties": {
-        "code": {"enum": ["benchmark_network_blocked", "config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "git_not_found", "internal_error", "notebook_parse_failed", "read_failed", "registry_entry_skipped", "surface_parse_failed", "timeout", "untrusted_config_key"]},
+        "code": {"enum": ["baseline_missing", "benchmark_network_blocked", "config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "git_not_found", "internal_error", "notebook_parse_failed", "read_failed", "registry_entry_skipped", "surface_parse_failed", "timeout", "untrusted_config_key"]},
         "location": {"type": "string"},
         "detail_code": {"type": "string", "pattern": "^([a-z][a-z0-9_]*)?$", "description": "Why, in a fixed vocabulary. surface_parse_failed uses parse_error (corrupt file, skipped), unsupported_format (no parser for the surface's format yet), partial_parse (a dotenv file had lines that are not KEY=value; they were skipped and the rest was read) and walk_limit (the search for files stopped at its entry budget) and budget (the surface files read reached the byte budget, 64 times limits.max_file_bytes per surface source; the rest were not read). notebook_parse_failed uses parse_error (a .ipynb file in the working tree was not a readable notebook and was scanned as plain text). file_unreadable adds not_regular_file for a surface path that is a symlink or another non-regular file."}
       }
@@ -217,7 +231,8 @@
         "revoke_url": {"type": "string"},
         "rotate_doc": {"type": "string"},
         "verify_host": {"type": "string"},
-        "verify_note": {"type": "string"}
+        "verify_note": {"type": "string"},
+        "env_var": {"type": "string", "description": "The conventional environment variable of the provider's key (the registry's first env_vars entry)."}
       }
     },
     "detector_info": {

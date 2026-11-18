@@ -1,0 +1,4 @@
+exit: 0
+--- stdout
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"TokenHound hook error: config invalid (config_invalid). Tool call blocked."}}
+--- stderr

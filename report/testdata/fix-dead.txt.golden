@@ -1,0 +1,25 @@
+DEAD  OpenAI  sk-pro...dead (56)  $0
+
+1. Revoke the key
+   The key was verified dead. Confirm it is revoked.
+   https://platform.openai.com/api-keys
+
+2. Replace the key everywhere it is used
+   Create a new key and update every location below.
+   Store it in OPENAI_API_KEY.
+   - old/key.txt:4
+
+3. Purge the key from git history
+   Save these lines as tokenhound-purge-th_4444444444444444.txt:
+regex:sk\-pro[\-0-9A-Z_a-z]{46}dead==>TOKENHOUND_REMOVED_openai
+   Then run the command. Rewriting history needs a force-push, and every collaborator must re-clone.
+   - old/key.txt:4
+git filter-repo --replace-text tokenhound-purge-th_4444444444444444.txt
+
+4. Check usage for abuse
+   Look for usage you do not recognize since the key was first exposed.
+   https://platform.openai.com/usage
+
+5. Replace the raw key with a ScopeKeeper credential
+   Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.
+   https://github.com/aiagentpro/scopekeeper

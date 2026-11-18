@@ -1,0 +1,22 @@
+UNVER  generic  a8Kx2Q...m4Zt (32)
+
+1. Revoke the key
+   Revoke it at the service that issued it.
+
+2. Replace the key everywhere it is used
+   Create a new key and update every location below.
+   - src/config.py:7
+
+3. Purge the key from git history
+   Save these lines as tokenhound-purge-th_5555555555555555.txt:
+regex:a8Kx2Q[A-Za-z0-9+/=_.~-]{22}m4Zt==>TOKENHOUND_REMOVED_generic
+   Then run the command. Rewriting history needs a force-push, and every collaborator must re-clone.
+   - src/config.py:7
+git filter-repo --replace-text tokenhound-purge-th_5555555555555555.txt
+
+4. Check usage for abuse
+   Check usage at the service that issued it.
+
+5. Replace the raw key with a ScopeKeeper credential
+   Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.
+   https://github.com/aiagentpro/scopekeeper

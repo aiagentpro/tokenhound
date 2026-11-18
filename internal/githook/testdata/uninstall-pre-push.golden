@@ -1,0 +1,1 @@
+Removed .git/hooks/pre-push: tokenhound no longer runs before each push.

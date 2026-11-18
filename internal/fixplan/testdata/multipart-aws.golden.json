@@ -1,0 +1,77 @@
+{
+  "steps": [
+    {
+      "n": 1,
+      "kind": "revoke",
+      "title": "Revoke the key",
+      "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+      "url": "https://console.aws.amazon.com/iam/home#/security_credentials"
+    },
+    {
+      "n": 2,
+      "kind": "replace",
+      "title": "Replace the key everywhere it is used",
+      "detail": "Create a new key and update every location below.\nStore it in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example",
+            "visibility": "private"
+          },
+          "kind": "file",
+          "path": ".env",
+          "line": 3,
+          "column": 16
+        },
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example",
+            "visibility": "private"
+          },
+          "kind": "commit",
+          "path": ".env",
+          "line": 3,
+          "column": 16,
+          "commit": "8c1e2f0"
+        }
+      ]
+    },
+    {
+      "n": 3,
+      "kind": "purge",
+      "title": "Purge the key from git history",
+      "detail": "Save these lines as tokenhound-purge-th_1111111111111111.txt:\nregex:AKIAA6[2-7A-Z]{10}TEST==>TOKENHOUND_REMOVED_aws\nregex:W8R3Tc[+/-9A-Za-z]{30}TEST==>TOKENHOUND_REMOVED_aws\nThen run the command. Rewriting history needs a force-push, and every collaborator must re-clone.\nOr remove the whole file from history:\ngit filter-repo --invert-paths --path .env",
+      "command": "git filter-repo --replace-text tokenhound-purge-th_1111111111111111.txt",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example",
+            "visibility": "private"
+          },
+          "kind": "commit",
+          "path": ".env",
+          "line": 3,
+          "column": 16,
+          "commit": "8c1e2f0"
+        }
+      ]
+    },
+    {
+      "n": 4,
+      "kind": "check_usage",
+      "title": "Check usage for abuse",
+      "detail": "Look for usage you do not recognize since the key was first exposed.",
+      "url": "https://console.aws.amazon.com/billing/home"
+    },
+    {
+      "n": 5,
+      "kind": "scopekeeper",
+      "title": "Replace the raw key with a ScopeKeeper credential",
+      "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+      "url": "https://github.com/aiagentpro/scopekeeper"
+    }
+  ]
+}

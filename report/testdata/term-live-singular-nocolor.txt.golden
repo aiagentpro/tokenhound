@@ -1,6 +1,9 @@
 TokenHound 1.2.3  registry 2026.11.13
   scanned fixture-repo (5 files, 1 commit) in 1.3s
-1 live key, $0 a day at risk, grade F
-LIVE  OpenAI  sk-pro...a1b2 (164)  $0/day  a.env:1
-Why F: In repo fixture-repo: 1 live key in a public target, $0 a day at risk.
-Next: review the rows above and rotate live keys at the provider
+
+  1 live key, $0 a day at risk, grade F
+
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $0/day  a.env:1
+
+  Why F: In repo fixture-repo: 1 live key in a public target, $0 a day at risk.
+  Next:  tokenhound fix th_0000000000000001

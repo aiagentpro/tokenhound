@@ -21,7 +21,7 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci cross build test test-benchmark no-benchmark-tag no-benchmark-tag-selftest lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan threat-model-check fuzz cover cover-core snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test tools release-tools
+.PHONY: help ci cross build test test-benchmark no-benchmark-tag no-benchmark-tag-selftest lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan threat-model-check fuzz cover cover-core cover-library snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -29,7 +29,7 @@ help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-18s %s\n", $$1, $$2 }'
 
 ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
-	$(MAKE) build lint lint-selftest dash-lint cross test test-benchmark no-benchmark-tag-selftest registry-test registry-ids leak-test self-scan threat-model-check cover-core workflow-check go-install-check npm-test pypi-test
+	$(MAKE) build lint lint-selftest dash-lint cross test test-benchmark no-benchmark-tag-selftest registry-test registry-ids leak-test skill-lint self-scan threat-model-check cover-core cover-library workflow-check go-install-check npm-test pypi-test
 	@if command -v $(GORELEASER) >/dev/null 2>&1; then $(MAKE) release-check; else echo "release-check skipped: goreleaser not found (make release-tools)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(NODE) >/dev/null 2>&1; then $(MAKE) npm-install-test; else echo "npm-install-test skipped: needs goreleaser and node (release-check leaves dist/ for it)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(PYTHON) >/dev/null 2>&1 && command -v uvx >/dev/null 2>&1; then $(MAKE) pypi-install-test; else echo "pypi-install-test skipped: needs goreleaser, python3 and uvx (release-check leaves dist/ for it)"; fi
@@ -76,7 +76,10 @@ registry-ids: ## Fail if a released provider or detector id was removed or renam
 	$(GO) run ./tools/registryids
 
 leak-test: ## Fail if any reporter or debug log prints more of a key than its redacted form
-	$(GO) test -count=1 -run '^TestLeak' ./internal/cli/ ./internal/engine/
+	$(GO) test -count=1 -run '^TestLeak' ./internal/cli/ ./internal/engine/ ./internal/mcpserver/ ./internal/netx/ ./tools/testkeys/leakcheck/ ./tests/action/
+
+skill-lint: ## Check the agent skill's commands, flags and MCP tools against the binary
+	$(GO) test -count=1 -run '^TestSkill' ./internal/cli/
 
 self-scan: ## Scan this repository and its git history and fail on any unsuppressed finding
 	mkdir -p bin && $(GO) run ./cmd/tokenhound scan . --history --no-verify --format json -o bin/self-scan.json && $(GO) run ./tools/selfscan bin/self-scan.json
@@ -92,6 +95,9 @@ cover: ## Print per-package test coverage
 
 cover-core: ## Fail if a core package has less than COVER_MIN percent test coverage (default 85)
 	$(GO) run ./tools/covercore -min $(COVER_MIN)
+
+cover-library: ## Fail if the public root package has less than COVER_MIN percent coverage (default 85)
+	GO=$(GO) COVER_MIN=$(COVER_MIN) sh scripts/cover-library.sh
 
 snapshot: ## Build snapshot archives and SBOMs for 6 targets into dist/ (no publish, no signing)
 	@command -v $(GORELEASER) >/dev/null 2>&1 || { echo "goreleaser not found; run 'make release-tools'"; exit 2; }

@@ -1,0 +1,6 @@
+exit: 2
+--- stdout
+--- stderr
+Error: choose a hook: --pre-commit, --pre-push or --claude-code
+Usage: tokenhound hook install --pre-commit|--pre-push|--claude-code [flags]
+--- file ~/.claude/settings.json (missing)

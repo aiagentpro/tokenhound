@@ -6,14 +6,19 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	tokenhound "github.com/aiagentpro/tokenhound"
+	"github.com/aiagentpro/tokenhound/internal/agenthook"
+	"github.com/aiagentpro/tokenhound/internal/browser"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 )
 
@@ -71,6 +76,9 @@ type deps struct {
 	// isTTY reports whether w is an interactive terminal; it decides colour, width
 	// and the progress line, and is injected so tests need no real terminal.
 	isTTY func(w io.Writer) bool
+	// termWidth reports the column count of the terminal w, when it can be read. It
+	// is consulted only on a TTY and only when COLUMNS is not set.
+	termWidth func(w io.Writer) (int, bool)
 	// scanProgress is scan with a progress callback (files and commits so far). When
 	// nil, scan is used and no progress line is shown.
 	scanProgress func(ctx context.Context, opts tokenhound.Options, progress func(files, commits int)) (*tokenhound.Report, error)
@@ -79,6 +87,20 @@ type deps struct {
 	// inRepo reports whether dir is inside a git work tree, for the bare command (the
 	// git check of gitx when nil).
 	inRepo func(ctx context.Context, dir string) (bool, error)
+	// openURL opens a URL in the OS browser, for `fix --open` only. Tests inject a
+	// fake so no browser is launched.
+	openURL func(url string) error
+	// userHomeDir returns the home directory, for the Claude Code hook install
+	// (os.UserHomeDir when nil, so tests point HOME and USERPROFILE at a temp dir).
+	userHomeDir func() (string, error)
+	// executable returns the running binary with symlinks resolved, for the command
+	// a Claude Code hook runs (os.Executable plus filepath.EvalSymlinks when nil).
+	executable func() (string, error)
+	// lookPath returns every program called name on PATH, as absolute paths in PATH
+	// order (agenthook.FindOnPath over $PATH when nil).
+	lookPath func(name string) []string
+	// now is the clock of the session-end state file (time.Now when nil).
+	now func() time.Time
 }
 
 // defaultDeps returns the production dependencies.
@@ -94,8 +116,27 @@ func defaultDeps() deps {
 		lookupEnv:     os.LookupEnv,
 		userConfigDir: os.UserConfigDir,
 		isTTY:         isTerminal,
+		termWidth:     terminalWidth,
 		scanProgress:  scanReportProgress,
+		openURL:       browser.Open,
+		userHomeDir:   os.UserHomeDir,
+		executable:    executablePath,
+		lookPath:      pathPrograms,
 	}
+}
+
+// executablePath is the running binary with symlinks resolved.
+func executablePath() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(exe)
+}
+
+// pathPrograms finds every program called name on $PATH.
+func pathPrograms(name string) []string {
+	return agenthook.FindOnPath(os.Getenv("PATH"), name)
 }
 
 // scanReport runs a scan with the public tokenhound API and waits for its Report.
@@ -154,12 +195,27 @@ func isTerminal(w io.Writer) bool {
 	return true
 }
 
+// terminalWidth is the column count of w when w is a terminal file whose size can be
+// read.
+func terminalWidth(w io.Writer) (int, bool) {
+	f, ok := w.(*os.File)
+	if !ok {
+		return 0, false
+	}
+	cols, _, err := term.GetSize(int(f.Fd()))
+	if err != nil || cols <= 0 {
+		return 0, false
+	}
+	return cols, true
+}
+
 // globals holds the persistent flags every verb accepts. --config and --no-verify
 // feed config resolution; --deterministic is used by scan; --no-color, --plain
 // and --quiet shape the terminal summary.
 type globals struct {
 	format        string
 	config        string
+	projectConfig string
 	noVerify      bool
 	deterministic bool
 	noColor       bool
@@ -180,6 +236,7 @@ type app struct {
 	format  string
 	formats []string
 	scan    scanFlags
+	hook    hookFlags
 	log     *slog.Logger
 	// opts is the resolved configuration of this run (set in preRun).
 	opts tokenhound.Options
@@ -187,6 +244,19 @@ type app struct {
 	preamble string
 	// notScanned are the meta-line parts that say what the bare command skipped.
 	notScanned []string
+	// baselinePath is the absolute baseline file the baseline verb writes (set in
+	// preRun).
+	baselinePath string
+	// args are the command-line arguments of this invocation (without the program
+	// name); the terminal summary's Next line reruns them with verification on.
+	args []string
+	// fromSaved says the Report was read from a saved file (report --from), so
+	// rerunning this invocation would verify nothing: the Next line then names a
+	// plain `tokenhound scan` instead.
+	fromSaved bool
+	// pendingSession is how many keys the last Claude Code session-end scans found
+	// that are still present, for the meta line of tokenhound and tokenhound agents.
+	pendingSession int
 }
 
 // NewRoot returns the root command with production dependencies.
@@ -219,7 +289,7 @@ func (a *app) root() *cobra.Command {
 		DisableSuggestions: true,
 		Args:               noArgs,
 		PersistentPreRunE:  a.preRun,
-		Annotations:        map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON},
+		Annotations:        map[string]string{formatsAnnotation: reportFormats},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return a.runBare(cmd)
 		},
@@ -231,7 +301,8 @@ func (a *app) root() *cobra.Command {
 
 	pf := root.PersistentFlags()
 	pf.StringVar(&a.flags.format, "format", formatTerminal, "output format ("+strings.Join(formats, ", ")+")")
-	pf.StringVar(&a.flags.config, "config", "", "path to a tokenhound.yaml config file")
+	pf.StringVar(&a.flags.config, flagConfig, "", "path to a tokenhound.yaml config file")
+	pf.StringVar(&a.flags.projectConfig, flagProjectConfig, "", "same as --config: the project config file, for example a copy from the base branch in CI")
 	pf.BoolVar(&a.flags.noVerify, "no-verify", false, "do not verify keys (offline)")
 	pf.BoolVar(&a.flags.deterministic, "deterministic", false, "zero durations and pin timestamps for byte-stable output")
 	pf.BoolVar(&a.flags.noColor, "no-color", false, "disable colour output")
@@ -242,19 +313,29 @@ func (a *app) root() *cobra.Command {
 
 	// The bare command takes the flags of scan, through the same helper.
 	a.addScanFlags(root.Flags(), true)
+	a.addNewOnlyFlag(root.Flags())
+	a.addProjectFileFlags(root.Flags())
 
-	root.AddCommand(a.scanCmd(), a.agentsCmd(), a.versionCmd(), a.providersCmd())
+	root.AddCommand(a.scanCmd(), a.fixCmd(), a.baselineCmd(), a.agentsCmd(), a.reportCmd(), a.versionCmd(), a.providersCmd(), a.hookCmd(), a.mcpCmd())
 	return root
 }
 
 // preRun validates the global flags, builds the logger and resolves the config. It
 // runs before every verb, so a bad config fails every verb (help excepted).
 func (a *app) preRun(cmd *cobra.Command, args []string) error {
-	fs, err := parseFormat(cmd, a.flags.format)
+	format := a.flags.format
+	// `report` without --format writes the JSON Report (to ./tokenhound.json).
+	if cmd.Name() == reportVerb && !cmd.Flags().Changed("format") {
+		format = formatJSON
+	}
+	fs, err := parseFormat(cmd, format)
 	if err != nil {
 		return err
 	}
 	a.formats, a.format = fs, fs[0]
+	if err := a.checkBinaryOutput(cmd); err != nil {
+		return err
+	}
 
 	level := slog.LevelInfo
 	switch {
@@ -350,7 +431,9 @@ func Run(args []string, stdout, stderr io.Writer) int {
 // run is Run with injected dependencies. It is the single place that turns errors
 // into stderr lines and exit codes.
 func run(args []string, stdout, stderr io.Writer, d deps) int {
-	root := newApp(stdout, stderr, d).root()
+	a := newApp(stdout, stderr, d)
+	a.args = slices.Clone(args)
+	root := a.root()
 	root.SetArgs(args)
 	cmd, err := root.ExecuteC()
 	if err == nil {

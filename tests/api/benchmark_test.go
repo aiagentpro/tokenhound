@@ -27,3 +27,10 @@ func TestMain(m *testing.M) {
 	_ = os.RemoveAll(dir)
 	os.Exit(code)
 }
+
+// needsRealTransport skips a test of the real verify transport: a benchmark build
+// answers verify requests in process, so no TLS test server is ever reached.
+func needsRealTransport(t testing.TB) {
+	t.Helper()
+	t.Skip("benchmark build: verify requests are answered from ground truth, not a test server")
+}

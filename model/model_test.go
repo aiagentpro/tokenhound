@@ -56,6 +56,10 @@ func fullReport() Report {
 			AlsoMatchedBy: []string{"openai.legacy-user-key"},
 			Confidence:    ConfidenceHigh,
 			Redacted:      "sk-pro...a1b2 (51)",
+			CredentialParts: []CredentialPart{
+				{Name: "access_key_id", Redacted: "sk-pro...a1b2 (51)"},
+				{Name: "secret_access_key", Redacted: "abcd...yz (16)"},
+			},
 			Locations: []Location{
 				{
 					Target: repo, Kind: LocationCommit, Path: "src/config.py", Line: 12, Column: 9,
@@ -67,7 +71,7 @@ func fullReport() Report {
 				{Target: Target{Kind: TargetImage, ID: "example/app:1", Visibility: VisibilityUnknown}, Kind: LocationImage, Path: "app/.env", Layer: "sha256:abc"},
 			},
 			Suppressed:        true,
-			SuppressionReason: "test_key",
+			SuppressionReason: "test_marker",
 			NewVsBaseline:     ptr(true),
 			Status:            StatusLive,
 			StatusReason:      "unexpected_response",
@@ -91,8 +95,9 @@ func fullReport() Report {
 				CapUSDPerDay: ptr(USD(1000)), SpendAsOf: "2026-11-13",
 			},
 			FixPlan: &FixPlan{Steps: []FixStep{
-				{Kind: "revoke", Text: "Revoke the key.", URL: "https://platform.openai.com/api-keys"},
-				{Kind: "purge", Text: "Remove the key from history.", Command: "git filter-repo --path src/config.py --invert-paths"},
+				{N: 1, Kind: FixRevoke, Title: "Revoke the key", Detail: "Revoke the key.", URL: "https://platform.openai.com/api-keys"},
+				{N: 2, Kind: FixPurge, Title: "Remove the key from history", Command: "git filter-repo --path src/config.py --invert-paths",
+					Locations: []Location{{Target: repo, Kind: LocationCommit, Path: "src/config.py", Line: 3, Commit: "0123456789abcdef0123456789abcdef01234567"}}},
 			}},
 		}},
 		Warnings: []Warning{{Code: CodeReadFailed, Location: "src/broken.bin", DetailCode: "permission_denied"}},
@@ -270,6 +275,9 @@ func TestSchemaEnumsMatchModel(t *testing.T) {
 			t.Errorf("schema %s enum = %v, model = %v", def, got, want)
 		}
 	}
+	if got := s.Defs["finding"].Properties["suppression_reason"].Enum; !slices.Equal(got, SuppressionReasons()) {
+		t.Errorf("schema suppression_reason enum = %v, SuppressionReasons() = %v", got, SuppressionReasons())
+	}
 	got := slices.Clone(s.Defs["warning"].Properties["code"].Enum)
 	slices.Sort(got)
 	if !slices.Equal(got, WarningCodes()) {
@@ -285,9 +293,36 @@ func strs[T ~string](in []T) []string {
 	return out
 }
 
+func TestSuppressionReasonsOrder(t *testing.T) {
+	want := []string{"ignore_id", "ignore_detector", "ignore_path", "ignore_loc", "inline_allow", "test_marker", "imported_allowlist"}
+	got := SuppressionReasons()
+	if !slices.Equal(got, want) {
+		t.Errorf("SuppressionReasons() = %v", got)
+	}
+	got[0] = "mutated"
+	if SuppressionReasons()[0] == "mutated" {
+		t.Error("SuppressionReasons returns shared storage")
+	}
+}
+
+func TestIgnoreEnums(t *testing.T) {
+	for _, k := range []IgnoreKind{IgnorePath, IgnoreID, IgnoreDetector, IgnoreLoc} {
+		if !k.Valid() {
+			t.Errorf("%q not valid", k)
+		}
+	}
+	if IgnoreKind("regex").Valid() || IgnoreScope("org").Valid() || !IgnoreScopeMachine.Valid() || !IgnoreScopeProject.Valid() {
+		t.Error("ignore enum validity wrong")
+	}
+	data, err := json.Marshal(IgnoreRule{Kind: IgnoreLoc, Pattern: "a.go", Line: 3, Scope: IgnoreScopeProject, Source: ".tokenhound-ignore", SourceLine: 2})
+	if err != nil || string(data) != `{"kind":"loc","pattern":"a.go","line":3,"scope":"project","source":".tokenhound-ignore","source_line":2}` {
+		t.Errorf("marshal = %s %v", data, err)
+	}
+}
+
 func TestWarningCodesSortedAndSnake(t *testing.T) {
 	codes := WarningCodes()
-	if !slices.IsSorted(codes) || len(codes) != 13 || !slices.Contains(codes, CodeDecodeDepthLimit) || !slices.Contains(codes, CodeBenchmarkNetworkBlocked) {
+	if !slices.IsSorted(codes) || len(codes) != 14 || !slices.Contains(codes, CodeDecodeDepthLimit) || !slices.Contains(codes, CodeBenchmarkNetworkBlocked) || !slices.Contains(codes, CodeBaselineMissing) {
 		t.Errorf("WarningCodes() = %v", codes)
 	}
 	for _, c := range codes {
@@ -528,5 +563,18 @@ func TestSurfacesCheckedMarshal(t *testing.T) {
 	}
 	if err := validateJSON(sch, b); err != nil {
 		t.Errorf("does not validate: %v", err)
+	}
+}
+
+func TestFixKindValid(t *testing.T) {
+	for _, k := range []FixKind{FixRevoke, FixReplace, FixPurge, FixCheckUsage, FixScopeKeeper} {
+		if !k.Valid() {
+			t.Errorf("%q not valid", k)
+		}
+	}
+	for _, k := range []FixKind{"", "rotate", "Revoke"} {
+		if k.Valid() {
+			t.Errorf("%q valid", k)
+		}
 	}
 }

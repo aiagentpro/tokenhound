@@ -33,6 +33,9 @@ type Options struct {
 	Timeout time.Duration
 	// MaxConcurrency caps concurrent verify calls (default 8).
 	MaxConcurrency int
+	// Deadline ends all verification at this wall-clock time; the zero value means
+	// none. A finding not verified by then is unknown with ReasonDeadline.
+	Deadline time.Time
 	// Clock replaces time.Now for rate limiting and SigV4 signing (tests).
 	Clock func() time.Time
 	// Sleeper replaces the context-aware sleep used by backoff and rate limiting
@@ -79,6 +82,9 @@ const (
 	ReasonNetworkError = "network_error"
 	// ReasonRateLimited: the provider kept answering 429 after every retry.
 	ReasonRateLimited = "rate_limited"
+	// ReasonDeadline: verification had not finished at the run's verify deadline
+	// (Options.Deadline), so the call was cut short or never made.
+	ReasonDeadline = "deadline"
 	// ReasonNotInGroundTruth: a benchmark build (-tags benchmark) found no ground truth
 	// answer for the credential, so no call was made. Default builds never set it.
 	ReasonNotInGroundTruth = model.ReasonNotInGroundTruth

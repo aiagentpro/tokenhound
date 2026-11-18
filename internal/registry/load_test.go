@@ -195,7 +195,8 @@ func TestDefaultSnapshot(t *testing.T) {
 	// pinned here.
 	snap := r.Snapshot()
 	if !regexp.MustCompile(`^[0-9]{4}\.[0-9]{2}\.[0-9]{2}(\.[0-9]+)?$`).MatchString(snap.Version) ||
-		snap.SchemaVersion != 1 || snap.MinBinaryVersion == "" {
+		snap.SchemaVersion != 1 || snap.MinBinaryVersion == "" ||
+		snap.Links.ScopeKeeper != "https://github.com/aiagentpro/scopekeeper" {
 		t.Errorf("Snapshot() = %+v", snap)
 	}
 	var pids, dids []string
@@ -470,6 +471,18 @@ func TestSnapshotAndLayoutErrors(t *testing.T) {
 			"registry/snapshot.yaml:2: min_binary_version: value must be of type string",
 			"registry/snapshot.yaml:3: extra: unknown field",
 		}},
+		{"missing links", func(m fstest.MapFS) {
+			m[snapshotFile] = &fstest.MapFile{Data: []byte("snapshot_version: \"2026.11.13\"\nschema_version: 1\nmin_binary_version: \"0.1.0\"\n")}
+		}, []string{"registry/snapshot.yaml:1: links: required field is missing"}},
+		{"bad links", func(m fstest.MapFS) {
+			m[snapshotFile] = &fstest.MapFile{Data: []byte("snapshot_version: \"2026.11.13\"\nschema_version: 1\nmin_binary_version: \"0.1.0\"\nlinks:\n  scopekeeper: http://example.com\n  other: https://example.com\n")}
+		}, []string{
+			"registry/snapshot.yaml:5: links.scopekeeper: value must match",
+			"registry/snapshot.yaml:6: links.other: unknown field",
+		}},
+		{"bad env_vars", func(m fstest.MapFS) {
+			m["providers/bad.yaml"] = &fstest.MapFile{Data: []byte(strings.Replace(multipart, "usage_url:", "env_vars: [lower_case, A, A]\nusage_url:", 1))}
+		}, []string{"env_vars[0]: value must match", "env_vars: items must be unique"}},
 		{"snapshot syntax", func(m fstest.MapFS) {
 			m[snapshotFile] = &fstest.MapFile{Data: []byte("a: [1\n")}
 		}, []string{"registry/snapshot.yaml:1: (root): invalid YAML syntax"}},

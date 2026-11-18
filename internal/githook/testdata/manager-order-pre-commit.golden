@@ -1,0 +1,5 @@
+lefthook manages this repo's git hooks. Add this to lefthook.yml:
+pre-commit:
+  commands:
+    tokenhound:
+      run: tokenhound scan --staged

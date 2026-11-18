@@ -9,8 +9,7 @@ import (
 )
 
 // TestStatusReasonsInSchema: every status reason verify sets is in the report schema's
-// status_reason enum, and the enum lists nothing else but deadline (set by the agent
-// hook, AD-18).
+// status_reason enum, and the enum lists nothing else.
 func TestStatusReasonsInSchema(t *testing.T) {
 	var s struct {
 		Defs map[string]struct {
@@ -30,7 +29,7 @@ func TestStatusReasonsInSchema(t *testing.T) {
 	}
 	reasons := []string{ReasonSuppressed, ReasonVerificationOff, ReasonUnpaired, ReasonNoVerifySpec,
 		ReasonUnexpectedResponse, ReasonRedirect, ReasonTimeout, ReasonNetworkError, ReasonRateLimited,
-		ReasonNotInGroundTruth, "deadline"}
+		ReasonNotInGroundTruth, ReasonDeadline}
 	slices.Sort(reasons)
 	got := slices.Clone(enum)
 	slices.Sort(got)

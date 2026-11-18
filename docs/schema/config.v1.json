@@ -29,7 +29,8 @@
       }
     },
     "ignore_file": {"$ref": "#/$defs/path"},
-    "baseline": {"$ref": "#/$defs/path"},
+    "baseline": {"description": "The baseline file (docs/schema/baseline.v1.json); default .tokenhound-baseline.json at the scan root.", "$ref": "#/$defs/path"},
+    "new_only": {"description": "Findings in the baseline do not count for fail_on (--new-only). Ignored from the project tier. Without a baseline file every finding counts and a baseline_missing warning is added.", "type": "boolean", "default": false},
     "import": {
       "type": "object",
       "additionalProperties": false,
@@ -87,7 +88,8 @@
       "additionalProperties": false,
       "properties": {
         "mode": {"enum": ["block", "warn"], "default": "block"},
-        "on_error": {"enum": ["warn-allow", "block"], "default": "warn-allow"}
+        "on_error": {"enum": ["warn-allow", "block"], "default": "warn-allow"},
+        "session_scan": {"description": "Scan Claude Code settings and the session's transcript when a Claude Code session ends (hook run --event session-end).", "type": "boolean", "default": true}
       }
     },
     "ping": {"description": "User tier only.", "type": "boolean", "default": false},
@@ -107,7 +109,7 @@
   },
   "$defs": {
     "status": {"enum": ["live", "dead", "unknown", "rate-limited", "not-verified"]},
-    "warning_code": {"enum": ["benchmark_network_blocked", "config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "git_not_found", "internal_error", "notebook_parse_failed", "read_failed", "registry_entry_skipped", "surface_parse_failed", "timeout", "untrusted_config_key"]},
+    "warning_code": {"enum": ["baseline_missing", "benchmark_network_blocked", "config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "git_not_found", "internal_error", "notebook_parse_failed", "read_failed", "registry_entry_skipped", "surface_parse_failed", "timeout", "untrusted_config_key"]},
     "duration": {"type": "string", "pattern": "^([0-9]+(\\.[0-9]+)?(ns|us|ms|s|m|h))+$"},
     "path": {"type": "string", "minLength": 1},
     "env_name": {"type": "string", "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"}

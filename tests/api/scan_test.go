@@ -110,7 +110,7 @@ func TestScanSuppressesTestKeys(t *testing.T) {
 		t.Fatalf("got %d findings", len(report.Findings))
 	}
 	f := report.Findings[0]
-	if !f.Suppressed || f.SuppressionReason != "test_key" || f.StatusReason != "suppressed" || report.Grade != tokenhound.GradeA {
+	if !f.Suppressed || f.SuppressionReason != "test_marker" || f.StatusReason != "suppressed" || report.Grade != tokenhound.GradeA {
 		t.Errorf("finding %+v grade %s", f, report.Grade)
 	}
 }

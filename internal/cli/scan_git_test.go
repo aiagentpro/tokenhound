@@ -127,7 +127,7 @@ func TestScanGitFlagsWithoutGit(t *testing.T) {
 	repo.Commit("one", "A", cliDay0)
 	d := scanDeps(t)
 	t.Setenv("PATH", "")
-	const want = "Error: git not found: install git or drop --history/--since/--staged\n"
+	const want = "Error: git not found: install git or drop --history/--since/--staged/--pre-push\n"
 	for _, flag := range [][]string{{"--history"}, {"--since", "main"}, {"--staged"}} {
 		r := runWith(t, d, append([]string{"scan", repo.Dir, "--no-verify"}, flag...)...)
 		if r.code != ExitUsage || r.stderr != want || r.stdout != "" {

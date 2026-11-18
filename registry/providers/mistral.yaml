@@ -7,6 +7,7 @@ docs_url: https://docs.mistral.ai/getting-started/quickstart/
 revoke_url: https://console.mistral.ai/api-keys
 rotate_doc: https://docs.mistral.ai/getting-started/quickstart/
 usage_url: https://console.mistral.ai/usage
+env_vars: [MISTRAL_API_KEY]
 
 patterns:
   # API keys: 32 alphanumerics with no prefix, only with Mistral keyword context.

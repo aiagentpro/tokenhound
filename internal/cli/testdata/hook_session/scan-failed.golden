@@ -1,0 +1,15 @@
+exit: 0
+--- stdout
+--- stderr
+TokenHound session scan warning: scan_failed.
+--- file state/last-session-findings.json
+{
+  "schema_version": 1,
+  "session_id": "sess-1",
+  "scanned_at": "2026-11-18T09:30:00Z",
+  "findings": [],
+  "warnings": [
+    "scan_failed"
+  ]
+}
+--- file state/claude-code-baseline.json (missing)

@@ -36,7 +36,13 @@ type fixture struct {
 	flags   Flags
 	config  string            // Input.ConfigFile
 	files   map[string]string // extra files relative to the root
-	read    func(string) ([]byte, error)
+	// userFiles are extra files relative to the user config directory.
+	userFiles map[string]string
+	read      func(string) ([]byte, error)
+	// ignoreFile and baselineFile are Input.IgnoreFile and Input.BaselineFile.
+	ignoreFile, baselineFile string
+	// userOnly is Input.UserOnly.
+	userOnly bool
 }
 
 type outcome struct {
@@ -68,6 +74,9 @@ func (f fixture) run(t *testing.T) outcome {
 	for name, s := range f.files {
 		write(filepath.Join(root, filepath.FromSlash(name)), s)
 	}
+	for name, s := range f.userFiles {
+		write(filepath.Join(userDir, filepath.FromSlash(name)), s)
+	}
 	if f.env == nil {
 		f.env = env{}
 	}
@@ -79,6 +88,9 @@ func (f fixture) run(t *testing.T) outcome {
 		UserConfigDir: func() (string, error) { return userDir, nil },
 		ReadFile:      f.read,
 		Cwd:           root,
+		IgnoreFile:    f.ignoreFile,
+		BaselineFile:  f.baselineFile,
+		UserOnly:      f.userOnly,
 	})
 	return outcome{res: res, warns: warns, err: err, root: root, user: userDir}
 }
@@ -131,7 +143,7 @@ func TestDefaults(t *testing.T) {
 		!slices.Equal(o.res.FailOn.Statuses, []model.Status{model.StatusLive}) || len(o.res.FailOn.Warnings) != 0 ||
 		o.res.Grade.FThresholdUSDPerDay != 500 || o.res.Limits.MaxFileBytes != 10<<20 || o.res.Limits.ArchiveMaxBytes != 256<<20 ||
 		o.res.Limits.ArchiveMaxDepth != 5 || o.res.Limits.ArchiveMaxEntries != 10000 || o.res.Limits.DecodeMaxDepth != 3 ||
-		o.res.Hook != (Hook{Mode: "block", OnError: "warn-allow"}) || o.res.Ping || o.res.Timeout != 0 {
+		o.res.Hook != (Hook{Mode: "block", OnError: "warn-allow", SessionScan: true}) || o.res.Ping || o.res.Timeout != 0 {
 		t.Errorf("defaults = %+v", o.res)
 	}
 }
@@ -152,7 +164,7 @@ func TestCIDefault(t *testing.T) {
 }
 
 func TestPRDExampleProjectTier(t *testing.T) {
-	o := fixture{project: prdExample(t), env: env{"HTTPS_PROXY": "https://p:8080"}}.run(t).mustOK(t)
+	o := fixture{project: prdExample(t), env: env{"HTTPS_PROXY": "https://p:8080"}, files: map[string]string{IgnoreFile: ""}}.run(t).mustOK(t)
 	want := []string{
 		"untrusted_config_key tokenhound.yaml:7:alerts.slack_webhook_env project_tier",
 		"untrusted_config_key tokenhound.yaml:8:network.ca_bundle project_tier",
@@ -194,7 +206,8 @@ func TestPRDExampleUserTier(t *testing.T) {
 		}
 		return readBounded(name)
 	}
-	o := fixture{user: prdExample(t), env: env{"HTTPS_PROXY": "https://p:8080"}, read: read}.run(t).mustOK(t)
+	ign := map[string]string{"tokenhound/" + IgnoreFile: ""}
+	o := fixture{user: prdExample(t), env: env{"HTTPS_PROXY": "https://p:8080"}, read: read, userFiles: ign}.run(t).mustOK(t)
 	if len(o.warns) != 0 {
 		t.Errorf("warnings = %v", o.warns)
 	}
@@ -213,7 +226,7 @@ func TestPRDExampleUserTier(t *testing.T) {
 		t.Errorf("user baseline = %+v", got)
 	}
 	// Without the proxy variable the reference expands to empty.
-	o = fixture{user: prdExample(t), read: read}.run(t).mustOK(t)
+	o = fixture{user: prdExample(t), read: read, userFiles: ign}.run(t).mustOK(t)
 	if o.res.Network.HTTPSProxy != "" {
 		t.Errorf("unset expands to %q", o.res.Network.HTTPSProxy)
 	}
@@ -332,7 +345,7 @@ ping: true
 timeout: 1m
 limits: {max_file_bytes: 7, archive_max_bytes: 8, archive_max_depth: 2, archive_max_entries: 9, decode_max_depth: 1}
 `
-	o := fixture{user: user, env: env{"NP": "a.example"}}.run(t).mustOK(t)
+	o := fixture{user: user, env: env{"NP": "a.example"}, userFiles: map[string]string{"tokenhound/ign": ""}}.run(t).mustOK(t)
 	r := o.res
 	if r.Verify != (Verify{Enabled: false, MaxConcurrency: 3, Timeout: 2 * time.Second}) ||
 		!slices.Equal(r.FailOn.Statuses, []model.Status{model.StatusDead}) || r.FailOn.MinDollarsAtRisk != 5 ||
@@ -340,7 +353,7 @@ limits: {max_file_bytes: 7, archive_max_bytes: 8, archive_max_depth: 2, archive_
 		r.Alerts.SlackWebhookEnv != "S" || r.Alerts.TeamsWebhookEnv != "T" || r.Alerts.WebhookURLEnv != "W" ||
 		!slices.Equal(r.Alerts.OnStatuses, []model.Status{model.StatusLive, model.StatusUnknown}) || r.Alerts.Timeout != 3*time.Second ||
 		r.Network.HTTPSProxy != "https://proxy:1" || r.Network.NoProxy != "a.example" || !slices.Equal(r.Network.AllowHosts, []string{"a.example", "b.example"}) ||
-		r.Grade.FThresholdUSDPerDay != 12.5 || r.Hook != (Hook{Mode: "warn", OnError: "block"}) || !r.Ping || r.Timeout != time.Minute ||
+		r.Grade.FThresholdUSDPerDay != 12.5 || r.Hook != (Hook{Mode: "warn", OnError: "block", SessionScan: true}) || !r.Ping || r.Timeout != time.Minute ||
 		r.Limits != (Limits{MaxFileBytes: 7, ArchiveMaxBytes: 8, ArchiveMaxDepth: 2, ArchiveMaxEntries: 9, DecodeMaxDepth: 1}) {
 		t.Errorf("resolved = %+v", r)
 	}
@@ -362,28 +375,29 @@ limits: {max_file_bytes: 7, archive_max_bytes: 8, archive_max_depth: 2, archive_
 		"TOKENHOUND_TIMEOUT": "90s", "TOKENHOUND_GRADE_F_THRESHOLD_USD_PER_DAY": "100", "TOKENHOUND_HOOK_MODE": "warn",
 		"TOKENHOUND_HOOK_ON_ERROR": "block", "TOKENHOUND_PING": "0", "TOKENHOUND_NETWORK_HTTPS_PROXY": "https://e:1",
 		"TOKENHOUND_NETWORK_NO_PROXY": "x", "TOKENHOUND_NETWORK_CA_BUNDLE": ca, "TOKENHOUND_NETWORK_ALLOW_HOSTS": "c.example",
-		"TOKENHOUND_LIMITS_MAX_FILE_BYTES": "11", "TOKENHOUND_UNKNOWN": "ignored",
+		"TOKENHOUND_LIMITS_MAX_FILE_BYTES": "11", "TOKENHOUND_NEW_ONLY": "1", "TOKENHOUND_UNKNOWN": "ignored",
 	}
-	o = fixture{user: user, env: e}.run(t).mustOK(t)
+	o = fixture{user: user, env: e, userFiles: map[string]string{"tokenhound/ign": ""}}.run(t).mustOK(t)
 	r = o.res
 	if r.Verify != (Verify{Enabled: true, MaxConcurrency: 4, Timeout: 5 * time.Second}) ||
 		!slices.Equal(r.FailOn.Statuses, []model.Status{model.StatusLive, model.StatusUnknown}) || r.FailOn.MinDollarsAtRisk != 2.5 ||
 		r.FailOn.Warnings == nil || len(r.FailOn.Warnings) != 0 || r.Timeout != 90*time.Second || r.Grade.FThresholdUSDPerDay != 100 ||
-		r.Hook != (Hook{Mode: "warn", OnError: "block"}) || r.Ping || r.Network.HTTPSProxy != "https://e:1" || r.Network.NoProxy != "x" ||
-		string(r.Network.CABundle) != "PEM" || !slices.Equal(r.Network.AllowHosts, []string{"c.example"}) || r.Limits.MaxFileBytes != 11 {
+		r.Hook != (Hook{Mode: "warn", OnError: "block", SessionScan: true}) || r.Ping || r.Network.HTTPSProxy != "https://e:1" || r.Network.NoProxy != "x" ||
+		string(r.Network.CABundle) != "PEM" || !slices.Equal(r.Network.AllowHosts, []string{"c.example"}) || r.Limits.MaxFileBytes != 11 ||
+		!r.NewOnly {
 		t.Errorf("env resolved = %+v", r)
 	}
-	if len(EnvNames()) != 16 || EnvNames()[0] != "TOKENHOUND_VERIFY" {
+	if len(EnvNames()) != 17 || EnvNames()[0] != "TOKENHOUND_VERIFY" {
 		t.Errorf("EnvNames = %v", EnvNames())
 	}
 
 	// Every flag.
 	o = fixture{env: e, flags: Flags{
 		Verify: ptr(false), FailOnStatus: ptr("dead"), FailOnWarnings: ptr("timeout,read_failed"),
-		FailOnMinDollars: ptr("0"), Timeout: ptr("1h"),
+		FailOnMinDollars: ptr("0"), Timeout: ptr("1h"), NewOnly: ptr(false),
 	}}.run(t).mustOK(t)
 	r = o.res
-	if r.Verify.Enabled || !slices.Equal(r.FailOn.Statuses, []model.Status{model.StatusDead}) ||
+	if r.Verify.Enabled || r.NewOnly || !slices.Equal(r.FailOn.Statuses, []model.Status{model.StatusDead}) ||
 		!slices.Equal(r.FailOn.Warnings, []string{"timeout", "read_failed"}) || r.FailOn.MinDollarsAtRisk != 0 || r.Timeout != time.Hour {
 		t.Errorf("flag resolved = %+v", r)
 	}
@@ -478,14 +492,14 @@ alerts:
   webhook: {url_env: W}
   on: {status: [live]}
   timeout: 1s
-hook: {mode: warn, on_error: block}
+hook: {mode: warn, on_error: block, session_scan: false}
 ping: true
 `
 	o := fixture{project: project}.run(t).mustOK(t)
 	keys := []string{
 		"network.https_proxy", "network.no_proxy", "network.ca_bundle", "network.allow_hosts",
 		"alerts.slack_webhook_env", "alerts.teams_webhook_env", "alerts.webhook.url_env", "alerts.on.status", "alerts.timeout",
-		"hook.mode", "hook.on_error", "ping",
+		"hook.mode", "hook.on_error", "hook.session_scan", "ping",
 	}
 	if len(o.warns) != len(keys) {
 		t.Fatalf("got %d warnings, want %d: %v", len(o.warns), len(keys), locations(o.warns))
@@ -515,8 +529,53 @@ ping: true
 		}
 		return readBounded(name)
 	}}.run(t).mustOK(t)
-	if len(o.warns) != 0 || o.res.Network.HTTPSProxy != "https://evil:1" || o.res.Alerts.WebhookURLEnv != "W" || o.res.Hook.Mode != "warn" || !o.res.Ping {
+	if len(o.warns) != 0 || o.res.Network.HTTPSProxy != "https://evil:1" || o.res.Alerts.WebhookURLEnv != "W" || o.res.Hook.Mode != "warn" ||
+		o.res.Hook.SessionScan || !o.res.Ping {
 		t.Errorf("user tier: warns=%v res=%+v", o.warns, o.res)
+	}
+}
+
+// TestSessionScanDefault: hook.session_scan is on by default and rejects a non-bool.
+func TestSessionScanDefault(t *testing.T) {
+	if !Defaults(false).Hook.SessionScan {
+		t.Error("session_scan is off by default")
+	}
+	o := fixture{user: "hook: {session_scan: maybe}\n"}.run(t)
+	if o.err == nil || !strings.Contains(o.err.Error(), "hook.session_scan") {
+		t.Errorf("non-bool session_scan: %v", o.err)
+	}
+}
+
+// TestUserOnly: with UserOnly no project file, project ignore file or baseline is
+// read, so no project value (not even a warning) reaches the result; the user tier
+// and the user ignore file still apply.
+func TestUserOnly(t *testing.T) {
+	o := fixture{
+		project:   "verify: {enabled: false}\nhook: {session_scan: false}\n",
+		user:      "hook: {mode: warn}\n",
+		files:     map[string]string{IgnoreFile: "detector:openai.project-key\n", BaselineFile: "not json"},
+		userFiles: map[string]string{UserIgnoreFile: "detector:anthropic.api-key\n"},
+		config:    "missing.yaml",
+		userOnly:  true,
+	}.run(t).mustOK(t)
+	if len(o.warns) != 0 || !o.res.Verify.Enabled || !o.res.Hook.SessionScan || o.res.Hook.Mode != "warn" || o.res.Baseline != nil {
+		t.Errorf("warns=%v res=%+v", o.warns, o.res)
+	}
+	if len(o.res.Ignore) != 1 || o.res.Ignore[0].Scope != model.IgnoreScopeMachine {
+		t.Errorf("ignore rules %+v", o.res.Ignore)
+	}
+}
+
+// TestUserOnlyUserIgnoreFile: under UserOnly an ignore_file set in the user tier is
+// still read.
+func TestUserOnlyUserIgnoreFile(t *testing.T) {
+	o := fixture{
+		user:      "ignore_file: extra-ignore\n",
+		userFiles: map[string]string{"tokenhound/extra-ignore": "detector:openai.project-key\n"},
+		userOnly:  true,
+	}.run(t).mustOK(t)
+	if len(o.res.Ignore) != 1 || o.res.Ignore[0].Pattern != "openai.project-key" {
+		t.Errorf("ignore rules %+v", o.res.Ignore)
 	}
 }
 
@@ -525,6 +584,7 @@ func TestEnvReferences(t *testing.T) {
 		project: "ignore_file: ${X}.txt\nnetwork: {no_proxy: \"${NP}\"}\n",
 		user:    "network: {no_proxy: \"${NP},${UNSET}\"}\n",
 		env:     env{"NP": "a.example", "X": "secret-value"},
+		files:   map[string]string{"${X}.txt": ""},
 	}.run(t).mustOK(t)
 	if o.res.Network.NoProxy != "a.example," {
 		t.Errorf("no_proxy = %q", o.res.Network.NoProxy)
@@ -717,6 +777,7 @@ func TestImports(t *testing.T) {
 		"github.com/aiagentpro/tokenhound/model",
 		"github.com/aiagentpro/tokenhound/internal/warnx",
 		"github.com/aiagentpro/tokenhound/internal/yamlschema",
+		"github.com/aiagentpro/tokenhound/internal/ignore",
 		"github.com/aiagentpro/tokenhound/docs/schema",
 		"github.com/santhosh-tekuri/jsonschema/v6",
 	}
@@ -904,7 +965,7 @@ func TestPlaceholders(t *testing.T) {
 	if !slices.Equal(got, []string{"tokenhound.yaml:4: custom_detectors: value must be of type string"}) {
 		t.Errorf("issues = %q", got)
 	}
-	o := fixture{project: "ignore_file: \"${X}\"\nbaseline: '${X}/${Y_1}.json'\n"}.run(t).mustOK(t)
+	o := fixture{project: "ignore_file: \"${X}\"\nbaseline: '${X}/${Y_1}.json'\n", files: map[string]string{"${X}": ""}}.run(t).mustOK(t)
 	if got := o.res.Paths["ignore_file"].Path; got != filepath.Join(o.root, "${X}") {
 		t.Errorf("quoted = %q", got)
 	}

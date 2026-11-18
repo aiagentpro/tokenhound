@@ -1,0 +1,32 @@
+exit: 0
+--- stdout
+Wrote ~/.claude/settings.json: added the PreToolUse hook that checks Bash, Write, Edit, MultiEdit, NotebookEdit and MCP calls for AI keys; added the SessionEnd hook that scans Claude Code settings and this session's transcript for new AI keys when a session ends.
+Undo: tokenhound hook uninstall --claude-code
+--- stderr
+--- file ~/.claude/settings.json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx tokenhound hook run --agent claude-code"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "npx tokenhound hook run --agent claude-code --event session-end",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}

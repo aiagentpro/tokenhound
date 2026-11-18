@@ -1,0 +1,96 @@
+name: TokenHound
+description: Find leaked AI keys in pull requests, verify them read-only and price the exposure, with one PR comment, annotations and SARIF.
+branding:
+  icon: shield
+  color: orange
+
+inputs:
+  version:
+    description: TokenHound release to run (an exact version; the binary is verified with cosign and sha256 before it runs).
+    required: false
+    default: '1.0.0'
+  path:
+    description: Directory to scan, relative to the workspace.
+    required: false
+    default: '.'
+  new-only:
+    description: Fail only on findings that are not in the base branch baseline file.
+    required: false
+    default: 'false'
+  comment:
+    description: Post or update one pull request comment with the summary (needs pull-requests write).
+    required: false
+    default: 'true'
+  upload-sarif:
+    description: Upload tokenhound.sarif to code scanning (needs security-events write).
+    required: false
+    default: 'true'
+  github-token:
+    description: Token for the comment and the SARIF upload.
+    required: false
+    default: ${{ github.token }}
+  signer-identity:
+    description: Test only. Certificate identity the release checksums must be signed by; leave unset outside the Action's own self-test.
+    required: false
+    default: ''
+
+outputs:
+  grade:
+    description: Grade of the scan (A to F).
+    value: ${{ steps.scan.outputs.grade }}
+  live-count:
+    description: Live keys found (not suppressed).
+    value: ${{ steps.scan.outputs.live-count }}
+  new-count:
+    description: Findings that are not in the base branch baseline (not suppressed).
+    value: ${{ steps.scan.outputs.new-count }}
+  dollars-at-risk-per-day:
+    description: Dollars a day at risk from live keys.
+    value: ${{ steps.scan.outputs.dollars-at-risk-per-day }}
+  report-dir:
+    description: Directory holding tokenhound.json and tokenhound.sarif.
+    value: ${{ steps.scan.outputs.report-dir }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install cosign
+      uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+
+    - name: Install and verify TokenHound
+      id: install
+      shell: bash
+      env:
+        TH_VERSION: ${{ inputs.version }}
+        TH_SIGNER_IDENTITY: ${{ inputs.signer-identity }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/install.sh"
+
+    - name: Scan
+      id: scan
+      shell: bash
+      env:
+        TH_BIN: ${{ steps.install.outputs.bin }}
+        TH_PATH: ${{ inputs.path }}
+        TH_NEW_ONLY: ${{ inputs.new-only }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/run.sh"
+
+    - name: Upload SARIF
+      id: sarif
+      if: steps.scan.outputs.scan-exit != '2' && inputs.upload-sarif == 'true' && steps.scan.outputs.fork != 'true'
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@33d7b85da1a04171e211befe2c739303b9a4c066 # v4.39.3
+      with:
+        sarif_file: ${{ steps.scan.outputs.report-dir }}/tokenhound.sarif
+        category: tokenhound
+        token: ${{ inputs.github-token }}
+
+    - name: Report
+      shell: bash
+      env:
+        TH_BIN: ${{ steps.install.outputs.bin }}
+        TH_SCAN_EXIT: ${{ steps.scan.outputs.scan-exit }}
+        TH_COMMENT: ${{ inputs.comment }}
+        TH_UPLOAD_SARIF: ${{ inputs.upload-sarif }}
+        TH_SARIF_OUTCOME: ${{ steps.sarif.outcome }}
+        GH_TOKEN: ${{ inputs.github-token }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/finish.sh"

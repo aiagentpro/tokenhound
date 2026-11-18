@@ -1,0 +1,69 @@
+exit: 0
+--- stdout
+Updated ~/.claude/settings.json: added the PreToolUse hook that checks Bash, Write, Edit, MultiEdit, NotebookEdit and MCP calls for AI keys; added the SessionEnd hook that scans Claude Code settings and this session's transcript for new AI keys when a session ends.
+Undo: tokenhound hook uninstall --claude-code
+--- stderr
+--- file ~/.claude/settings.json
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "OPENAI_BASE_URL": "https://proxy.example.invalid/v1?team=a&mode=<fast>",
+    "MAX_THINKING_TOKENS": 31999,
+    "RATIO": 1.50e10,
+    "GREETING": "caf\u00e9 \"quoted\" \\ path"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(npm run lint:*)",
+      "Read(~/.zshrc)"
+    ],
+    "deny": []
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/audit.sh",
+            "timeout": 30
+          }
+        ]
+      },
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tokenhound hook run --agent claude-code"
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "prettier --write \"$CLAUDE_FILE_PATHS\""
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tokenhound hook run --agent claude-code --event session-end",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  },
+  "includeCoAuthoredBy": false,
+  "model": "opus"
+}

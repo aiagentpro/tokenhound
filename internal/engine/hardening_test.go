@@ -93,16 +93,7 @@ func TestLeakCorpusHardening(t *testing.T) {
 		}
 		outputs[format] = b.String()
 	}
-	for where, s := range outputs {
-		for _, key := range keys {
-			for i := 0; i+11 <= len(key); i++ {
-				if strings.Contains(s, key[i:i+11]) {
-					t.Errorf("%s leaks key substring %q", where, key[i:i+11])
-					break
-				}
-			}
-		}
-	}
+	assertNoKeyLeak(t, outputs, keys)
 }
 
 // TestEarlyStopSurfacesAreNotVisited cancels the context before the surface source

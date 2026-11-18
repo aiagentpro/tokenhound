@@ -1,0 +1,1 @@
+Cannot chain .git/hooks/pre-commit: .git/hooks/pre-commit.tokenhound-chained already exists. Move one of them, then install again.

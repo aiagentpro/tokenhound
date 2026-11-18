@@ -1,0 +1,2 @@
+Removed .git/hooks/pre-commit: tokenhound no longer runs before each commit.
+Restored .git/hooks/pre-commit from .git/hooks/pre-commit.tokenhound-chained: your hook runs as before.

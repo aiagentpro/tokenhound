@@ -5,6 +5,7 @@ import (
 	"context"
 	"io"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -236,5 +237,150 @@ func TestIsTerminalRejectsDevNull(t *testing.T) {
 	defer func() { _ = f.Close() }()
 	if isTerminal(f) {
 		t.Error("the null device is not a terminal")
+	}
+}
+
+func TestRerunCommand(t *testing.T) {
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"scan", "--no-verify", "./my dir"}, "tokenhound scan './my dir'"},
+		{[]string{"scan", ".", "--no-verify=true", "--history"}, "tokenhound scan . --history"},
+		{nil, "tokenhound"},
+		{[]string{"--no-verify"}, "tokenhound"},
+		{[]string{"scan", "it's", "a;b", "$HOME", "x|y", ""}, `tokenhound scan 'it'\''s' 'a;b' '$HOME' 'x|y' ''`},
+		{[]string{"scan", "caf\u00e9", "-o", "out/r.json"}, "tokenhound scan 'caf?' -o out/r.json"},
+		{[]string{"scan", "a\x1bb"}, "tokenhound scan 'a?b'"},
+	} {
+		if got := rerunCommand(c.args); got != c.want {
+			t.Errorf("rerunCommand(%q) = %q, want %q", c.args, got, c.want)
+		}
+	}
+}
+
+// unverifiedReport is a Report with one not-verified finding, verification off.
+func unverifiedReport() *tokenhound.Report {
+	rep := manyReport(1)
+	rep.Meta.Verification = tokenhound.VerificationOff
+	rep.Findings[0].Status, rep.Findings[0].DollarsAtRiskPerDay = tokenhound.StatusNotVerified, nil
+	rep.Grade = tokenhound.GradeC
+	return rep
+}
+
+// TestNextReruns: the Next line of an unverified scan reruns the invocation's own
+// arguments without --no-verify; a live finding names its fix command.
+func TestNextReruns(t *testing.T) {
+	var out, errOut bytes.Buffer
+	d := scanDeps(t)
+	d.scan = func(context.Context, tokenhound.Options) (*tokenhound.Report, error) { return unverifiedReport(), nil }
+	dir := filepath.Join(t.TempDir(), "my dir")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(filepath.Dir(dir))
+	if code := run([]string{"scan", "--no-verify", "./my dir"}, &out, &errOut, d); code != ExitOK && code != ExitFindings {
+		t.Fatalf("code=%d stderr=%q", code, errOut.String())
+	}
+	if !strings.HasSuffix(out.String(), "\n  Next:  tokenhound scan './my dir'\n") || !strings.Contains(out.String(), "  UNVER  ") {
+		t.Errorf("stdout:\n%s", out.String())
+	}
+	live, _, _ := ttyRun(t, manyReport(2), nil, false, false, "--no-verify")
+	if !strings.HasSuffix(live, "\n  Next:  tokenhound fix th_0000000000000000\n") {
+		t.Errorf("live Next:\n%s", live)
+	}
+}
+
+func TestTerminalWidthSource(t *testing.T) {
+	stackedOut := func(out string) bool { return strings.Contains(stripANSI(out), "\nstatus: LIVE\n") }
+	for _, c := range []struct {
+		name    string
+		env     map[string]string
+		tty     bool
+		width   int
+		ok      bool
+		stacked bool
+		asked   bool
+	}{
+		{"COLUMNS first", map[string]string{"COLUMNS": "60"}, true, 120, true, true, false},
+		{"COLUMNS wide beats a narrow terminal", map[string]string{"COLUMNS": "100"}, true, 60, true, false, false},
+		{"terminal size", nil, true, 60, true, true, true},
+		{"terminal size wide", nil, true, 120, true, false, true},
+		{"bad COLUMNS falls back to the terminal", map[string]string{"COLUMNS": "junk"}, true, 60, true, true, true},
+		{"no size: 80", nil, true, 0, false, false, true},
+		{"off a TTY: 80, terminal not asked", map[string]string{"COLUMNS": "40"}, false, 40, true, false, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			var out, errOut bytes.Buffer
+			asked := false
+			d := scanDeps(t)
+			d.scan = func(context.Context, tokenhound.Options) (*tokenhound.Report, error) { return manyReport(1), nil }
+			env := map[string]string{"NO_COLOR": "1"}
+			for k, v := range c.env {
+				env[k] = v
+			}
+			d.lookupEnv = func(k string) (string, bool) { v, ok := env[k]; return v, ok }
+			d.isTTY = func(w io.Writer) bool { return c.tty && w == io.Writer(&out) }
+			d.termWidth = func(w io.Writer) (int, bool) {
+				asked = true
+				if w != io.Writer(&out) {
+					t.Errorf("termWidth asked about another writer")
+				}
+				return c.width, c.ok
+			}
+			if code := run([]string{"scan", "."}, &out, &errOut, d); code != ExitOK && code != ExitFindings {
+				t.Fatalf("code=%d stderr=%q", code, errOut.String())
+			}
+			if got := stackedOut(out.String()); got != c.stacked {
+				t.Errorf("stacked = %v, want %v:\n%s", got, c.stacked, out.String())
+			}
+			if asked != c.asked {
+				t.Errorf("termWidth asked = %v, want %v", asked, c.asked)
+			}
+		})
+	}
+	if n, ok := terminalWidth(&bytes.Buffer{}); ok || n != 0 {
+		t.Errorf("terminalWidth(buffer) = %d, %v", n, ok)
+	}
+	if f, err := os.Open(os.DevNull); err == nil {
+		defer func() { _ = f.Close() }()
+		if _, ok := terminalWidth(f); ok {
+			t.Error("the null device has no terminal size")
+		}
+	}
+}
+
+// TestTerminalModesKeepExitCode: --quiet, --plain and GITHUB_ACTIONS=true change the
+// summary only; the exit code is the same.
+func TestTerminalModesKeepExitCode(t *testing.T) {
+	codes := map[int]bool{}
+	for _, c := range []struct {
+		env  map[string]string
+		args []string
+	}{{nil, nil}, {nil, []string{"--quiet"}}, {nil, []string{"--plain"}}, {map[string]string{"GITHUB_ACTIONS": "true"}, nil}} {
+		var out, errOut bytes.Buffer
+		d := scanDeps(t)
+		d.scan = func(context.Context, tokenhound.Options) (*tokenhound.Report, error) { return manyReport(1), nil }
+		d.lookupEnv = func(k string) (string, bool) { v, ok := c.env[k]; return v, ok }
+		code := run(append([]string{"scan", "."}, c.args...), &out, &errOut, d)
+		codes[code] = true
+		if len(c.args) == 1 && c.args[0] == "--quiet" && out.String() != "1 live key, $10 a day at risk, grade D\n" {
+			t.Errorf("--quiet = %q", out.String())
+		}
+		if c.env != nil && !strings.Contains(out.String(), "\nstatus: LIVE\n") {
+			t.Errorf("GITHUB_ACTIONS=true not stacked:\n%s", out.String())
+		}
+	}
+	if len(codes) != 1 {
+		t.Errorf("exit codes differ across modes: %v", codes)
+	}
+}
+
+// TestUsageErrorShape: a usage error is one Error line plus the correct form, exit 2.
+func TestUsageErrorShape(t *testing.T) {
+	r := runWith(t, scanDeps(t), "scan", "a", "b")
+	if r.code != ExitUsage || r.stdout != "" ||
+		r.stderr != "Error: scan takes one path or -, got 2 arguments\nUsage: tokenhound scan [path|-] [flags]\n" {
+		t.Errorf("code=%d stdout=%q stderr=%q", r.code, r.stdout, r.stderr)
 	}
 }

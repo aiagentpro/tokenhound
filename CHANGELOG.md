@@ -47,7 +47,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unreadable files become `file_unreadable` warnings. Detect matches every registry
   pattern, dedupes each key into one finding with every location, picks one winning
   detector (keyword context, then confidence, then id) and lists the others in
-  `also_matched_by`. Generated test keys are suppressed as `test_key` unless
+  `also_matched_by`. Generated test keys are suppressed as `test_marker` unless
   `IncludeTestKeys` is set. Findings, locations, targets and warnings are sorted
   deterministically.
 - `tokenhound scan [path|-]` scans a directory, a file or standard input and prints
@@ -178,6 +178,160 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   tier defaults and the default tier flagged `assumed`. `tokenhound providers --spend`
   lists the tiers (`--format json` supported). All spend figures are unconfirmed against
   live pricing pages; see `docs/spend.md`.
+- Fix plans (snapshot `2026.11.17`): every finding of a Report, including dead,
+  unverified and suppressed ones, carries `fix_plan` with numbered steps `{n, kind,
+  title, detail, url, command, locations}` in the order revoke, replace (every location,
+  plus the provider's `env_vars`), purge (only with a commit or image location: a
+  `git filter-repo --replace-text` command with one `regex:` line per credential part
+  built from the redacted form, length and registry pattern, never the key; a
+  `--invert-paths` alternative for dotenv and npmrc-style files; a rebuild-without-layer
+  note for images), check usage and ScopeKeeper (always last, link from the new
+  required `links.scopekeeper` snapshot field). Links only, no network call.
+  `internal/fixplan.Build` is the only implementation; the library adds
+  `tokenhound.FixPlan(f)`, `FixKind` and its constants, and `CredentialPart`.
+  Multi-part findings carry `credential_parts` (part name and redacted form). Providers
+  gain the optional `env_vars` field.
+- `tokenhound fix <id> [path|-]`: prints the fix plan of one finding with a header
+  (status word, provider, redacted key, dollars per day), a `How:` line for metered
+  dollars figures (limit x price x 1,440, cap and tier source) and the numbered steps,
+  commands flush left on their own lines. `--from <file|->` reads a saved Report
+  (bounded to 64 MiB, checked for `meta.schema_version` and validated against
+  `docs/schema/report.v1.json`) without scanning or any network call; without it, the
+  path is re-scanned through the public API with the scan flags (`--history`,
+  `--since`, `--staged`, `--include-ignored`, `--include-test-keys`, `--timeout`,
+  `--no-verify`, `--config`, `--deterministic`) and nothing is written. `--format json`
+  prints `{schema_version, id, provider, status, redacted, fix_plan}`. `--open` hands
+  an https revoke URL to the OS browser opener (new `internal/browser`, the only
+  process start besides git, argument slices only); TokenHound never contacts a
+  revoke or rotate host. Exit 0 when the plan was printed, 2 for usage and input
+  errors. The report package adds `report.RenderFix`.
+- `tokenhound scan --format sarif` (Story 2.8): SARIF 2.1.0 for GitHub code scanning and
+  other SARIF consumers, to stdout, to an `-o` file, or as `tokenhound.sarif` with several
+  formats and `-o <dir>`. One run per target (`automationDetails.id`
+  `tokenhound/<kind>/<id>/`), rules built from the Report's detectors and providers
+  (revoke and rotate links as help), `error`/`warning`/`note` levels by status and
+  confidence, a title plus the redacted key as the message, `partialFingerprints`
+  `tokenhound/v1` set to the finding id so re-uploads do not duplicate alerts, file-like
+  locations relative to `%SRCROOT%` (commit and notebook cell as location properties),
+  surface, image and stdin locations as logical locations, `suppressions` for suppressed
+  findings (`inSource` for inline allows) and `baselineState` when the Report carries
+  baseline data. No snippets, timestamps or host paths. Only `scan` takes it.
+  Library: `report.FormatSARIF`, `report.RenderSARIF`. The OASIS schema is vendored as a
+  test fixture (see `NOTICE`).
+- Share card and README badge: `report.RenderCard(w, CardData)` draws a 1200x630 PNG
+  (wordmark, the card sentence such as "2 live keys, $3,100 a day at risk, grade D",
+  the grade tile, a Hound amber rule and the footer) from a four-field `CardData`
+  (live count, dollars at risk per day, grade, optional label) derived with
+  `report.CardDataFrom`, so no path, provider, finding id or key can reach it. Fonts
+  (Inter, JetBrains Mono, SIL OFL 1.1) are embedded and glyphs are rasterized with
+  integer arithmetic, so the PNG is byte-identical on every OS and architecture; its
+  only text chunk is the alt text (`report.CardAltText`). `report.RenderBadge(w,
+  *Report)` writes a shields.io flat-style SVG (`tokenhound`, then the grade, a middle
+  dot and the live count on the grade colour, the headline sentence as `<title>`, no
+  external references) sized with an embedded 11px Verdana width table (anafanafo,
+  MIT). `tokenhound scan --format card|badge` exposes them (`-o <file>`, or
+  `tokenhound.png` and `tokenhound.svg` in an `-o` directory); a card prints
+  `Alt text: ...` and an `<img>` snippet on stderr, refuses to write to a terminal
+  (exit 2) and takes `--card-label <text>` (printable ASCII, at most 40 characters).
+  New dependency: `golang.org/x/image`.
+- `tokenhound scan --format gha`: GitHub Actions workflow commands, one per location of
+  every non-suppressed finding in Report order. `::error` for live keys, `::warning`
+  for unverified high-confidence keys, `::notice` otherwise; `file`, `line` and `col`
+  for file and staged locations (other kinds are named in the message); the title
+  carries the status, provider and dollars a day, the message the redacted key and the
+  first fix step. Text is escaped per GitHub's rules and printable ASCII only; an empty
+  Report prints nothing. Under `GITHUB_ACTIONS=true` the terminal summary on stdout is
+  printed in plain style and followed by the same annotations (also with `--quiet`).
+  The report package adds `report.FormatGHA` (also through `report.Render`) and
+  `report.GHA` with `GHAOptions{NewOnly}`, which lowers baselined findings to
+  `::notice`.
+- `make leak-test` is the AD-3 release gate: one cross-reporter harness checks every
+  registered format, the terminal modes, `report --from`, `fix`, the baseline file and
+  the debug log over the full generated corpus with the shared `tools/testkeys/leakcheck`
+  checker (raw, JSON-escaped, URL-encoded and base64 forms).
+- `tokenhound hook run --agent claude-code`: a Claude Code PreToolUse hook that scans
+  only the proposed content (Bash command, Write content, Edit and MultiEdit new
+  strings, NotebookEdit new source, every string value of an MCP tool's input) and
+  answers in Claude Code's hook protocol. One shared policy in `internal/hook`
+  (`hook.mode: block` by default) blocks live and high-confidence unverified keys and
+  warns on dead and lower-confidence keys; a warning never grants permission.
+  Verification stops after 3 s (`unknown` / `deadline`); internal failures follow
+  `hook.on_error` (`warn-allow` by default) and show only a warning code. Inline
+  `tokenhound:allow` in proposed content is not honoured; project `hook.*` keys are
+  ignored with `untrusted_config_key`. See `docs/hooks/policy.md`.
+- Library: `VerifyOptions.Deadline`, `Options.NoInlineAllow` and
+  `Source.WithTargetID` for Reader sources; status reason `deadline`.
+- Report: `providers.<id>.env_var`, the provider's conventional environment variable
+  from the registry's `env_vars` (additive to schema v1).
+- `tokenhound mcp`: a stdio Model Context Protocol server (official Go SDK v1.8.0) with
+  exactly four tools, `scan`, `verify_status`, `fix_plan` and `report` (json, sarif,
+  badge, card as a PNG image), each with JSON input and output schemas. Results carry
+  only redacted keys, locations, ids, counts and dollars; scans stay inside the
+  client's roots (or the working directory); the last Report of each session lives in
+  memory only; a second concurrent scan returns `scan_in_progress` and a cancelled scan
+  keeps the previous results. `--config` and `--no-verify` apply to every scan. Install
+  snippets for Claude Code, Codex, Cursor, Claude Desktop and VS Code are in
+  `docs/mcp.md`; `server.json` is the MCP registry manifest. `make leak-test` covers
+  every tool output, progress notification and the debug log (`TestLeakMCP`).
+- The GitHub Action (`aiagentpro/tokenhound-action`, staged in `action/`): a composite
+  action with bash, jq and gh scripts that downloads the pinned release, verifies
+  `checksums.txt` with `cosign verify-blob` against the release workflow identity and
+  the archive's sha256 before running it, scans `--since <base sha>` with the base
+  branch `tokenhound.yaml`, ignore file and baseline, prints annotations, uploads SARIF
+  (category `tokenhound`, SHA-pinned `upload-sarif`), keeps one PR comment up to date
+  by its hidden marker (new findings, the binary's quiet headline, the baselined count
+  and a note when a config file changed in the PR) and falls back to the job summary
+  with one warning for fork PRs or missing permissions. Outputs `grade`, `live-count`,
+  `new-count`, `dollars-at-risk-per-day` and `report-dir`. Black-box tests in
+  `tests/action` (part of `make leak-test`).
+- `--project-config <file>` (same as `--config`; both is a usage error), and on `scan`,
+  `report` and the bare command `--ignore-file <file>` and `--baseline <file>`, which
+  replace the project ignore file and the baseline file. Library:
+  `config.Input.IgnoreFile` and `config.Input.BaselineFile`.
+- `meta.path_prefix` in the Report (additive to schema v1): the scan root relative to
+  its git top level. `gha` `file=` and SARIF artifact URIs of file locations join it,
+  so a scan of a subdirectory annotates repository paths, also through
+  `report --from`.
+- Agent skill `skills/tokenhound/SKILL.md` (Agent Skills format): tells a coding agent
+  to call the TokenHound MCP tools (else `tokenhound` on PATH, else `npx tokenhound`,
+  always with `--format json`) instead of opening secret files, report findings by
+  headline and status with redacted keys only, walk each live key through its fix plan,
+  ask before any `git filter-repo`, never revoke, and re-scan to confirm the key is
+  dead. Install for Claude Code, Codex and Cursor in `docs/skill.md`. `make skill-lint`
+  checks its commands, flags and MCP tools against the binary and bans dashes,
+  non-ASCII and key material; `make leak-test` runs its CLI commands on a fixture
+  (`TestLeakSkillTranscript`).
+- `tokenhound hook install|uninstall --claude-code` adds TokenHound's PreToolUse hook
+  (matcher `Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*`, command
+  `<tokenhound> hook run --agent claude-code`) to `~/.claude/settings.json`, or with
+  `--project` to the repository's `.claude/settings.json`. Settings are edited through
+  an order-preserving JSON tree: every other key, hook and literal keeps its bytes,
+  indent and line endings, the write is atomic and symlink-aware, a repeat install
+  changes nothing, a stale TokenHound command is updated in place, and uninstall
+  removes only TokenHound's hooks so the file returns to its pre-install bytes. The
+  hook runs the absolute path of the running binary, or `tokenhound` from PATH when the
+  binary sits in an npx, uvx, pipx or `go run` cache; `--command` overrides. A settings
+  file that is not valid JSON, or no Claude Code on the machine (unless `--force`),
+  exits 2 without changing anything. See `docs/hooks/claude-code.md`. `hook run` gains
+  a hidden `--include-test-keys` for end-to-end tests with generated keys.
+- Session-end scan: `tokenhound hook install --claude-code` also adds a matcherless
+  `SessionEnd` hook (`<tokenhound> hook run --agent claude-code --event session-end`,
+  `"timeout": 10`); `--no-session-scan` leaves it out and uninstall removes both.
+  `hook run --event session-end` scans only `~/.claude/settings.json`,
+  `~/.claude/settings.local.json`, `~/.claude.json`, the session cwd's
+  `.claude/settings*.json` and the session's transcript under `~/.claude/projects/`,
+  prints keys new since the last run in at most two stderr lines, and records them,
+  redacted, in `<user config dir>/tokenhound/state/` (`claude-code-baseline.json` in
+  baseline v1 format, `last-session-findings.json`). Bare `tokenhound` and
+  `tokenhound agents` add "N new keys found after your last Claude Code session" to
+  the meta line until the keys are fixed (`tokenhound fix <id>`) or gone. The run
+  reads only user-tier config, returns within 5 seconds and always exits 0; new
+  config key `hook.session_scan` (default true, user tier only). See
+  `docs/hooks/claude-code.md` and `docs/adr/0005-claude-code-session-end-hook.md`.
+- Library: `tokenhound.SurfaceFiles(surface, files...)` scans exactly the given files
+  with a registry surface's parser and fields; `HookOptions.SessionScan`;
+  `config.Input.UserOnly` resolves configuration without any project tier.
+
 - Release chain (`.github/workflows/release.yml`, `RELEASING.md`): release-please opens
   the release PR and creates the tag and GitHub Release; GoReleaser then builds six
   reproducible binaries with one SPDX SBOM per archive and a cosign keyless
@@ -266,10 +420,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The CI and `make self-scan` self-scan now reads the full git history
-  (`--history`), not only the working tree.
-- `tokenhound version` from a `go install` build prints the module version without
-  the leading `v` (`1.2.3`, not `v1.2.3`), like every other channel.
+- The `gha` format writes at most 10 annotations per level (GitHub's per-step limit)
+  in Report order; when it leaves lines out, it ends with one
+  `::notice title=TokenHound::<N> more annotations not shown ...` notice. Every
+  finding stays in SARIF and JSON.
+
+- `tokenhound hook install|uninstall --pre-commit|--pre-push` installs git hooks that
+  run `tokenhound scan --staged` before each commit and `tokenhound scan --pre-push`
+  before each push. Single owner: the hook is written to the repository's hooks
+  directory (the common dir in a linked worktree) only when no manager owns the hooks;
+  with Husky, lefthook, the pre-commit framework or any `core.hooksPath`, nothing is
+  written and the manager's snippet is printed. An existing hook is chained through
+  `<hook>.tokenhound-chained` and restored byte for byte on uninstall. Without
+  `tokenhound` on `PATH` the hook prints one line and exits 0. See `docs/hooks/`.
+- `scan --pre-push` scans only the commits being pushed, from git's pre-push lines on
+  standard input or `PRE_COMMIT_FROM_REF`/`PRE_COMMIT_TO_REF`; invalid input exits 2.
+- `.pre-commit-hooks.yaml` with the `tokenhound` and `tokenhound-pre-push` hooks.
+- Library (additive): `HistoryOptions.Until` (the tip commit) and
+  `HistoryOptions.ExcludeRemotes` (leave out commits reachable from `refs/remotes/*`).
+
+### Changed
+
+- `--staged` on `scan`, `baseline`, `fix` and `report` now scans only the staged changes (plus
+  history with `--history` or `--since`), not the working tree, and reads the index in
+  `GIT_INDEX_FILE` when git sets it for a hook. The bare `tokenhound` command is
+  unchanged.
+- The terminal summary follows the EXPERIENCE.md layout: meta line, blank line, the
+  headline, rows and `Why`/`Next` sections indented two spaces and separated by blank
+  lines, dollars right-aligned, the partial-results banner first, and thousands
+  separators on every count and dollar figure. The clean headline names commits only
+  when history was scanned (`No AI keys found in 4,812 files. Grade A.`). Not-verified
+  rows always print `UNVER` (no more `NOT VERIFIED` in the summary). `Next:` is now one
+  runnable command from an ordered table: `tokenhound fix <id>` for the first live key,
+  the same scan rerun without `--no-verify` for unverified keys, `tokenhound fix <id>`
+  for a dead key (preferring one in commit history), else `tokenhound hook install`.
+  The width comes from `COLUMNS`, else the terminal size. `git_not_found` now reads
+  `git not found: .gitignore not applied`. `report.TerminalOptions` adds `Rerun`.
+  The `tokenhound fix` header uses the same status words (`LIVE`, `DEAD`, `UNKNOWN`,
+  `RATE-LTD`, `UNVER`), so `NOT VERIFIED` is gone there too. A summary re-rendered by
+  `tokenhound report --from` names a plain `tokenhound scan` as its rerun, since
+  rerunning `report --from` would verify nothing.
+
+- The `FixStep` shape changed from `{kind, text, url, command}` to the fix plan shape
+  above, and the library type alias `tokenhound.FixPlan` was renamed
+  `tokenhound.FixPlanResult` (the name `FixPlan` is now the function).
+
 - `dollars_method` in the Report now lists `formula`, `tier`, `tier_source`, `assumed`,
   `limit_per_min`, `limit_source`, `limit_unit`, `unit_price_usd`, `price_unit_size`,
   `model`, `cap_usd_per_day` and `spend_as_of`.
@@ -315,6 +510,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `surface_parse_failed` (details `parse_error`, `unsupported_format`). No CLI flag or
   command uses it yet; see `docs/surfaces.md`. `make leak-test` now also covers a surface
   scan.
+- The CI and `make self-scan` self-scan now reads the full git history
+  (`--history`), not only the working tree.
+- `tokenhound version` from a `go install` build prints the module version without
+  the leading `v` (`1.2.3`, not `v1.2.3`), like every other channel.
 
 ### Added
 
@@ -388,5 +587,65 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   default 85) and a CI `coverage` job fail when a core package is below 85% statement coverage.
   Library: `tokenhound.SurfaceNotVisited`, `Meta.BinarySkipped`. See `docs/adr/0002`, `README.md`
   and `docs/surfaces.md`.
+- Suppression with `.tokenhound-ignore` and inline `tokenhound:allow` (grammar in
+  `docs/schema/ignore.v1.md`). Ignore rules `path:<glob>` (with `**`), `loc:<path>:<line>`,
+  `id:th_<16 hex>` and `detector:<id>`, `#` comments, CRLF and a BOM accepted; paths are
+  relative to the ignore file and matched case-sensitively against Location paths. The
+  project file is `<root>/.tokenhound-ignore` or `ignore_file` (a configured file that is
+  missing exits 2; the default being absent is silent; a project file resolving outside the
+  root through a symlink exits 2); `<user config dir>/tokenhound/ignore` holds rules for
+  machine locations. A malformed line exits 2 with `<file>:<line>: <message>`, never
+  echoing the rule. `tokenhound:allow` (any finding) or `tokenhound:allow th_<id>` on the
+  match line or the line above suppresses that location, in working tree files, stdin,
+  staged and history diffs, notebook cells and surfaces. `id:`, `detector:` and the test
+  marker suppress the whole finding; `path:`, `loc:` and inline markers only when every
+  location is covered, so a key also in an unignored file stays active and is verified.
+  Candidates whose first location is covered wait for the end of detection before verify,
+  so ignored keys are never verified. `suppression_reason` is the closed enum `ignore_id`,
+  `ignore_detector`, `ignore_path`, `ignore_loc`, `inline_allow`, `test_marker`,
+  `imported_allowlist` (first wins), now in `report.v1.json`. Library:
+  `Options.Ignore`, `IgnoreRule`, `IgnoreKind`, `IgnoreScope`, the `Reason*` constants,
+  `SuppressionReasons()`, `ErrInvalidIgnoreRule`; `config.Load` fills `Options.Ignore`.
+  Breaking: the generated test key reason `test_key` is now `test_marker`, and the
+  terminal count line is `<n> suppressed (see --format json)`.
+- Baselines: `tokenhound baseline [path]` (`terminal` and `json` formats) scans like
+  `scan` with verification off, never reads an existing baseline and writes the
+  unsuppressed findings to `.tokenhound-baseline.json` at the scan root or the `baseline`
+  config path (`docs/schema/baseline.v1.json`: `schema_version`, `tool_version`,
+  `registry_snapshot`, `findings[{id, provider, detector, redacted}]` sorted by id; no
+  status, locations or timestamps; mode 0600), printing `Wrote <n> findings to <path>` or
+  `{"path", "count"}`. Scans read the baseline and the suppress stage sets
+  `new_vs_baseline` on every unsuppressed finding from its final id (absent without a
+  baseline and on suppressed findings); baselined findings are still verified and graded.
+  `scan --new-only` and the bare command's `--new-only`, user-tier `new_only` and
+  `TOKENHOUND_NEW_ONLY` leave baselined findings out of `fail_on`, with the terminal line
+  `<n> baselined findings not counted for failure (--new-only)`; a project-tier
+  `new_only: true` is ignored (`untrusted_config_key`, `gate_loosening`). Without a baseline
+  file, `--new-only` adds the new warning code `baseline_missing` and every finding counts.
+  An invalid or newer baseline exits 2 with `<file>: <field>: <message>`; a project or
+  default baseline path that leads outside the root through a symlink exits 2. Library:
+  `Options.Baseline`, `Baseline`, `BaselineFinding`, `BaselineSchemaVersion`,
+  `FailOn.NewOnly`, `CodeBaselineMissing`, `ErrInvalidBaseline`; `config.Load` fills
+  `Options.Baseline` (skip with `Input.SkipBaseline`), `config.BaselinePath` and
+  `config.Flags.NewOnly`; `report.TerminalOptions.NewOnly`.
+- `tokenhound report [path|-] [--from <report.json>]`: re-renders a saved Report
+  (`--from <file|->`, validated against `docs/schema/report.v1.json`; no scan and no
+  network call) or a new scan of path with the scan flags and `--new-only`, in any
+  registered format, and exits by `fail_on` on the Report (0 or 1; 2 for usage and
+  input errors). Without `--format` it writes the JSON Report to `-o` (default
+  `./tokenhound.json`, mode 0600) and prints `Wrote <file>`. Output routing is shared
+  with `scan`, `agents` and the bare command: one format goes to stdout or `-o <file>`,
+  several need `-o <dir>` and are written under each format's file name
+  (`tokenhound.json`; terminal goes to stdout), and the summary goes to stderr when
+  stdout carries no terminal output, unless `--quiet`. A binary format alone with no
+  `-o` and a terminal stdout exits 2. The report package gains a format registry:
+  `report.Lookup` and `report.FormatInfo` (name, `-o <dir>` file name, binary), and
+  `report.Formats()` and `Render` read it. `sarif` (`tokenhound.sarif`), `gha`
+  (`tokenhound.gha.txt`, with `--new-only` passed through), `card`
+  (`tokenhound.png`, binary) and `badge` (`tokenhound.svg`) are registered, so they now
+  work on `scan`, `agents`, `report` and the bare command; `report` also takes
+  `--card-label`, and a card bound for a terminal exits 2 with
+  `PNG output needs -o <dir> or a redirect`. Every JSON golden in the repository is validated
+  against `report.v1.json` or `baseline.v1.json` (`tests/schema`).
 
 [Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main

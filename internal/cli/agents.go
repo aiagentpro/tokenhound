@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -40,7 +41,7 @@ func (a *app) agentsCmd() *cobra.Command {
 			"result; --format json carries the same list as surfaces_checked.\n\n" +
 			"Exit codes are those of scan.",
 		Args:        noArgs,
-		Annotations: map[string]string{formatsAnnotation: formatTerminal + "," + formatJSON},
+		Annotations: map[string]string{formatsAnnotation: reportFormats},
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			return a.runAgents(cmd)
 		},
@@ -63,6 +64,7 @@ func (a *app) runAgents(cmd *cobra.Command) error {
 			names[s.ID] = s.Name
 		}
 		a.preamble = agentsTable(rep.SurfacesChecked, names)
+		a.remindSession(rep)
 		return nil
 	})
 }
@@ -100,6 +102,9 @@ func agentsTable(checked []tokenhound.SurfaceStatus, names map[string]string) st
 // git repository, the repository's agent files and working tree (history only with
 // --history). Outside a repository it scans the surfaces only and says so.
 func (a *app) runBare(cmd *cobra.Command) error {
+	if a.scan.prePush {
+		return usageErrorf("--pre-push applies to tokenhound scan, not the bare command")
+	}
 	history := a.scan.history || a.scan.since != ""
 	if cmd.Flags().Changed("since") && a.scan.since == "" {
 		return usageErrorf("--since needs a commit, branch or tag")
@@ -119,7 +124,7 @@ func (a *app) runBare(cmd *cobra.Command) error {
 		if a.scan.staged {
 			opts.Sources = append(opts.Sources, tokenhound.Staged("."))
 		}
-		return a.execute(cmd, opts, ".", nil)
+		return a.execute(cmd, opts, ".", a.remindPrepare)
 	}
 	if history || a.scan.staged {
 		return &fatalError{msg: "not a git repository: ."}
@@ -128,7 +133,20 @@ func (a *app) runBare(cmd *cobra.Command) error {
 		writeLine(a.stderr, notInRepoNote)
 	}
 	a.notScanned = append(a.notScanned, repoNotScanned)
-	return a.execute(cmd, opts, "", nil)
+	return a.execute(cmd, opts, "", a.remindPrepare)
+}
+
+// remindPrepare is the execute hook of the bare command: the session-end reminder.
+func (a *app) remindPrepare(rep *tokenhound.Report) error {
+	a.remindSession(rep)
+	return nil
+}
+
+// remindSession reads the session-end reminder when terminal output is written.
+func (a *app) remindSession(rep *tokenhound.Report) {
+	if slices.Contains(a.formats, formatTerminal) || a.format == formatTerminal {
+		a.sessionReminder(rep)
+	}
 }
 
 // getwd returns the working directory.

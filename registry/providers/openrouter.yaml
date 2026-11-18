@@ -7,6 +7,7 @@ docs_url: https://openrouter.ai/docs/api-reference/authentication
 revoke_url: https://openrouter.ai/settings/keys
 rotate_doc: https://openrouter.ai/docs/api-reference/authentication
 usage_url: https://openrouter.ai/activity
+env_vars: [OPENROUTER_API_KEY]
 
 patterns:
   # API keys: sk-or-v1- followed by 64 lowercase hex characters.

@@ -129,7 +129,8 @@ DEAD  Anthropic  sk-ant...HvAA (108)  $0
       "revoke_url": "https://console.anthropic.com/settings/keys",
       "rotate_doc": "https://support.anthropic.com/en/articles/9767949-api-key-best-practices-keeping-your-keys-safe-and-secure",
       "verify_host": "api.anthropic.com",
-      "verify_note": "read-only GET call to api.anthropic.com (models)"
+      "verify_note": "read-only GET call to api.anthropic.com (models)",
+      "env_var": "ANTHROPIC_API_KEY"
     },
     "generic": {
       "name": "Generic"
@@ -252,7 +253,7 @@ DEAD  Anthropic  sk-ant...HvAA (108)  $0
 }
 --- structured
 {
-  "bytes": 4007,
+  "bytes": 4045,
   "format": "json",
   "mime_type": "application/json"
 }

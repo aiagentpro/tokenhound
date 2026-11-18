@@ -1,0 +1,448 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const sha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
+
+const goodWorkflow = `name: ok
+on: [push]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@` + sha + ` # v7.0.1
+      - uses: ./.github/actions/local
+      - uses: docker://alpine@sha256:` + "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef" + `
+      - run: echo hi
+  reuse:
+    uses: org/repo/.github/workflows/x.yml@` + sha + `
+`
+
+func TestCheck(t *testing.T) {
+	cases := []struct {
+		name string
+		yml  string
+		want []string // substrings of each expected problem, in order
+	}{
+		{"pass", goodWorkflow, nil},
+		{"unpinned step", strings.Replace(goodWorkflow, "actions/checkout@"+sha, "foo/bar@v1", 1),
+			[]string{"w.yml:12: job \"build\": foo/bar@v1 is not pinned to a full 40-hex commit SHA"}},
+		{"short sha", strings.Replace(goodWorkflow, "actions/checkout@"+sha, "foo/bar@3d3c42e", 1),
+			[]string{"w.yml:12: job \"build\": foo/bar@3d3c42e is not pinned"}},
+		{"unpinned reusable workflow", strings.Replace(goodWorkflow, "x.yml@"+sha, "x.yml@main", 1),
+			[]string{"w.yml:17: job \"reuse\": org/repo/.github/workflows/x.yml@main is not pinned"}},
+		{"docker by tag", strings.Replace(goodWorkflow, "docker://alpine@sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", "docker://alpine:3", 1),
+			[]string{"w.yml:14: job \"build\": docker://alpine:3 is not pinned by @sha256: digest"}},
+		{"broad top-level write", strings.Replace(goodWorkflow, "permissions:\n  contents: read\n", "permissions:\n  contents: write\n", 1),
+			[]string{"w.yml:4: top-level permissions must be exactly contents: read"}},
+		{"extra top-level scope", strings.Replace(goodWorkflow, "permissions:\n  contents: read\n", "permissions:\n  contents: read\n  id-token: write\n", 1),
+			[]string{"top-level permissions must be exactly contents: read"}},
+		{"top-level write-all", strings.Replace(goodWorkflow, "permissions:\n  contents: read\n", "permissions: write-all\n", 1),
+			[]string{"w.yml:3: top-level permissions must be exactly contents: read"}},
+		{"top-level empty", strings.Replace(goodWorkflow, "permissions:\n  contents: read\n", "permissions: {}\n", 1),
+			[]string{"top-level permissions must be exactly contents: read"}},
+		{"top-level missing", strings.Replace(goodWorkflow, "permissions:\n  contents: read\n", "", 1),
+			[]string{"top-level permissions missing"}},
+		{"job write-all", strings.Replace(goodWorkflow, "    permissions:\n      contents: write\n      id-token: write\n", "    permissions: write-all\n", 1),
+			[]string{"w.yml:8: job \"build\": permissions write-all is too broad"}},
+		{"flow style top-level", strings.Replace(goodWorkflow, "permissions:\n  contents: read\n", "permissions: {contents: read}\n", 1), nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check("w.yml", []byte(tc.yml))
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			if len(probs) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(probs), probs, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(probs[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, probs[i].String(), w)
+				}
+			}
+		})
+	}
+}
+
+func TestCheckNPMToken(t *testing.T) {
+	withToken := strings.Replace(goodWorkflow, "      - run: echo hi\n",
+		"      - run: npm publish\n        env:\n          TOKEN: ${{ secrets.NPM_TOKEN }}\n", 1)
+	withBootstrap := strings.Replace(goodWorkflow, "      - run: echo hi\n",
+		"      # NPM_BOOTSTRAP_TOKEN is only for npm-bootstrap.yml\n      - run: echo hi\n", 1)
+	cases := []struct {
+		name, file, yml string
+		want            []string
+	}{
+		{"release.yml with NPM_TOKEN", ".github/workflows/release.yml", withToken,
+			[]string{".github/workflows/release.yml:17: NPM_TOKEN is referenced; npm publishes with OIDC trusted publishing and only npm-bootstrap.yml may use a token"}},
+		{"other workflow with NPM_TOKEN", "ci.yml", withToken, []string{"ci.yml:17: NPM_TOKEN is referenced"}},
+		{"bootstrap token in a comment", "release.yml", withBootstrap, []string{"release.yml:15: NPM_BOOTSTRAP_TOKEN is referenced"}},
+		{"npm-bootstrap.yml may use a token", ".github/workflows/npm-bootstrap.yml", withToken, nil},
+		{"no token", "release.yml", goodWorkflow, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check(tc.file, []byte(tc.yml))
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			if len(probs) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(probs), probs, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(probs[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, probs[i].String(), w)
+				}
+			}
+		})
+	}
+}
+
+func TestCheckNPMAuth(t *testing.T) {
+	const nodeSHA = "949feb2413d6458794dcd2491c4babbbce0c15c1"
+	step := func(body string) string {
+		return strings.Replace(goodWorkflow, "      - run: echo hi\n", body, 1)
+	}
+	cases := []struct {
+		name, file, yml string
+		want            []string
+	}{
+		{"NODE_AUTH_TOKEN", "release.yml",
+			step("      - run: npm publish\n        env:\n          NODE_AUTH_TOKEN: ${{ github.token }}\n"),
+			[]string{"release.yml:17: NODE_AUTH_TOKEN is referenced"}},
+		{"setup-node registry-url", "release.yml",
+			step("      - uses: actions/setup-node@" + nodeSHA + "\n        with:\n          registry-url: https://registry.npmjs.org\n"),
+			[]string{"release.yml:17: job \"build\": setup-node registry-url writes a token .npmrc"}},
+		{"bootstrap may use registry-url and NODE_AUTH_TOKEN", "npm-bootstrap.yml",
+			step("      - uses: actions/setup-node@" + nodeSHA + "\n        with:\n          registry-url: https://registry.npmjs.org\n      - run: npm publish\n        env:\n          NODE_AUTH_TOKEN: x\n"),
+			nil},
+		{"near miss: setup-node without registry-url", "release.yml",
+			step("      - uses: actions/setup-node@" + nodeSHA + "\n        with:\n          node-version: 22\n"), nil},
+		{"near miss: registry-url on another action", "release.yml",
+			step("      - uses: actions/setup-python@" + nodeSHA + "\n        with:\n          registry-url: https://example.test\n"), nil},
+		{"near miss: NODE_AUTH without TOKEN", "release.yml",
+			step("      - run: echo hi\n        env:\n          NODE_AUTH: x\n"), nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check(tc.file, []byte(tc.yml))
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			if len(probs) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(probs), probs, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(probs[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, probs[i].String(), w)
+				}
+			}
+		})
+	}
+}
+
+// TestRunNPMTokenFixture proves the command fails on a release.yml fixture that
+// references NPM_TOKEN.
+func TestRunNPMTokenFixture(t *testing.T) {
+	dir := t.TempDir()
+	release := filepath.Join(dir, "release.yml")
+	write(t, release, goodWorkflow+"env:\n  NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}\n")
+	var out, errOut bytes.Buffer
+	if code := run([]string{release}, &out, &errOut); code != 1 {
+		t.Fatalf("run(release.yml with NPM_TOKEN) = %d, want 1; out=%q", code, out.String())
+	}
+	if !strings.Contains(out.String(), "release.yml:19: NODE_AUTH_TOKEN is referenced") || !strings.Contains(out.String(), "release.yml:19: NPM_TOKEN is referenced") {
+		t.Errorf("output %q does not name the NPM_TOKEN line", out.String())
+	}
+}
+
+func TestCheckPyPIToken(t *testing.T) {
+	const pypiSHA = "7245906fb61fa33a13554f9d5fb856fe61758086"
+	step := func(body string) string {
+		return strings.Replace(goodWorkflow, "      - run: echo hi\n", body, 1)
+	}
+	publish := "      - uses: pypa/gh-action-pypi-publish@" + pypiSHA + "\n        with:\n"
+	cases := []struct {
+		name, file, yml string
+		want            []string
+	}{
+		{"PYPI_API_TOKEN as password", "release.yml",
+			step(publish + "          password: ${{ secrets.PYPI_API_TOKEN }}\n"),
+			[]string{
+				"release.yml:17: PYPI_API_TOKEN is referenced; PyPI publishes with OIDC trusted publishing and no token",
+				"release.yml:17: job \"build\": pypa/gh-action-pypi-publish has a password",
+			}},
+		{"PYPI_TOKEN in env", "ci.yml",
+			step("      - run: twine upload dist/*\n        env:\n          TWINE_PASSWORD: ${{ secrets.PYPI_TOKEN }}\n"),
+			[]string{"ci.yml:17: PYPI_TOKEN is referenced", "ci.yml:17: env key TWINE_PASSWORD sets a PyPI upload password"}},
+		{"TEST_PYPI_API_TOKEN in a comment", "release.yml",
+			step("      # TEST_PYPI_API_TOKEN\n      - run: echo hi\n"),
+			[]string{"release.yml:15: PYPI_API_TOKEN is referenced"}},
+		{"password from another secret", "release.yml",
+			step(publish + "          password: ${{ secrets.UPLOAD }}\n"),
+			[]string{"release.yml:17: job \"build\": pypa/gh-action-pypi-publish has a password"}},
+		{"npm-bootstrap.yml gets no PyPI exemption", "npm-bootstrap.yml",
+			step("      - run: echo ${{ secrets.PYPI_API_TOKEN }}\n"),
+			[]string{"npm-bootstrap.yml:15: PYPI_API_TOKEN is referenced"}},
+		{"lower-case pypi_api_token", "release.yml",
+			step("      - run: echo ${{ secrets.pypi_api_token }}\n"),
+			[]string{"release.yml:15: pypi_api_token is referenced"}},
+		{"mixed-case action ref with password", "release.yml",
+			step("      - uses: PyPA/gh-action-pypi-publish@" + pypiSHA + "\n        with:\n          password: ${{ secrets.UPLOAD }}\n"),
+			[]string{"release.yml:17: job \"build\": pypa/gh-action-pypi-publish has a password"}},
+		{"TWINE_PASSWORD step env", "ci.yml",
+			step("      - run: twine upload dist/*\n        env:\n          TWINE_PASSWORD: ${{ secrets.UPLOAD }}\n"),
+			[]string{"ci.yml:17: env key TWINE_PASSWORD sets a PyPI upload password"}},
+		{"INPUT_PASSWORD workflow env", "release.yml",
+			goodWorkflow + "env:\n  INPUT_PASSWORD: x\n",
+			[]string{"release.yml:19: env key INPUT_PASSWORD sets a PyPI upload password"}},
+		{"near miss: TWINE_PASSWORD_FILE and TWINE_USERNAME", "release.yml",
+			step("      - run: echo hi\n        env:\n          TWINE_USERNAME: __token__\n          TWINE_PASSWORD_FILE: x\n"), nil},
+		{"near miss: OIDC publish", "release.yml",
+			step(publish + "          packages-dir: bin/pypi/\n          skip-existing: true\n"), nil},
+		{"near miss: password on another action", "release.yml",
+			step("      - uses: docker/login-action@" + pypiSHA + "\n        with:\n          password: x\n"), nil},
+		{"near miss: PYPI without TOKEN", "release.yml",
+			step("      - run: echo hi\n        env:\n          PYPI_URL: x\n"), nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check(tc.file, []byte(tc.yml))
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			if len(probs) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(probs), probs, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(probs[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, probs[i].String(), w)
+				}
+			}
+		})
+	}
+}
+
+// TestRunPyPITokenFixture proves the command fails on a release.yml fixture that
+// passes a stored PyPI token to the publish action.
+func TestRunPyPITokenFixture(t *testing.T) {
+	dir := t.TempDir()
+	release := filepath.Join(dir, "release.yml")
+	write(t, release, strings.Replace(goodWorkflow, "      - run: echo hi\n",
+		"      - uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086\n        with:\n          password: ${{ secrets.PYPI_API_TOKEN }}\n", 1))
+	var out, errOut bytes.Buffer
+	if code := run([]string{release}, &out, &errOut); code != 1 {
+		t.Fatalf("run(release.yml with PYPI_API_TOKEN) = %d, want 1; out=%q", code, out.String())
+	}
+	for _, want := range []string{"release.yml:17: PYPI_API_TOKEN is referenced", "release.yml:17: job \"build\": pypa/gh-action-pypi-publish has a password"} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("output %q does not contain %q", out.String(), want)
+		}
+	}
+}
+
+func TestCheckTapTokens(t *testing.T) {
+	tap := goodWorkflow + `  tap-publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: git push
+        env:
+          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      - run: git push
+        env:
+          TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+`
+	afterTap := tap + `  later:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ secrets.SCOOP_BUCKET_TOKEN }}
+`
+	inBuild := strings.Replace(goodWorkflow, "      - run: echo hi\n",
+		"      - run: echo ${{ secrets.HOMEBREW_TAP_TOKEN }}\n", 1)
+	cases := []struct {
+		name, file, yml string
+		want            []string
+	}{
+		{"tap-publish in release.yml", ".github/workflows/release.yml", tap, nil},
+		{"token in another job of release.yml", "release.yml", inBuild,
+			[]string{"release.yml:15: HOMEBREW_TAP_TOKEN is referenced outside the tap-publish job of release.yml"}},
+		{"token in a job after tap-publish", "release.yml", afterTap,
+			[]string{"release.yml:32: SCOOP_BUCKET_TOKEN is referenced outside the tap-publish job"}},
+		{"tap-publish in another workflow", "ci.yml", tap,
+			[]string{"ci.yml:25: HOMEBREW_TAP_TOKEN is referenced", "ci.yml:28: SCOOP_BUCKET_TOKEN is referenced"}},
+		{"top-level env", "release.yml", goodWorkflow + "env:\n  T: ${{ secrets.homebrew_tap_token }}\n",
+			[]string{"release.yml:19: homebrew_tap_token is referenced outside"}},
+		{"tap-publish with id-token", "release.yml",
+			strings.Replace(tap, "    permissions:\n      contents: read\n    steps:\n      - run: git push",
+				"    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - run: git push", 1),
+			[]string{"release.yml:21: job \"tap-publish\": holds the tap and bucket tokens and must not ask for id-token"}},
+		{"top-level env after a final tap-publish job", "release.yml",
+			tap + "env:\n  T: ${{ secrets.SCOOP_BUCKET_TOKEN }}\n",
+			[]string{"release.yml:30: SCOOP_BUCKET_TOKEN is referenced outside the tap-publish job"}},
+		{"comment at column 0 inside tap-publish stays inside", "release.yml",
+			strings.Replace(tap, "      - run: git push\n        env:\n          TOKEN: ${{ secrets.SCOOP",
+				"# note\n      - run: git push\n        env:\n          TOKEN: ${{ secrets.SCOOP", 1), nil},
+		{"toJSON(secrets)", "ci.yml",
+			strings.Replace(goodWorkflow, "      - run: echo hi\n", "      - run: echo '${{ toJSON(secrets) }}'\n", 1),
+			[]string{"ci.yml:15: toJSON(secrets) passes every secret"}},
+		{"toJSON(secrets) inside tap-publish", "release.yml",
+			strings.Replace(tap, "          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}", "          ALL: ${{ toJson( secrets ) }}", 1),
+			[]string{"release.yml:25: toJson( secrets ) passes every secret"}},
+		{"secrets: inherit", "release.yml",
+			goodWorkflow + "  call:\n    uses: org/repo/.github/workflows/x.yml@" + sha + "\n    secrets: inherit\n",
+			[]string{"release.yml:20: secrets: inherit passes every secret"}},
+		{"near miss: HOMEBREW_TAP without TOKEN", "ci.yml",
+			strings.Replace(goodWorkflow, "      - run: echo hi\n", "      - run: echo $HOMEBREW_TAP\n", 1), nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check(tc.file, []byte(tc.yml))
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			if len(probs) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(probs), probs, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(probs[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, probs[i].String(), w)
+				}
+			}
+		})
+	}
+}
+
+func TestCheckEmpty(t *testing.T) {
+	for _, yml := range []string{"", "\n\n", "# only a comment\n", "---\n# comment\n"} {
+		probs, err := check("w.yml", []byte(yml))
+		if err != nil {
+			t.Fatalf("check(%q): %v", yml, err)
+		}
+		if len(probs) != 1 || probs[0].String() != "w.yml:1: workflow is empty" {
+			t.Errorf("check(%q) = %v, want one \"workflow is empty\"", yml, probs)
+		}
+	}
+}
+
+func TestRunFiles(t *testing.T) {
+	dir := t.TempDir()
+	good := filepath.Join(dir, "good.yml")
+	bad := filepath.Join(dir, "bad.yml")
+	broken := filepath.Join(dir, "broken.yml")
+	write(t, good, goodWorkflow)
+	write(t, bad, strings.Replace(goodWorkflow, "actions/checkout@"+sha, "foo/bar@v1", 1))
+	write(t, broken, "jobs: [\n")
+
+	var out, errOut bytes.Buffer
+	if code := run([]string{good}, &out, &errOut); code != 0 {
+		t.Fatalf("run(good) = %d, want 0; out=%q err=%q", code, out.String(), errOut.String())
+	}
+	out.Reset()
+	errOut.Reset()
+	if code := run([]string{good, bad}, &out, &errOut); code != 1 {
+		t.Fatalf("run(bad) = %d, want 1", code)
+	}
+	want := filepath.ToSlash(bad) + ":12: job \"build\": foo/bar@v1 is not pinned"
+	if !strings.Contains(out.String(), want) {
+		t.Errorf("output %q does not name %q", out.String(), want)
+	}
+	if code := run([]string{broken}, &out, &errOut); code != 2 {
+		t.Errorf("run(broken) = %d, want 2", code)
+	}
+	if code := run([]string{filepath.Join(dir, "missing.yml")}, &out, &errOut); code != 2 {
+		t.Errorf("run(missing) = %d, want 2", code)
+	}
+}
+
+// TestRepoWorkflows proves the repository's own workflows, release.yml included, pass.
+func TestRepoWorkflows(t *testing.T) {
+	files, err := workflowFiles(filepath.Join("..", "..", workflowsDir))
+	if err != nil {
+		t.Fatalf("list workflows: %v", err)
+	}
+	var sawRelease bool
+	for _, f := range files {
+		if filepath.Base(f) == "release.yml" {
+			sawRelease = true
+		}
+	}
+	if !sawRelease {
+		t.Fatalf("release.yml not found among %v", files)
+	}
+	var out, errOut bytes.Buffer
+	if code := run(files, &out, &errOut); code != 0 {
+		t.Fatalf("repo workflows fail the check (exit %d):\n%s%s", code, out.String(), errOut.String())
+	}
+}
+
+func write(t *testing.T, name, content string) {
+	t.Helper()
+	if err := os.WriteFile(name, []byte(content), 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestTagSignatureGate: in the real release.yml every build and publish job waits for
+// tag-signature; reverting goreleaser's needs, or dropping the job, names each job
+// that would no longer wait.
+func TestTagSignatureGate(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", workflowsDir, "release.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(data)
+	gate := "    needs: [release-please, tag-signature]\n"
+	if !strings.Contains(src, gate) {
+		t.Fatalf("release.yml: goreleaser needs line %q not found", gate)
+	}
+	cases := []struct {
+		name string
+		yml  string
+		want []string
+	}{
+		{"real release.yml", src, nil},
+		{"goreleaser needs reverted", strings.Replace(src, gate, "    needs: release-please\n", 1),
+			[]string{`job "goreleaser": does not depend on tag-signature`}},
+		{"tag-signature job renamed", strings.ReplaceAll(src, "tag-signature", "tag-check"),
+			[]string{`job "tag-check": does not depend on tag-signature`, `job "goreleaser"`, `job "npm-publish"`, `job "pypi-publish"`, `job "tap-gate"`, `job "tap-publish"`}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check(".github/workflows/release.yml", []byte(tc.yml))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []problem
+			for _, p := range probs {
+				if strings.Contains(p.msg, "does not depend on") {
+					got = append(got, p)
+				}
+			}
+			if len(got) != len(probs) {
+				t.Errorf("unrelated problems: %v", probs)
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(got), got, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(got[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, got[i].String(), w)
+				}
+			}
+		})
+	}
+}

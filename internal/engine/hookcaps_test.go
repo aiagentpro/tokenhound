@@ -48,6 +48,7 @@ func TestStreamTargetIDAndNoInlineAllow(t *testing.T) {
 // TestVerifyDeadline: a verify endpoint that never answers gives unknown / deadline
 // at the deadline, and the scan returns soon after it.
 func TestVerifyDeadline(t *testing.T) {
+	needsRealTransport(t)
 	release := make(chan struct{})
 	defer close(release)
 	var calls atomic.Int32

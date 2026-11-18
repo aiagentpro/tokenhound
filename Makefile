@@ -8,6 +8,10 @@ GOLANGCI_LINT         ?= golangci-lint
 GOLANGCI_LINT_VERSION := v2.15.0
 GORELEASER            ?= goreleaser
 GORELEASER_VERSION    := v2.20.2
+ACTIONLINT            ?= actionlint
+ACTIONLINT_VERSION    := v1.7.12
+NODE                  ?= node
+PYTHON                ?= python3
 FUZZTIME              ?= 30s
 # Minimum statement coverage (percent) of each core package, see cover-core.
 COVER_MIN             ?= 85
@@ -17,15 +21,18 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci cross build test lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan fuzz cover cover-core cover-library snapshot tools release-tools
+.PHONY: help ci cross build test test-benchmark no-benchmark-tag no-benchmark-tag-selftest lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan threat-model-check fuzz cover cover-core cover-library snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
 	@echo
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-14s %s\n", $$1, $$2 }'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-18s %s\n", $$1, $$2 }'
 
 ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
-	$(MAKE) build lint lint-selftest dash-lint cross test registry-test registry-ids leak-test skill-lint self-scan cover-core cover-library
+	$(MAKE) build lint lint-selftest dash-lint cross test test-benchmark no-benchmark-tag-selftest registry-test registry-ids leak-test skill-lint self-scan threat-model-check cover-core cover-library workflow-check go-install-check npm-test pypi-test
+	@if command -v $(GORELEASER) >/dev/null 2>&1; then $(MAKE) release-check; else echo "release-check skipped: goreleaser not found (make release-tools)"; fi
+	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(NODE) >/dev/null 2>&1; then $(MAKE) npm-install-test; else echo "npm-install-test skipped: needs goreleaser and node (release-check leaves dist/ for it)"; fi
+	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(PYTHON) >/dev/null 2>&1 && command -v uvx >/dev/null 2>&1; then $(MAKE) pypi-install-test; else echo "pypi-install-test skipped: needs goreleaser, python3 and uvx (release-check leaves dist/ for it)"; fi
 	$(GO) mod tidy -diff
 	$(GO) mod verify
 
@@ -40,10 +47,21 @@ build: ## Build bin/tokenhound for this platform
 test: ## Run all unit tests (with -race by default)
 	$(GO) test $(RACE) ./...
 
-lint: ## Run golangci-lint (architecture rules) and the errtext checker
+test-benchmark: ## Run all unit tests of the benchmark build (-tags benchmark: verify answers from ground truth)
+	$(GO) test -tags benchmark ./...
+
+no-benchmark-tag: ## Fail if a binary under dist/ is a benchmark build (run make snapshot first)
+	GO=$(GO) sh scripts/no-benchmark-tag.sh dist
+
+no-benchmark-tag-selftest: ## Build a default and a benchmark binary and prove no-benchmark-tag tells them apart
+	GO=$(GO) sh scripts/no-benchmark-tag-selftest.sh
+
+lint: ## Run golangci-lint (architecture rules, default and benchmark builds) and the errtext checker
 	@command -v $(GOLANGCI_LINT) >/dev/null 2>&1 || { echo "golangci-lint not found; run 'make tools'"; exit 2; }
 	$(GOLANGCI_LINT) run ./...
+	$(GOLANGCI_LINT) run --build-tags benchmark ./...
 	$(GO) run ./tools/errtextlint ./...
+	GOFLAGS=-tags=benchmark $(GO) run ./tools/errtextlint ./...
 
 lint-selftest: ## Prove every forbidigo and depguard rule fires on its fixture
 	GOLANGCI_LINT=$(GOLANGCI_LINT) sh scripts/lint-selftest.sh
@@ -63,8 +81,11 @@ leak-test: ## Fail if any reporter or debug log prints more of a key than its re
 skill-lint: ## Check the agent skill's commands, flags and MCP tools against the binary
 	$(GO) test -count=1 -run '^TestSkill' ./internal/cli/
 
-self-scan: ## Scan this repository and fail on any unsuppressed finding
-	mkdir -p bin && $(GO) run ./cmd/tokenhound scan . --no-verify --format json -o bin/self-scan.json && $(GO) run ./tools/selfscan bin/self-scan.json
+self-scan: ## Scan this repository and its git history and fail on any unsuppressed finding
+	mkdir -p bin && $(GO) run ./cmd/tokenhound scan . --history --no-verify --format json -o bin/self-scan.json && $(GO) run ./tools/selfscan bin/self-scan.json
+
+threat-model-check: ## Fail if docs/threat-model.md cites a test, CI job, lint rule or file that does not exist
+	$(GO) run ./tools/threatmodelcheck
 
 fuzz: ## Run each fuzz target for FUZZTIME (default 30s)
 	GO=$(GO) FUZZTIME=$(FUZZTIME) sh scripts/fuzz.sh
@@ -78,12 +99,47 @@ cover-core: ## Fail if a core package has less than COVER_MIN percent test cover
 cover-library: ## Fail if the public root package has less than COVER_MIN percent coverage (default 85)
 	GO=$(GO) COVER_MIN=$(COVER_MIN) sh scripts/cover-library.sh
 
-snapshot: ## Build snapshot binaries for 6 targets into dist/ (no publish)
+snapshot: ## Build snapshot archives and SBOMs for 6 targets into dist/ (no publish, no signing)
 	@command -v $(GORELEASER) >/dev/null 2>&1 || { echo "goreleaser not found; run 'make release-tools'"; exit 2; }
-	$(GORELEASER) release --snapshot --clean
+	$(GORELEASER) release --snapshot --clean --skip=publish,sign
+
+workflow-check: ## Lint workflows: actions pinned by SHA, least-privilege permissions, release script self-tests (plus actionlint if installed)
+	$(GO) run ./tools/workflowcheck
+	sh scripts/reproducible-build-selftest.sh
+	sh scripts/tap-publish-selftest.sh
+	sh scripts/tag-signature-selftest.sh
+	sh scripts/tool-pins.sh npm && sh scripts/tool-pins.sh twine && sh scripts/tool-pins.sh check-wheel-contents
+	sh scripts/tool-pins-selftest.sh
+	@if command -v $(ACTIONLINT) >/dev/null 2>&1; then $(ACTIONLINT); else echo "actionlint skipped: not found (make release-tools)"; fi
+
+release-check: ## goreleaser check, build the 6 binaries twice (digests must match), no-benchmark-tag, then channel-check
+	@command -v $(GORELEASER) >/dev/null 2>&1 || { echo "goreleaser not found; run 'make release-tools'"; exit 2; }
+	$(GORELEASER) check
+	GORELEASER=$(GORELEASER) sh scripts/reproducible-build.sh local
+	$(MAKE) no-benchmark-tag
+	$(MAKE) channel-check
+
+channel-check: ## Check dist/'s Homebrew cask and rendered Scoop manifest against checksums.txt (run make snapshot first)
+	$(GO) run ./tools/channelcheck dist
+
+go-install-check: ## go install ./cmd/tokenhound and fail if version prints dev, none or unknown
+	GO=$(GO) sh scripts/go-install-check.sh
+
+npm-test: ## Run the npm launcher, build and publish tests (skipped when node is absent)
+	@if command -v $(NODE) >/dev/null 2>&1; then $(NODE) --test packaging/npm/test/*.test.mjs; else echo "npm-test skipped: node not found (Node 18 or later runs packaging/npm tests)"; fi
+
+npm-install-test: ## Build, pack and install the npm packages from dist/ (run make snapshot first)
+	sh scripts/npm-e2e.sh dist
+
+pypi-test: ## Run the PyPI wheel builder and launcher tests (skipped when python3 is absent)
+	@if command -v $(PYTHON) >/dev/null 2>&1; then $(PYTHON) -m unittest discover packaging/pypi/tests; else echo "pypi-test skipped: python3 not found (Python 3.9 or later runs packaging/pypi tests)"; fi
+
+pypi-install-test: ## Build, check and install the PyPI wheels from dist/ (run make snapshot first; needs uv)
+	PYTHON=$(PYTHON) sh scripts/pypi-e2e.sh dist
 
 tools: ## Install the pinned golangci-lint into GOBIN
 	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)
 
-release-tools: ## Install the pinned goreleaser into GOBIN (for snapshot)
+release-tools: ## Install the pinned goreleaser and actionlint into GOBIN (syft for SBOMs is separate)
 	$(GO) install github.com/goreleaser/goreleaser/v2@$(GORELEASER_VERSION)
+	$(GO) install github.com/rhysd/actionlint/cmd/actionlint@$(ACTIONLINT_VERSION)

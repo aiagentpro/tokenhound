@@ -48,6 +48,7 @@ var gateVerifyStatus = map[string]int{
 // gateMaxFileBytes.
 func newGateEnv(t *testing.T) deps {
 	t.Helper()
+	needsRealTransport(t)
 	hosts := slices.Sorted(func(yield func(string) bool) {
 		for h := range gateVerifyStatus {
 			if !yield(h) {

@@ -1,3 +1,8 @@
+//go:build !benchmark
+
+// A benchmark build (-tags benchmark) has no real transport, so these tests of its
+// error paths run in default builds only.
+
 package netx
 
 import (

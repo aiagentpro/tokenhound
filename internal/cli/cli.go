@@ -389,17 +389,21 @@ func (a *app) loadRegistry() (*registry.Registry, error) {
 // when set, otherwise the values recorded by the Go toolchain.
 func BuildInfo() (version, commit, date string) {
 	info, ok := debug.ReadBuildInfo()
-	return resolveBuild(Version, Commit, Date, info, ok)
+	version, commit, date = resolveBuild(Version, Commit, Date, info, ok)
+	// A benchmark build reports X.Y.Z+benchmark; a default build is unchanged.
+	return benchmarkVersion(version), commit, date
 }
 
-// resolveBuild fills defaults in version, commit and date from info.
+// resolveBuild fills defaults in version, commit and date from info. A module version
+// from the Go toolchain (`go install ...@vX.Y.Z`, or a VCS-derived pseudo-version) is
+// printed without its leading "v", so every channel reports the same X.Y.Z.
 func resolveBuild(version, commit, date string, info *debug.BuildInfo, ok bool) (string, string, string) {
 	if !ok || info == nil {
 		return version, commit, date
 	}
 	if version == defaultVersion {
 		if v := info.Main.Version; v != "" && v != "(devel)" {
-			version = v
+			version = strings.TrimPrefix(v, "v")
 		}
 	}
 	for _, s := range info.Settings {
@@ -415,6 +419,12 @@ func resolveBuild(version, commit, date string, info *debug.BuildInfo, ok bool) 
 
 // Run executes the CLI with args and returns the process exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
+	// A benchmark build (-tags benchmark) loads its ground truth first and refuses to
+	// start without it; a default build does nothing here.
+	if err := benchmarkStart(os.LookupEnv, stderr); err != nil {
+		writeLine(stderr, "Error: "+err.msg)
+		return ExitUsage
+	}
 	return run(args, stdout, stderr, defaultDeps())
 }
 

@@ -1,3 +1,8 @@
+//go:build !benchmark
+
+// The examples verify against a loopback TLS server; a benchmark build (-tags
+// benchmark) has no real verify transport, so they run in default builds only.
+
 package tokenhound_test
 
 import (

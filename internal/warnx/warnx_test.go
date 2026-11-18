@@ -208,3 +208,26 @@ func TestNoLeak(t *testing.T) {
 		t.Errorf("bare url.Error = %+v", got)
 	}
 }
+
+// codedErr is an error that names its own warning code, as netx errors do.
+type codedErr struct{ code string }
+
+func (e codedErr) Error() string       { return "coded" }
+func (e codedErr) WarningCode() string { return e.code }
+
+func TestFromWarningCoder(t *testing.T) {
+	w := warnx.From(fmt.Errorf("wrapped: %w", codedErr{model.CodeBenchmarkNetworkBlocked}))
+	if w.Code != model.CodeBenchmarkNetworkBlocked || w.Location != "" || w.DetailCode != "" {
+		t.Errorf("From = %+v", w)
+	}
+	// An undocumented or empty code falls back to internal_error.
+	for _, c := range []string{"", "made_up"} {
+		if w := warnx.From(codedErr{c}); w.Code != model.CodeInternalError {
+			t.Errorf("From(%q) = %+v", c, w)
+		}
+	}
+	// A warnx error in the chain wins.
+	if w := warnx.From(warnx.New(model.CodeReadFailed, "a.txt", codedErr{model.CodeBenchmarkNetworkBlocked})); w.Code != model.CodeReadFailed {
+		t.Errorf("From = %+v", w)
+	}
+}

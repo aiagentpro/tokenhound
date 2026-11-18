@@ -3,6 +3,7 @@ const ClassDead
 const ClassLive
 const ClassUnverified
 const CodeBaselineMissing
+const CodeBenchmarkNetworkBlocked
 const CodeConfigPathOutsideRoot
 const CodeFileTooLarge
 const CodeFileUnreadable
@@ -48,6 +49,7 @@ const ReasonIgnoreLoc
 const ReasonIgnorePath
 const ReasonImportedAllowlist
 const ReasonInlineAllow
+const ReasonNotInGroundTruth
 const ReasonTestMarker
 const SchemaVersion
 const StatusDead

@@ -74,7 +74,7 @@ func fullReport() Report {
 			SuppressionReason: "test_marker",
 			NewVsBaseline:     ptr(true),
 			Status:            StatusLive,
-			StatusReason:      "verified",
+			StatusReason:      "unexpected_response",
 			Verified:          true,
 			VerifyEvidence: &VerifyEvidence{
 				Tier: "tier-2", Org: "org-example", Project: "proj-example",
@@ -322,7 +322,7 @@ func TestIgnoreEnums(t *testing.T) {
 
 func TestWarningCodesSortedAndSnake(t *testing.T) {
 	codes := WarningCodes()
-	if !slices.IsSorted(codes) || len(codes) != 13 || !slices.Contains(codes, CodeDecodeDepthLimit) || !slices.Contains(codes, CodeBaselineMissing) {
+	if !slices.IsSorted(codes) || len(codes) != 14 || !slices.Contains(codes, CodeDecodeDepthLimit) || !slices.Contains(codes, CodeBenchmarkNetworkBlocked) || !slices.Contains(codes, CodeBaselineMissing) {
 		t.Errorf("WarningCodes() = %v", codes)
 	}
 	for _, c := range codes {

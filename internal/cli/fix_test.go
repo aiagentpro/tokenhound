@@ -58,6 +58,7 @@ type recordingEnv struct {
 
 func newRecordingEnv(t *testing.T, hosts ...string) (*recordingEnv, deps) {
 	t.Helper()
+	needsRealTransport(t)
 	env := &recordingEnv{status: http.StatusOK}
 	ca := netxtest.NewCA(t)
 	srv := netxtest.NewTLSServer(t, ca, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {

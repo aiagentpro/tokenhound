@@ -332,6 +332,92 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   with a registry surface's parser and fields; `HookOptions.SessionScan`;
   `config.Input.UserOnly` resolves configuration without any project tier.
 
+- Release chain (`.github/workflows/release.yml`, `RELEASING.md`): release-please opens
+  the release PR and creates the tag and GitHub Release; GoReleaser then builds six
+  reproducible binaries with one SPDX SBOM per archive and a cosign keyless
+  `checksums.txt.sigstore.json` bundle, self-scans `dist/` and only then uploads the
+  assets. Release notes are this file's version section plus registry contributor
+  credits (`tools/changelogrelease`, `tools/releasecredits`). PR CI adds a workflow
+  lint (pinned actionlint and `tools/workflowcheck`), `goreleaser check` and a
+  reproducible-build check; `make workflow-check` and `make release-check` run them
+  locally.
+- npm packages so `npx tokenhound` works (`packaging/npm/`): the main package
+  `tokenhound` is a launcher with no install scripts that runs the native binary from
+  one of six exact-pinned optional platform packages `tokenhound-<os>-<arch>`,
+  passing arguments, stdio, SIGINT, SIGTERM, SIGHUP and exit codes through. The
+  packages are built from the release archives after their sha256 is checked
+  against the signed `checksums.txt`, and a separate `npm-publish` release job
+  publishes them with provenance through OIDC trusted publishing (no npm token;
+  `tools/workflowcheck` rejects npm tokens outside `npm-bootstrap.yml`), skipping
+  versions already on npm and tagging backports `release-X.Y` and prereleases
+  `next`. `npm-bootstrap.yml` claims the names once. CI runs the Node tests and
+  installs the packed tarballs on every OS; `make npm-test` and
+  `make npm-install-test` run them locally.
+- PyPI wheels so `uvx tokenhound`, `pipx run tokenhound` and `python -m tokenhound`
+  work (`packaging/pypi/`): `build_wheels.py` (stdlib only) turns the release
+  archives, after their sha256 is checked against the signed `checksums.txt`, into
+  eight byte-reproducible `py3-none` wheels for macOS 12 or later (arm64, x86_64),
+  manylinux 2.17 and musllinux 1.2 (x86_64, aarch64) and Windows (x64, arm64). Each
+  installs the native binary as the `tokenhound` script; the `tokenhound` package's
+  `__main__.py` only runs it with arguments and exit codes unchanged. No sdist,
+  Python 3.9 or later. A separate `pypi-publish` release job uploads them with
+  `pypa/gh-action-pypi-publish` through OIDC trusted publishing with PEP 740
+  attestations, skipping files already on PyPI (no PyPI token;
+  `tools/workflowcheck` rejects PyPI tokens and a publish `password`). CI runs the
+  Python tests on 3.9 and the default Python, `twine check`, `check-wheel-contents`
+  and installs each OS's wheel; `make pypi-test` and `make pypi-install-test` run
+  them locally.
+- Homebrew, Scoop and `go install` channels: GoReleaser renders the cask
+  `aiagentpro/tap/tokenhound` (download URLs, sha256, `binary "tokenhound"` and one
+  macOS post-install step that removes the quarantine attribute) and
+  `tools/scoopmanifest` renders `tokenhound.json` from `packaging/scoop`, both from
+  the signed `checksums.txt`. A separate `tap-publish` release job commits them to
+  `aiagentpro/homebrew-tap` and `aiagentpro/scoop-bucket`, each with its own
+  repo-scoped token in the protected `tap-publish` environment (`tools/workflowcheck`
+  confines both tokens to that job), and skips backports and pre-releases. `tools/channelcheck` checks both against a snapshot `dist/` in CI
+  and `make release-check`; a `go-install` CI job runs `go install ./cmd/tokenhound`
+  on every OS.
+- Security policy, threat model and supply-chain hardening: `SECURITY.md` adds the
+  90-day disclosure window, the supported-versions table (latest minor, security
+  backports to the previous minor for 6 months), the hooks, MCP, verification and
+  registry refresh scope, and how to verify a release (`cosign verify-blob`,
+  `npm audit signatures`, PyPI attestations; `gh attestation verify` once SLSA
+  provenance ships). `docs/threat-model.md` covers assets, seven trust boundaries and
+  STRIDE threats, each with its AD rule and the test, lint rule or CI job that proves
+  it; `tools/threatmodelcheck` (`make threat-model-check`, CI `workflow lint`) fails
+  when a cited reference no longer exists. A `tag-signature` release job
+  (`scripts/tag-signature.sh`) stops the release before anything is built unless the
+  tag resolves to the run's commit and that commit has a GitHub-verified signature;
+  `tools/workflowcheck` requires every build and publish job to depend on it. New
+  `scorecard.yml` publishes the OpenSSF Scorecard weekly and on `main`; CodeQL also
+  analyzes JavaScript and Python; Dependabot also covers `packaging/npm` and
+  `packaging/pypi`, grouped weekly. The npm and PyPI release tool pins moved to
+  `packaging/npm/package.json` and `packaging/pypi/requirements-tools.txt` so
+  Dependabot updates them; `scripts/tool-pins.sh` is the one reader and rejects a
+  missing, duplicate or inexact pin (and npm older than 11.5.1). `docs/security-setup.md` lists the maintainer steps
+  (private vulnerability reporting, branch protection, bestpractices.dev) and
+  `docs/data/badges.yaml` records the badge entries.
+- Benchmark build tag (Story 4.9): `go build -tags benchmark` makes a binary whose
+  verify calls are answered in process from a ground truth file
+  (`TOKENHOUND_BENCH_TRUTH`, `docs/schema/bench-truth.v1.json`) by the hex SHA-256 of
+  the credential as the request presents it, with a response that satisfies the
+  provider's `live_when` or `dead_when` and fills `verify.extract`, or HTTP 429 for
+  `rate-limited`; unlisted credentials stay `unknown` with the new status reason
+  `not_in_ground_truth`. Every other network purpose fails before any dial with the
+  new `benchmark_network_blocked` warning code (no v1.0 run uses such a purpose yet).
+  The CLI reports `X.Y.Z+benchmark` (`+meta.benchmark` when the version has build
+  metadata), prints "Benchmark build: verification answers come from ground truth."
+  on stderr, and every command, `--help` and `version` included, exits 2 without a
+  valid ground truth (bounded regular file, schema, and every entry checked against
+  the registry); library callers get no banner or suffix and a `Scan` error instead.
+  The report schema now lists every `status_reason`. Default builds are unchanged.
+  `scripts/no-benchmark-tag.sh` fails any release or snapshot binary, loose or inside
+  the six archives of `checksums.txt`, with the `benchmark` build tag or the
+  responder's sentinel symbol or string (CI `snapshot` job, release `goreleaser` job,
+  `make release-check`), and its
+  self-test proves a benchmark binary fails it; `make test-benchmark` and the CI
+  `test` job run `go test -tags benchmark ./...`. See `docs/benchmark.md`.
+
 ### Changed
 
 - The `gha` format writes at most 10 annotations per level (GitHub's per-step limit)
@@ -424,6 +510,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `surface_parse_failed` (details `parse_error`, `unsupported_format`). No CLI flag or
   command uses it yet; see `docs/surfaces.md`. `make leak-test` now also covers a surface
   scan.
+- The CI and `make self-scan` self-scan now reads the full git history
+  (`--history`), not only the working tree.
+- `tokenhound version` from a `go install` build prints the module version without
+  the leading `v` (`1.2.3`, not `v1.2.3`), like every other channel.
 
 ### Added
 

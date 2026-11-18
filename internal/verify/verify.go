@@ -85,6 +85,9 @@ const (
 	// ReasonDeadline: verification had not finished at the run's verify deadline
 	// (Options.Deadline), so the call was cut short or never made.
 	ReasonDeadline = "deadline"
+	// ReasonNotInGroundTruth: a benchmark build (-tags benchmark) found no ground truth
+	// answer for the credential, so no call was made. Default builds never set it.
+	ReasonNotInGroundTruth = model.ReasonNotInGroundTruth
 )
 
 func init() {

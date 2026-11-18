@@ -43,6 +43,7 @@ func (s *skillVerifyServer) statusOf(host string) int {
 // generated test keys unsuppressed, as the agent's real keys would be.
 func newSkillEnv(t *testing.T) (deps, *skillVerifyServer) {
 	t.Helper()
+	needsRealTransport(t)
 	fake := &skillVerifyServer{status: map[string]int{
 		"api.openai.com":    http.StatusOK,
 		"api.anthropic.com": http.StatusUnauthorized,

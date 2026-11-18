@@ -215,6 +215,7 @@ func TestUnreadEventsNeverStallAScan(t *testing.T) {
 // through a strict proxy. It returns the events read while the scan ran.
 func liveScan(t *testing.T, dir string, mod func(*tokenhound.Options)) (*tokenhound.Results, []tokenhound.Event, *netxtest.Proxy) {
 	t.Helper()
+	needsRealTransport(t)
 	ca := netxtest.NewCA(t)
 	srv := netxtest.NewTLSServer(t, ca, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("openai-organization", "org-lib")
@@ -307,6 +308,7 @@ func TestEventsAreProgressOnly(t *testing.T) {
 // TestProxyEnvIgnoredWithoutFromEnv: with HTTPS_PROXY set and FromEnv false, the
 // environment proxy is never contacted; verification goes through Options.Network.
 func TestProxyEnvIgnoredWithoutFromEnv(t *testing.T) {
+	needsRealTransport(t)
 	envProxy := netxtest.NewProxy(t, map[string]string{}, "")
 	for _, name := range []string{"HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"} {
 		t.Setenv(name, envProxy.URL("", ""))

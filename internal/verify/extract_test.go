@@ -127,6 +127,7 @@ verify:
 `
 
 func TestLiveEvidenceEndToEnd(t *testing.T) {
+	needsRealTransport(t)
 	reg := customReg(t, map[string]string{"demo": evidenceProvider})
 	c := candidateFor(t, reg, "demo.api-key", 1)
 	key := c.Key.Reveal()
@@ -159,6 +160,7 @@ func TestLiveEvidenceEndToEnd(t *testing.T) {
 }
 
 func TestBodyIsBounded(t *testing.T) {
+	needsRealTransport(t)
 	reg := customReg(t, map[string]string{"demo": evidenceProvider})
 	c := candidateFor(t, reg, "demo.api-key", 1)
 	// A 1 MiB body: only 64 KiB is read, so the JSON is cut and yields no evidence.

@@ -83,19 +83,24 @@ type goldenCase struct {
 	scan  map[string]any
 	// partial adds a source that never ends and a 100 ms timeout.
 	partial bool
+	// realTransport marks a case whose golden needs answers from the TLS test server.
+	realTransport bool
 }
 
 func TestToolGoldens(t *testing.T) {
 	live, dead := testKey(t, "openai", 1), testKey(t, "anthropic", 2)
 	cases := []goldenCase{
 		{name: "clean", files: map[string]string{"README.md": "nothing here\n"}},
-		{name: "live", files: map[string]string{"app.env": "OPENAI_API_KEY=" + live + "\n", "src/main.py": "print('hi')\n"}},
-		{name: "dead", files: map[string]string{"old.env": "ANTHROPIC_API_KEY=" + dead + "\n"}},
+		{name: "live", files: map[string]string{"app.env": "OPENAI_API_KEY=" + live + "\n", "src/main.py": "print('hi')\n"}, realTransport: true},
+		{name: "dead", files: map[string]string{"old.env": "ANTHROPIC_API_KEY=" + dead + "\n"}, realTransport: true},
 		{name: "offline", files: map[string]string{"app.env": "OPENAI_API_KEY=" + live + "\n"}, scan: map[string]any{"verify": false}},
 		{name: "partial", files: map[string]string{"README.md": "nothing here\n"}, partial: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
+			if tc.realTransport {
+				needsRealTransport(t)
+			}
 			e := newEnv(t)
 			dir := filepath.Join(t.TempDir(), "repo")
 			for rel, content := range tc.files {
@@ -194,6 +199,7 @@ func normalize(s, dir string) string {
 }
 
 func TestScanTextAndCounts(t *testing.T) {
+	needsRealTransport(t)
 	e := newEnv(t)
 	dir := t.TempDir()
 	writeFile(t, dir, "a.env", "OPENAI_API_KEY="+testKey(t, "openai", 1)+"\nANTHROPIC_API_KEY="+testKey(t, "anthropic", 2)+"\n")
@@ -327,6 +333,7 @@ func TestFormatsAndImage(t *testing.T) {
 }
 
 func TestVerifyAndNewOnlyArgs(t *testing.T) {
+	needsRealTransport(t)
 	dir := t.TempDir()
 	writeFile(t, dir, "app.env", "OPENAI_API_KEY="+testKey(t, "openai", 1)+"\n")
 	e := newEnv(t)
@@ -419,6 +426,7 @@ func newGate() *gate { return &gate{started: make(chan struct{}, 8), release: ma
 func (g *gate) open() { g.once.Do(func() { close(g.release) }) }
 
 func TestScanInProgress(t *testing.T) {
+	needsRealTransport(t)
 	e := newEnv(t)
 	dir := t.TempDir()
 	writeFile(t, dir, "app.env", "OPENAI_API_KEY="+testKey(t, "openai", 1)+"\n")

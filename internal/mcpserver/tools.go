@@ -26,7 +26,7 @@ type VerifyStatusResult struct {
 type StatusRow struct {
 	ID           string `json:"id" jsonschema:"finding id"`
 	Status       string `json:"status" jsonschema:"live, dead, unknown, rate-limited or not-verified"`
-	StatusReason string `json:"status_reason" jsonschema:"why the status was given, for example http_401 or verification_off"`
+	StatusReason string `json:"status_reason" jsonschema:"why the status was given, for example unpaired or verification_off"`
 	Verified     bool   `json:"verified" jsonschema:"true when a verification call answered"`
 }
 

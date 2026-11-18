@@ -72,15 +72,24 @@ func WithDetail(code, location, detailCode string, err error) error {
 }
 
 // From turns err into a Warning without reading any error text. A warnx error found
-// anywhere in the chain gives its code and location; any other error gives
-// internal_error with no location. Unknown codes become internal_error. From(nil)
-// is the zero Warning.
+// anywhere in the chain gives its code and location; else an error with a
+// WarningCode() method that returns a documented code gives that code; any other
+// error gives internal_error with no location. Unknown codes become internal_error.
+// From(nil) is the zero Warning.
 func From(err error) model.Warning {
 	if err == nil {
 		return model.Warning{}
 	}
 	var we *Error
 	if !errors.As(err, &we) {
+		// An error that names its own warning code (netx: a request a benchmark build
+		// refused) keeps it when the code is documented.
+		var coded interface{ WarningCode() string }
+		if errors.As(err, &coded) {
+			if code := coded.WarningCode(); code != "" && slices.Contains(model.WarningCodes(), code) {
+				return model.Warning{Code: code}
+			}
+		}
 		return model.Warning{Code: model.CodeInternalError, DetailCode: classify(err)}
 	}
 	code := we.code

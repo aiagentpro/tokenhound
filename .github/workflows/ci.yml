@@ -24,6 +24,11 @@ concurrency:
 
 env:
   GOLANGCI_LINT_VERSION: v2.15.0
+  ACTIONLINT_VERSION: v1.7.12
+  SYFT_VERSION: v1.56.0
+  NODE_VERSION: "22"
+  PYTHON_VERSION: "3.13"
+  UV_VERSION: "0.13.6"
 
 jobs:
   test:
@@ -50,8 +55,12 @@ jobs:
         run: go install "github.com/golangci/golangci-lint/v2/cmd/golangci-lint@${GOLANGCI_LINT_VERSION}"
       - name: Lint
         run: golangci-lint run ./...
+      - name: Lint (benchmark build)
+        run: golangci-lint run --build-tags benchmark ./...
       - name: Lint (errtext checker)
         run: go run ./tools/errtextlint ./...
+      - name: Lint (errtext checker, benchmark build)
+        run: GOFLAGS=-tags=benchmark go run ./tools/errtextlint ./...
       - name: Lint self-test
         run: sh scripts/lint-selftest.sh
       - name: Dash lint
@@ -60,6 +69,33 @@ jobs:
         run: go build ./... && go vet ./...
       - name: Test
         run: go test ${{ matrix.os == 'windows-11-arm' && '' || '-race' }} ./...
+      - name: Test (benchmark build, verify answers from ground truth)
+        run: go test -tags benchmark ./...
+
+  go-install:
+    name: go install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event.repository.private && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","macos-latest","windows-latest","ubuntu-24.04-arm","windows-11-arm"]') }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Full history: the Go toolchain derives the module version from the VCS tags.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # Installing @vX.Y.Z through the module proxy needs a tag; it is a post-release
+      # check in RELEASING.md. This proves the same BuildInfo path from the PR commit.
+      - name: go install ./cmd/tokenhound and run version (no dev, none or unknown)
+        run: sh scripts/go-install-check.sh
 
   leak-test:
     name: leak test (${{ matrix.os }})
@@ -104,14 +140,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Full history: the self-scan reads every commit, not only the working tree.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - name: Zero unsuppressed findings in this repository (AD-16)
-        run: mkdir -p bin && go run ./cmd/tokenhound scan . --no-verify --format json -o bin/self-scan.json && go run ./tools/selfscan bin/self-scan.json
+      # Generated test keys (AD-16 marker) are suppressed; any other finding in any
+      # commit fails the job, and the log names finding ids only.
+      - name: Zero unsuppressed findings in this repository and its history (AD-16)
+        run: mkdir -p bin && go run ./cmd/tokenhound scan . --history --no-verify --format json -o bin/self-scan.json && go run ./tools/selfscan bin/self-scan.json
 
   supply-chain:
     name: supply chain
@@ -171,6 +211,39 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  workflow-lint:
+    name: workflow lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: actionlint (pinned)
+        run: go run "github.com/rhysd/actionlint/cmd/actionlint@${ACTIONLINT_VERSION}"
+      - name: Actions pinned by SHA, top-level contents read, write scopes per job (AD-27)
+        run: go run ./tools/workflowcheck
+      - name: Reproducible-build compare self-test
+        run: sh scripts/reproducible-build-selftest.sh
+      - name: Tap and bucket push and backport check self-test
+        run: sh scripts/tap-publish-selftest.sh
+      - name: Release tag signature check self-test
+        run: sh scripts/tag-signature-selftest.sh
+      - name: Release tool pins parse and validate
+        run: |
+          sh scripts/tool-pins.sh npm
+          sh scripts/tool-pins.sh twine
+          sh scripts/tool-pins.sh check-wheel-contents
+      - name: Release tool pins self-test
+        run: sh scripts/tool-pins-selftest.sh
+      - name: no-benchmark-tag self-test (a benchmark binary fails the check)
+        run: sh scripts/no-benchmark-tag-selftest.sh
+      - name: Every test, job, lint rule and file the threat model cites exists
+        run: go run ./tools/threatmodelcheck
+
   snapshot:
     name: goreleaser snapshot
     runs-on: ubuntu-latest
@@ -183,12 +256,29 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - name: Build snapshot (no publish)
+      - name: Install syft
+        id: syft
+        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          syft-version: ${{ env.SYFT_VERSION }}
+      - name: Put syft on PATH
+        env:
+          SYFT_CMD: ${{ steps.syft.outputs.cmd }}
+        run: dirname "$SYFT_CMD" >> "$GITHUB_PATH"
+      - name: goreleaser check
         uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
         with:
           distribution: goreleaser
           version: v2.20.2
-          args: release --snapshot --clean
+          args: check
+      - name: Build snapshot with SBOMs (no publish, no signing)
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.2
+          args: release --snapshot --clean --skip=publish,sign
+      - name: No release binary is a benchmark build (Story 4.9)
+        run: sh scripts/no-benchmark-tag.sh dist
       - name: Smoke-test the linux/amd64 binary and its build metadata
         run: |
           bin=$(ls dist/tokenhound_linux_amd64*/tokenhound)
@@ -198,6 +288,52 @@ jobs:
             echo "ldflags were not applied" >&2
             exit 1
           fi
+      - name: Six archives, six SBOMs, all in checksums.txt
+        run: |
+          n_arch=0
+          n_sbom=0
+          for f in dist/*.tar.gz dist/*.zip; do
+            if [ -e "$f" ]; then n_arch=$((n_arch + 1)); fi
+          done
+          for f in dist/*.spdx.json; do
+            if [ -e "$f" ]; then n_sbom=$((n_sbom + 1)); fi
+          done
+          echo "archives=$n_arch sboms=$n_sbom"
+          if [ "$n_arch" -ne 6 ]; then
+            echo "dist/ holds $n_arch archives, want 6" >&2
+            exit 1
+          fi
+          if [ "$n_sbom" -ne 6 ]; then
+            echo "dist/ holds $n_sbom SBOMs, want 6" >&2
+            exit 1
+          fi
+          for f in dist/*.tar.gz dist/*.zip dist/*.spdx.json; do
+            [ -e "$f" ] || continue
+            awk -v f="${f#dist/}" '$2 == f { found = 1 } END { exit !found }' dist/checksums.txt ||
+              { echo "$f missing from checksums.txt" >&2; exit 1; }
+          done
+      - name: Homebrew cask and Scoop manifest match checksums.txt for every target (Story 4.4)
+        run: go run ./tools/channelcheck dist
+      # Loads the rendered cask with Homebrew (preinstalled on ubuntu runners, not on
+      # PATH). `brew audit --cask --no-online` is skipped: brew has no --no-online
+      # option, and audit refuses casks from an untrusted local tap.
+      - name: brew style on the rendered cask
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_ANALYTICS: "1"
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew tap-new --no-git local/tokenhound-check
+          tap=$(brew --repository local/tokenhound-check)
+          mkdir -p "$tap/Casks"
+          cp dist/homebrew/Casks/tokenhound.rb "$tap/Casks/"
+          brew style --cask local/tokenhound-check/tokenhound
+      - name: Self-scan dist/ (AD-16)
+        run: |
+          mkdir -p bin
+          bin=$(ls dist/tokenhound_linux_amd64*/tokenhound)
+          "$bin" scan dist/ --include-ignored --no-verify --format json -o bin/dist-scan.json >/dev/null
+          go run ./tools/selfscan bin/dist-scan.json
       - name: Upload snapshot artefacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
@@ -205,6 +341,145 @@ jobs:
           path: |
             dist/*.tar.gz
             dist/*.zip
+            dist/*.spdx.json
             dist/checksums.txt
+            dist/metadata.json
           if-no-files-found: error
           retention-days: 14
+
+  npm:
+    name: npm packages (${{ matrix.os }})
+    needs: snapshot
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event.repository.private && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","macos-latest","windows-latest","ubuntu-24.04-arm","windows-11-arm"]') }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - name: Launcher, build and publish unit tests
+        run: node --test packaging/npm/test/*.test.mjs
+      - name: Snapshot archives and checksums from the snapshot job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tokenhound-snapshot
+          path: dist
+      - name: Build and pack the seven packages, install this platform's, run version and a stdin scan
+        run: sh scripts/npm-e2e.sh dist
+
+  pypi:
+    name: PyPI wheels (${{ matrix.os }})
+    needs: snapshot
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event.repository.private && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","macos-latest","windows-latest","ubuntu-24.04-arm","windows-11-arm"]') }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Go builds the launcher tests' fake binary (Windows cannot run a script as one).
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # No Python 3.9 build exists for Windows on arm64.
+      - id: py39
+        if: ${{ matrix.os != 'windows-11-arm' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.9"
+      - name: Builder and launcher unit tests (Python 3.9)
+        if: ${{ matrix.os != 'windows-11-arm' }}
+        env:
+          PY39: ${{ steps.py39.outputs.python-path }}
+          # Build the fake binary with Go; a missing toolchain fails instead of skipping.
+          TOKENHOUND_FAKE_MODE: go
+        run: '"$PY39" -m unittest discover -v packaging/pypi/tests'
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Builder and launcher unit tests (default Python)
+        env:
+          TOKENHOUND_FAKE_MODE: go
+        run: python -m unittest discover -v packaging/pypi/tests
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: Snapshot archives and checksums from the snapshot job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tokenhound-snapshot
+          path: dist
+      - name: Build the eight wheels, twine check, check-wheel-contents, install this platform's and run it
+        env:
+          PYTHON: python
+        run: sh scripts/pypi-e2e.sh dist
+
+  reproducible-build:
+    name: reproducible build (${{ matrix.build }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        # Two independent runners build the same commit; b also changes the time zone.
+        include:
+          - build: a
+            tz: UTC
+          - build: b
+            tz: Asia/Tokyo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Build the six binaries
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        env:
+          TZ: ${{ matrix.tz }}
+        with:
+          distribution: goreleaser
+          version: v2.20.2
+          args: release --snapshot --clean --skip=publish,sign,sbom
+      - name: Record sha256 of every binary
+        run: sh scripts/reproducible-build.sh digests "digests-${{ matrix.build }}.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ matrix.build }}
+          path: digests-${{ matrix.build }}.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  reproducible-compare:
+    name: reproducible build (compare)
+    needs: reproducible-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digests-*
+          merge-multiple: true
+      - name: Every binary digest matches; a mismatch names the target
+        run: sh scripts/reproducible-build.sh compare digests-a.txt digests-b.txt

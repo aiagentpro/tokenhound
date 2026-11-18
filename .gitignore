@@ -77,9 +77,12 @@ go.work.sum
 # ---------------------------------------------------------------
 node_modules/
 /packaging/npm/**/bin/
+# The npm launcher is source, not a build output.
+!/packaging/npm/tokenhound/bin/
 /packaging/pypi/**/build/
 /packaging/pypi/**/dist/
 /packaging/pypi/**/*.egg-info/
+/packaging/pypi/**/*.whl
 __pycache__/
 *.pyc
 .venv/

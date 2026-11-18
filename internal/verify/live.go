@@ -104,6 +104,9 @@ func newLive(o Options) (Verifier, error) {
 	if l.client, err = netx.New(netx.PurposeVerify, cfg, allow); err != nil {
 		return nil, err
 	}
+	if err := benchHook(l.client, reg); err != nil {
+		return nil, err
+	}
 	return l, nil
 }
 
@@ -359,8 +362,8 @@ func contains(s []int, n int) bool {
 	return false
 }
 
-// failure maps a transport error to an unknown result: redirect, timeout, or
-// network_error for everything else.
+// failure maps a transport error to an unknown result: redirect, timeout,
+// not_in_ground_truth (benchmark build only), or network_error for everything else.
 func failure(err error) result {
 	reason := ReasonNetworkError
 	var ne *netx.Error
@@ -370,6 +373,8 @@ func failure(err error) result {
 			reason = ReasonRedirect
 		case netx.CodeTimeout:
 			reason = ReasonTimeout
+		case netx.CodeNotInGroundTruth:
+			reason = ReasonNotInGroundTruth
 		}
 	} else if errors.Is(err, context.DeadlineExceeded) {
 		reason = ReasonTimeout

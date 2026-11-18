@@ -217,7 +217,14 @@ const (
 	// CodeBaselineMissing is a run with new_only on and no baseline file; every
 	// finding then counts for fail_on.
 	CodeBaselineMissing = model.CodeBaselineMissing
+	// CodeBenchmarkNetworkBlocked is a request a benchmark build refused before any
+	// dial (every purpose but verify). Default builds never emit it.
+	CodeBenchmarkNetworkBlocked = model.CodeBenchmarkNetworkBlocked
 )
+
+// ReasonNotInGroundTruth is the status_reason of an unknown finding in a benchmark
+// build whose credential the ground truth does not list. Default builds never set it.
+const ReasonNotInGroundTruth = model.ReasonNotInGroundTruth
 
 // Verification values of Meta.Verification.
 const (

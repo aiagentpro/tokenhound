@@ -113,6 +113,7 @@ func (s *syncBuffer) Bytes() []byte {
 // every progress notification and the debug log hold no more of any key than its
 // redacted form, raw or encoded.
 func TestLeakMCP(t *testing.T) {
+	needsRealTransport(t)
 	repo, home, secrets := leakCorpus(t)
 	t.Setenv("HOME", home)
 	if runtime.GOOS == "windows" {

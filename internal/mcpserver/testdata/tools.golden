@@ -398,7 +398,7 @@
                 "type": "string"
               },
               "status_reason": {
-                "description": "why the status was given, for example http_401 or verification_off",
+                "description": "why the status was given, for example unpaired or verification_off",
                 "type": "string"
               },
               "verified": {

@@ -1,0 +1,38 @@
+{
+  "name": "tokenhound",
+  "version": "",
+  "description": "Find the AI keys your coding agents have spread, see which are live and what they cost, and stop them going public.",
+  "keywords": [
+    "secrets",
+    "security",
+    "api-keys",
+    "secret-scanning",
+    "openai",
+    "anthropic",
+    "coding-agents",
+    "cli"
+  ],
+  "homepage": "https://github.com/aiagentpro/tokenhound#readme",
+  "bugs": {
+    "url": "https://github.com/aiagentpro/tokenhound/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aiagentpro/tokenhound.git",
+    "directory": "packaging/npm/tokenhound"
+  },
+  "license": "Apache-2.0",
+  "bin": {
+    "tokenhound": "bin/tokenhound.js"
+  },
+  "files": [
+    "bin/tokenhound.js",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "optionalDependencies": {}
+}

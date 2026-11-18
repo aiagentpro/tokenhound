@@ -1,3 +1,8 @@
+//go:build !benchmark
+
+// A benchmark build (-tags benchmark) has no real verify transport, so these tests
+// of it run in default builds only.
+
 package verify
 
 import (

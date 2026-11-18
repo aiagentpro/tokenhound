@@ -201,6 +201,7 @@ func TestHookGoldens(t *testing.T) {
 // TestHookDeadline: a verify endpoint that never answers still gives a deny (the key
 // is unknown / deadline) within 3.5 seconds.
 func TestHookDeadline(t *testing.T) {
+	needsRealTransport(t)
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	ca := netxtest.NewCA(t)

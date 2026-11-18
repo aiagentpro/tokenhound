@@ -42,10 +42,17 @@
 Esta é uma tradução da comunidade; o [README em inglês](../../README.md) é a fonte de referência.
 
 Agentes de programação copiam chaves de API para arquivos de configuração, arquivos `.env`, notebooks, o histórico do shell
-e transcrições de sessão. O TokenHound encontra entre eles as chaves de provedores de IA, verifica quais
-ainda estão ativas com chamadas somente leitura, calcula o custo de cada uma em **dólares em risco por dia** e
-dá a cada repositório e a cada máquina uma **nota de A a F**. Depois ele diz exatamente como
-corrigir cada chave, e seus hooks impedem que novas chaves sejam gravadas ou commitadas.
+e transcrições de sessão. O TokenHound é um scanner local feito para isso:
+
+- **Encontrar** as chaves de provedores de IA que seus agentes espalharam, nos arquivos de todos os
+  agentes desta máquina e no histórico completo do git dos seus repositórios.
+- **Provar** quais chaves ainda estão ativas com uma única chamada somente leitura por chave, quanto cada
+  uma coloca em risco em **dólares por dia** e uma **nota de A a F** para cada repositório e cada
+  máquina.
+- **Prevenir** novos vazamentos: os hooks bloqueiam chaves antes que o Claude Code as grave ou as execute
+  ou que o git as commite, e a GitHub Action faz falhar os pull requests que adicionam uma.
+
+Cada achado vem com um plano de correção passo a passo.
 
 ```text
 $ npx tokenhound
@@ -60,6 +67,23 @@ $ npx tokenhound
   Next:  tokenhound fix th_676a05fa4d1c9bb1
 ```
 <sub>Exemplo de saída com chaves de teste sintéticas. As chaves só são exibidas de forma ofuscada.</sub>
+
+## Por que não simplesmente perguntar ao seu agente?
+
+"Verifique este repositório em busca de chaves de API vazadas" é um prompt razoável, mas não dá conta deste trabalho:
+
+| | Perguntar ao seu agente | TokenHound |
+| --- | --- | --- |
+| **As próprias chaves** | O agente precisa ler cada chave que verifica, então todas vão parar no contexto dele, na transcrição e nos logs do provedor do modelo. Procurar um vazamento gera outro. | Ofusca cada chave ao lê-la. Nenhuma chave chega a um modelo. |
+| **Onde procura** | No projeto em que está trabalhando, com `grep`. | Na configuração, nas transcrições e no histórico do shell de todos os agentes de programação da máquina, além dos repositórios e do histórico completo do git, decodificando base64, codificação de URL, escapes de JSON e notebooks. |
+| **Ativa ou inativa** | Precisa rodar `curl` com a chave por conta própria, o que a registra de novo, e adivinhar um endpoint seguro. | Uma chamada somente leitura por chave a um endpoint revisado do [registro](../../registry/), para os 14 provedores que oferecem suporte. |
+| **O que está em risco** | Não há como saber. | Dólares em risco por dia e uma nota de A a F. |
+| **A mesma resposta duas vezes** | Varia de uma execução para outra; "parece limpo" não prova nada. | Determinístico, com precisão e recall publicados em um [benchmark aberto](../benchmark.md). |
+| **Novos vazamentos** | Só são pegos quando alguém lembra de perguntar. | Os hooks bloqueiam chaves antes que sejam gravadas, executadas ou commitadas; a Action verifica cada pull request. |
+| **Custo** | Tokens e minutos a cada varredura. | Segundos, de graça e totalmente offline com `--no-verify`. |
+
+Você ainda pode usar seu agente: o [servidor MCP e a skill de agente](#mcp-server-and-agent-skill)
+permitem que ele rode o TokenHound e receba resultados ofuscados em vez das chaves brutas.
 
 ## Início rápido
 
@@ -119,13 +143,6 @@ A lista completa de caminhos por sistema operacional: `tokenhound providers --su
 
 O TokenHound é focado em chaves de provedores de IA. Mantenha seu scanner de segredos genérico para
 todo o resto; os dois funcionam lado a lado.
-
-### Por que não simplesmente perguntar ao seu agente?
-
-Para encontrar uma chave, um agente precisa lê-la, o que coloca a chave no contexto dele, na
-transcrição e nos logs do provedor do modelo. O TokenHound roda localmente e de forma
-determinística, ofusca cada chave ao lê-la e funciona como gate de CI e como
-hook, algo que um agente não consegue fazer.
 
 ### Como a verificação permanece segura
 

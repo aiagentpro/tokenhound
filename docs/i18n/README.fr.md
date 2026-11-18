@@ -42,10 +42,17 @@
 Ceci est une traduction communautaire ; le [README en anglais](../../README.md) fait foi.
 
 Les agents de code copient des clés d'API dans des fichiers de configuration, des fichiers `.env`, des notebooks, l'historique du shell
-et les transcriptions de session. TokenHound y repère les clés de fournisseurs d'IA, vérifie lesquelles
-sont encore actives au moyen d'appels en lecture seule, chiffre chacune en **dollars à risque par jour** et
-attribue à chaque dépôt et à chaque machine une **note de A à F**. Il vous indique ensuite précisément comment
-corriger chaque clé, et ses hooks empêchent que de nouvelles soient écrites ou commitées.
+et les transcriptions de session. TokenHound est un scanner local conçu pour ce problème :
+
+- **Trouver** les clés de fournisseurs d'IA que vos agents ont disséminées, dans les fichiers de tous les
+  agents de cette machine et dans l'historique git complet de vos dépôts.
+- **Prouver** quelles clés sont encore actives, avec un seul appel en lecture seule par clé, ce que chacune
+  met en jeu en **dollars par jour**, et une **note de A à F** pour chaque dépôt et chaque
+  machine.
+- **Prévenir** les nouvelles fuites : les hooks bloquent les clés avant que Claude Code ne les écrive ou ne
+  les exécute, ou que git ne les commite, et la GitHub Action fait échouer les pull requests qui en ajoutent une.
+
+Chaque résultat s'accompagne d'un plan de correction étape par étape.
 
 ```text
 $ npx tokenhound
@@ -60,6 +67,23 @@ $ npx tokenhound
   Next:  tokenhound fix th_676a05fa4d1c9bb1
 ```
 <sub>Exemple de sortie sur des clés de test synthétiques. Les clés ne sont jamais affichées qu'expurgées.</sub>
+
+## Pourquoi ne pas simplement demander à votre agent ?
+
+« Vérifie ce dépôt à la recherche de clés d'API qui ont fuité » est un prompt raisonnable, mais il ne peut pas faire ce travail :
+
+| | Demander à votre agent | TokenHound |
+| --- | --- | --- |
+| **Les clés elles-mêmes** | L'agent doit lire chaque clé qu'il vérifie, si bien que chacune se retrouve dans son contexte, sa transcription et les journaux du fournisseur du modèle. Chercher une fuite en crée une autre. | Expurge chaque clé dès qu'il la lit. Aucune clé n'atteint jamais un modèle. |
+| **Où il cherche** | Dans le projet sur lequel il travaille, avec `grep`. | Dans la configuration, les transcriptions et l'historique du shell de tous les agents de code de la machine, ainsi que dans les dépôts et leur historique git complet, en décodant base64, l'encodage URL, les échappements JSON et les notebooks. |
+| **Active ou inactive** | Doit lancer `curl` avec la clé lui-même, ce qui la journalise à nouveau, et deviner un endpoint sûr. | Un appel en lecture seule par clé vers un endpoint vérifié du [registre](../../registry/), pour les 14 fournisseurs qui le permettent. |
+| **Ce qui est en jeu** | Impossible à savoir. | Dollars à risque par jour et note de A à F. |
+| **La même réponse deux fois** | Varie d'une exécution à l'autre ; « ça a l'air propre » ne prouve rien. | Déterministe, avec une précision et un rappel publiés sur un [benchmark ouvert](../benchmark.md). |
+| **Nouvelles fuites** | Repérées seulement quand quelqu'un pense à demander. | Les hooks bloquent les clés avant qu'elles ne soient écrites, exécutées ou commitées ; l'Action vérifie chaque pull request. |
+| **Coût** | Des tokens et des minutes à chaque analyse. | Quelques secondes, gratuit et entièrement hors ligne avec `--no-verify`. |
+
+Vous pouvez toujours utiliser votre agent : le [serveur MCP et la skill d'agent](#mcp-server-and-agent-skill)
+lui permettent d'exécuter TokenHound et de récupérer des résultats expurgés plutôt que les clés brutes.
 
 ## Démarrage rapide
 
@@ -119,13 +143,6 @@ La liste complète des chemins par système d'exploitation : `tokenhound provide
 
 TokenHound se concentre sur les clés de fournisseurs d'IA. Gardez votre scanner de secrets généraliste pour
 tout le reste ; les deux se complètent.
-
-### Pourquoi ne pas simplement demander à votre agent ?
-
-Pour trouver une clé, un agent doit la lire, ce qui place la clé dans son contexte, sa
-transcription et les journaux du fournisseur du modèle. TokenHound s'exécute en local et de façon
-déterministe, expurge chaque clé dès qu'il la lit et fonctionne comme barrière de CI et comme
-hook, ce qu'un agent ne peut pas faire.
 
 ### Comment la vérification reste sûre
 

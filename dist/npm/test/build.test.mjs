@@ -63,7 +63,7 @@ test('builds seven packages with the release version and the verified binaries',
     assert.equal(pkg.license, 'Apache-2.0');
     assert.deepEqual(pkg.engines, { node: '>=18' });
     assert.equal(pkg.repository.url, 'git+https://github.com/aiagentpro/tokenhound.git');
-    assert.equal(pkg.repository.directory, 'packaging/npm');
+    assert.equal(pkg.repository.directory, 'dist/npm');
     assert.equal(pkg.scripts, undefined);
     assert.equal(pkg.bin, undefined);
     const binary = path.join(dir, 'bin', tg.exe);
@@ -85,7 +85,7 @@ test('builds seven packages with the release version and the verified binaries',
   assert.deepEqual(main.bin, { tokenhound: 'bin/tokenhound.js' });
   assert.deepEqual(main.engines, { node: '>=18' });
   assert.equal(main.license, 'Apache-2.0');
-  assert.equal(main.repository.directory, 'packaging/npm/tokenhound');
+  assert.equal(main.repository.directory, 'dist/npm/tokenhound');
   assert.deepEqual(main.optionalDependencies, Object.fromEntries(TARGETS.map((tg) => [tg.name, VERSION])));
   for (const field of ['scripts', 'dependencies', 'os', 'cpu']) {
     assert.equal(main[field], undefined, `main package has ${field}`);

@@ -40,7 +40,6 @@ secrets*.yml
 # Go build and test output
 # ---------------------------------------------------------------
 /bin/
-/dist/
 /tokenhound
 /tokenhound.exe
 *.exe
@@ -76,13 +75,13 @@ go.work.sum
 # Packaging work dirs
 # ---------------------------------------------------------------
 node_modules/
-/packaging/npm/**/bin/
+/dist/npm/**/bin/
 # The npm launcher is source, not a build output.
-!/packaging/npm/tokenhound/bin/
-/packaging/pypi/**/build/
-/packaging/pypi/**/dist/
-/packaging/pypi/**/*.egg-info/
-/packaging/pypi/**/*.whl
+!/dist/npm/tokenhound/bin/
+/dist/pypi/**/build/
+/dist/pypi/**/dist/
+/dist/pypi/**/*.egg-info/
+/dist/pypi/**/*.whl
 __pycache__/
 *.pyc
 .venv/

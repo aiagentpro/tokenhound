@@ -183,7 +183,7 @@ jobs:
 ```
 
 Pinne in Produktion beide Actions per Commit-SHA. Ein- und Ausgaben:
-[packaging/github-action](../../packaging/github-action/README.md). Andere CI-Systeme führen
+[dist/github-action](../../dist/github-action/README.md). Andere CI-Systeme führen
 `tokenhound scan --format sarif` oder `--format json` aus und werten den Exit-Code aus.
 
 <a id="hooks"></a>

@@ -2,7 +2,7 @@
 
 The fake (testdata/fake/main.go, or testdata/fake_tokenhound.py on POSIX without Go)
 sits where pip puts the wheel's script: the venv's scripts directory. The launcher
-package is imported from packaging/pypi through PYTHONPATH.
+package is imported from dist/pypi through PYTHONPATH.
 """
 
 import ast

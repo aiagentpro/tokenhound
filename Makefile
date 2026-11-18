@@ -31,8 +31,8 @@ help: ## List the available targets
 ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
 	$(MAKE) build lint lint-selftest dash-lint cross test test-benchmark no-benchmark-tag-selftest registry-test registry-ids leak-test skill-lint self-scan threat-model-check bench-check cover-core cover-library workflow-check go-install-check npm-test pypi-test
 	@if command -v $(GORELEASER) >/dev/null 2>&1; then $(MAKE) release-check; else echo "release-check skipped: goreleaser not found (make release-tools)"; fi
-	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(NODE) >/dev/null 2>&1; then $(MAKE) npm-install-test; else echo "npm-install-test skipped: needs goreleaser and node (release-check leaves dist/ for it)"; fi
-	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(PYTHON) >/dev/null 2>&1 && command -v uvx >/dev/null 2>&1; then $(MAKE) pypi-install-test; else echo "pypi-install-test skipped: needs goreleaser, python3 and uvx (release-check leaves dist/ for it)"; fi
+	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(NODE) >/dev/null 2>&1; then $(MAKE) npm-install-test; else echo "npm-install-test skipped: needs goreleaser and node (release-check leaves bin/release/ for it)"; fi
+	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(PYTHON) >/dev/null 2>&1 && command -v uvx >/dev/null 2>&1; then $(MAKE) pypi-install-test; else echo "pypi-install-test skipped: needs goreleaser, python3 and uvx (release-check leaves bin/release/ for it)"; fi
 	$(GO) mod tidy -diff
 	$(GO) mod verify
 
@@ -57,8 +57,8 @@ test: ## Run all unit tests (with -race by default)
 test-benchmark: ## Run all unit tests of the benchmark build (-tags benchmark: verify answers from ground truth)
 	$(GO) test -tags benchmark ./...
 
-no-benchmark-tag: ## Fail if a binary under dist/ is a benchmark build (run make snapshot first)
-	GO=$(GO) sh scripts/no-benchmark-tag.sh dist
+no-benchmark-tag: ## Fail if a binary under bin/release/ is a benchmark build (run make snapshot first)
+	GO=$(GO) sh scripts/no-benchmark-tag.sh bin/release
 
 no-benchmark-tag-selftest: ## Build a default and a benchmark binary and prove no-benchmark-tag tells them apart
 	GO=$(GO) sh scripts/no-benchmark-tag-selftest.sh
@@ -106,7 +106,7 @@ cover-core: ## Fail if a core package has less than COVER_MIN percent test cover
 cover-library: ## Fail if the public root package has less than COVER_MIN percent coverage (default 85)
 	GO=$(GO) COVER_MIN=$(COVER_MIN) sh scripts/cover-library.sh
 
-snapshot: ## Build snapshot archives and SBOMs for 6 targets into dist/ (no publish, no signing)
+snapshot: ## Build snapshot archives and SBOMs for 6 targets into bin/release/ (no publish, no signing)
 	@command -v $(GORELEASER) >/dev/null 2>&1 || { echo "goreleaser not found; run 'make release-tools'"; exit 2; }
 	$(GORELEASER) release --snapshot --clean --skip=publish,sign
 
@@ -126,23 +126,23 @@ release-check: ## goreleaser check, build the 6 binaries twice (digests must mat
 	$(MAKE) no-benchmark-tag
 	$(MAKE) channel-check
 
-channel-check: ## Check dist/'s Homebrew cask and rendered Scoop manifest against checksums.txt (run make snapshot first)
-	$(GO) run ./tools/channelcheck dist
+channel-check: ## Check bin/release/'s Homebrew cask and rendered Scoop manifest against checksums.txt (run make snapshot first)
+	$(GO) run ./tools/channelcheck bin/release
 
 go-install-check: ## go install ./cmd/tokenhound and fail if version prints dev, none or unknown
 	GO=$(GO) sh scripts/go-install-check.sh
 
 npm-test: ## Run the npm launcher, build and publish tests (skipped when node is absent)
-	@if command -v $(NODE) >/dev/null 2>&1; then $(NODE) --test packaging/npm/test/*.test.mjs; else echo "npm-test skipped: node not found (Node 18 or later runs packaging/npm tests)"; fi
+	@if command -v $(NODE) >/dev/null 2>&1; then $(NODE) --test dist/npm/test/*.test.mjs; else echo "npm-test skipped: node not found (Node 18 or later runs dist/npm tests)"; fi
 
-npm-install-test: ## Build, pack and install the npm packages from dist/ (run make snapshot first)
-	sh scripts/npm-e2e.sh dist
+npm-install-test: ## Build, pack and install the npm packages from bin/release/ (run make snapshot first)
+	sh scripts/npm-e2e.sh bin/release
 
 pypi-test: ## Run the PyPI wheel builder and launcher tests (skipped when python3 is absent)
-	@if command -v $(PYTHON) >/dev/null 2>&1; then $(PYTHON) -m unittest discover packaging/pypi/tests; else echo "pypi-test skipped: python3 not found (Python 3.9 or later runs packaging/pypi tests)"; fi
+	@if command -v $(PYTHON) >/dev/null 2>&1; then $(PYTHON) -m unittest discover dist/pypi/tests; else echo "pypi-test skipped: python3 not found (Python 3.9 or later runs dist/pypi tests)"; fi
 
-pypi-install-test: ## Build, check and install the PyPI wheels from dist/ (run make snapshot first; needs uv)
-	PYTHON=$(PYTHON) sh scripts/pypi-e2e.sh dist
+pypi-install-test: ## Build, check and install the PyPI wheels from bin/release/ (run make snapshot first; needs uv)
+	PYTHON=$(PYTHON) sh scripts/pypi-e2e.sh bin/release
 
 tools: ## Install the pinned golangci-lint into GOBIN
 	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)

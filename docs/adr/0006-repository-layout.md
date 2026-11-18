@@ -1,4 +1,4 @@
-# ADR 0006: Public Go packages live under pkg/, distribution channels under packaging/
+# ADR 0006: Public Go packages live under pkg/, distribution channels under dist/
 
 Status: accepted
 
@@ -23,11 +23,15 @@ to happen before the first public release, not after.
   code still reads `tokenhound.Scan`), and `pkg/model`, `pkg/report` and `pkg/config`.
   No `.go` file sits at the module root.
 - `internal/` keeps everything private; `cmd/tokenhound` stays the only `main`.
-- The GitHub Action source lives in `packaging/github-action/`, next to the npm, PyPI
+- The GitHub Action source lives in `dist/github-action/`, next to the npm, PyPI
   and Scoop channels, because it is a distribution channel of the released binary.
   It is not under `.github/`: that directory holds this repository's own automation,
   and GitHub Marketplace requires an Action's `action.yml` at the root of its own
   repository (`aiagentpro/tokenhound-action`), where the release copies it.
+- `dist/` holds the source of each distribution channel (npm, PyPI, Scoop, the
+  GitHub Action), not build output. GoReleaser writes its build output to
+  `bin/release/` (set by `dist:` in `.goreleaser.yaml`), which is gitignored with
+  the rest of `bin/`.
 - `release-please-config.json` and `.release-please-manifest.json` live in `.github/`.
 - The root keeps only what GitHub, Go and package tooling expect there: README,
   licence, NOTICE, changelog, community and governance files, `go.mod`, `go.sum`,

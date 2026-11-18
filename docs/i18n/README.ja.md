@@ -160,7 +160,7 @@ jobs:
           new-only: true      # fail only on keys that are not in the baseline
 ```
 
-本番環境では、両方のアクションをコミット SHA で固定してください。入力と出力については [packaging/github-action](../../packaging/github-action/README.md) をご覧ください。ほかの CI システムでは、`tokenhound scan --format sarif` または `--format json` を実行し、終了コードで判定します。
+本番環境では、両方のアクションをコミット SHA で固定してください。入力と出力については [dist/github-action](../../dist/github-action/README.md) をご覧ください。ほかの CI システムでは、`tokenhound scan --format sarif` または `--format json` を実行し、終了コードで判定します。
 
 <a id="hooks"></a>
 ### フック

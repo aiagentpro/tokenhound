@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Build the seven npm package directories from a release's archives (AD-17).
 //
-//   node packaging/npm/build.mjs --dist <dir> --version X.Y.Z --out <dir>
+//   node dist/npm/build.mjs --dist <dir> --version X.Y.Z --out <dir>
 //
 // <dir> from --dist holds the GoReleaser archives tokenhound_<version>_<os>_<arch>
 // (.tar.gz, .zip on Windows) and checksums.txt. Every archive's sha256 is checked

@@ -6,7 +6,7 @@ name: Release
 # GitHub Release; the tag-signature job then requires the tag to name this run's
 # commit and that commit to carry a GitHub-verified signature before anything is
 # built; the goreleaser job in the same run then builds six reproducible binaries,
-# one SPDX SBOM per archive and a cosign-signed checksums.txt, self-scans dist/,
+# one SPDX SBOM per archive and a cosign-signed checksums.txt, self-scans bin/release/,
 # verifies the signature, uploads the assets and notes, and only then publishes the
 # release, which release-please creates as a draft. Once it is published, the
 # npm-publish job verifies the released archives against the signed checksums.txt and
@@ -164,33 +164,33 @@ jobs:
           version: v2.20.2
           args: release --clean --skip=publish
       - name: No release binary is a benchmark build (Story 4.9)
-        run: sh scripts/no-benchmark-tag.sh dist
+        run: sh scripts/no-benchmark-tag.sh bin/release
       - name: Binary version equals the tag
         run: |
-          bin=$(ls dist/tokenhound_linux_amd64*/tokenhound)
+          bin=$(ls bin/release/tokenhound_linux_amd64*/tokenhound)
           "$bin" version | tee version.txt
           head -n 1 version.txt | grep -qx "tokenhound ${TAG#v}"
-      - name: Self-scan dist/ before upload (AD-16)
+      - name: Self-scan bin/release/ before upload (AD-16)
         run: |
           mkdir -p bin
-          bin=$(ls dist/tokenhound_linux_amd64*/tokenhound)
-          "$bin" scan dist/ --include-ignored --no-verify --format json -o bin/dist-scan.json >/dev/null
+          bin=$(ls bin/release/tokenhound_linux_amd64*/tokenhound)
+          "$bin" scan bin/release/ --include-ignored --no-verify --format json -o bin/dist-scan.json >/dev/null
           go run ./tools/selfscan bin/dist-scan.json
       - name: Verify the cosign bundle over checksums.txt
         run: >-
-          cosign verify-blob --bundle dist/checksums.txt.sigstore.json
+          cosign verify-blob --bundle bin/release/checksums.txt.sigstore.json
           --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main"
           --certificate-oidc-issuer https://token.actions.githubusercontent.com
-          dist/checksums.txt
+          bin/release/checksums.txt
       - name: Homebrew cask and Scoop manifest match the signed checksums (Story 4.4)
-        run: go run ./tools/channelcheck -version "${TAG#v}" dist
+        run: go run ./tools/channelcheck -version "${TAG#v}" bin/release
       - name: Keep the cask and checksums for the tap-publish job
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: tap-files
           path: |
-            dist/homebrew/Casks/tokenhound.rb
-            dist/checksums.txt
+            bin/release/homebrew/Casks/tokenhound.rb
+            bin/release/checksums.txt
           if-no-files-found: error
           retention-days: 7
       - name: Release notes from CHANGELOG.md plus registry credits
@@ -217,8 +217,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release upload "$TAG" --clobber \
-            dist/*.tar.gz dist/*.zip dist/*.spdx.json \
-            dist/checksums.txt dist/checksums.txt.sigstore.json
+            bin/release/*.tar.gz bin/release/*.zip bin/release/*.spdx.json \
+            bin/release/checksums.txt bin/release/checksums.txt.sigstore.json
           gh release edit "$TAG" --notes-file bin/notes.md
       - name: Publish the release (every gate above passed)
         env:
@@ -251,7 +251,7 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
-      # The pin lives in packaging/npm/package.json so Dependabot updates it;
+      # The pin lives in dist/npm/package.json so Dependabot updates it;
       # tool-pins.sh fails unless it is an exact version, 11.5.1 or later.
       - name: Upgrade npm for trusted publishing
         run: |
@@ -272,9 +272,9 @@ jobs:
           --certificate-oidc-issuer https://token.actions.githubusercontent.com
           release-assets/checksums.txt
       - name: Build the seven packages (each archive checked against checksums.txt)
-        run: node packaging/npm/build.mjs --dist release-assets --version "${TAG#v}" --out bin/npm
+        run: node dist/npm/build.mjs --dist release-assets --version "${TAG#v}" --out bin/npm
       - name: Publish platform packages, then tokenhound, with provenance
-        run: node packaging/npm/publish.mjs --out bin/npm
+        run: node dist/npm/publish.mjs --out bin/npm
 
   pypi-publish:
     name: publish PyPI wheels
@@ -323,9 +323,9 @@ jobs:
         run: |
           SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
           export SOURCE_DATE_EPOCH
-          python packaging/pypi/build_wheels.py --dist release-assets \
+          python dist/pypi/build_wheels.py --dist release-assets \
             --archive-version "${TAG#v}" --out bin/pypi
-      # Same pins as scripts/pypi-e2e.sh, from packaging/pypi/requirements-tools.txt.
+      # Same pins as scripts/pypi-e2e.sh, from dist/pypi/requirements-tools.txt.
       - name: twine check and check-wheel-contents (pinned)
         run: |
           twine=$(sh scripts/tool-pins.sh twine)
@@ -402,7 +402,7 @@ jobs:
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: tap-files
-          path: dist
+          path: bin/release
       - name: Signed checksums from the published release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -415,20 +415,20 @@ jobs:
             --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main" \
             --certificate-oidc-issuer https://token.actions.githubusercontent.com \
             release-assets/checksums.txt
-          cmp release-assets/checksums.txt dist/checksums.txt
+          cmp release-assets/checksums.txt bin/release/checksums.txt
       - name: Render the Scoop manifest and check both channels against checksums.txt
         run: |
           mkdir -p bin
           go run ./tools/scoopmanifest -checksums release-assets/checksums.txt \
             -version "${TAG#v}" -o bin/tokenhound.json
-          go run ./tools/channelcheck -version "${TAG#v}" -scoop bin/tokenhound.json dist
+          go run ./tools/channelcheck -version "${TAG#v}" -scoop bin/tokenhound.json bin/release
       - name: Commit the cask to aiagentpro/homebrew-tap
         env:
           # Fine-grained token with contents write on aiagentpro/homebrew-tap only.
           TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: >-
           sh scripts/tap-publish.sh push aiagentpro/homebrew-tap Casks/tokenhound.rb
-          dist/homebrew/Casks/tokenhound.rb "${TAG#v}"
+          bin/release/homebrew/Casks/tokenhound.rb "${TAG#v}"
       - name: Commit the manifest to aiagentpro/scoop-bucket
         env:
           # Fine-grained token with contents write on aiagentpro/scoop-bucket only.

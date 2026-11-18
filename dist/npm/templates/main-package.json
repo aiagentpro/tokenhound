@@ -19,7 +19,7 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/aiagentpro/tokenhound.git",
-    "directory": "packaging/npm/tokenhound"
+    "directory": "dist/npm/tokenhound"
   },
   "license": "Apache-2.0",
   "bin": {

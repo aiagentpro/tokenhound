@@ -64,15 +64,19 @@ A hook is TokenHound's when its command is any program followed by
 1. `--command <program>` is used as it is, for example
    `tokenhound hook install --claude-code --command "npx tokenhound"`.
 2. Otherwise the hook runs the binary you ran install with, by its absolute path
-   (symlinks resolved). A path with spaces or shell characters is double-quoted.
-3. When that binary sits in a package runner cache (`npx`, `uvx`, `pipx run`, `go
-   run`), which can be deleted at any time, the hook runs the first `tokenhound` on
+   (symlinks resolved). When a `tokenhound` on your PATH is a link to that same file
+   (Homebrew, asdf, mise, nix), the PATH entry is used instead, so the hook survives
+   an upgrade that moves the versioned binary. A path with spaces or shell
+   characters is double-quoted.
+3. When that binary sits in a package runner cache (`npx`, `pnpm dlx`, `bunx`, `uvx`,
+   `pipx run`, `go run`), which can be deleted at any time, the hook runs the first `tokenhound` on
    your PATH outside those caches instead. If there is none, the hook runs the bare
    name `tokenhound` and install prints
    `Warning: tokenhound is not on PATH; install it so the hook keeps working`.
 
-The cache paths recognised are those containing `/_npx/`, `/pipx/.cache/`,
-`/.cache/uv/`, `/uv/cache/`, `/uv/archive-v` or `/go-build` (any case, either slash).
+The cache paths recognised are those containing `/_npx/`, `/pnpm/dlx/`, `/bunx-`,
+`/pipx/.cache/`, `/.cache/uv/`, `/uv/cache/`, `/uv/archive-v` or `/go-build<digits>/`
+(any case, either slash).
 
 ## Project settings
 

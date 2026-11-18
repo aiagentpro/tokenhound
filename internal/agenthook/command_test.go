@@ -13,18 +13,23 @@ import (
 
 func TestEphemeral(t *testing.T) {
 	for p, want := range map[string]bool{
-		"/home/u/.npm/_npx/1a2b/node_modules/.bin/tokenhound":                   true,
-		`C:\Users\u\AppData\Local\npm-cache\_npx\1a2b\node_modules\tokenhound`:  true,
-		"/home/u/.local/pipx/.cache/abc/bin/tokenhound":                         true,
-		"/home/u/.cache/uv/archive-v0/x/bin/tokenhound":                         true,
-		`C:\Users\u\AppData\Local\UV\Cache\archive-v0\x\Scripts\tokenhound.exe`: true,
-		"/Users/u/Library/Caches/uv/archive-v0/x/bin/tokenhound":                true,
-		"/tmp/go-build123/b001/exe/tokenhound":                                  true,
-		`C:\Users\u\AppData\Local\Temp\GO-BUILD9\b001\exe\tokenhound.exe`:       true,
-		"/usr/local/bin/tokenhound":                                             false,
-		"/home/u/go/bin/tokenhound":                                             false,
-		`C:\Program Files\TokenHound\tokenhound.exe`:                            false,
-		"/home/u/npx/tokenhound":                                                false,
+		"/home/u/.npm/_npx/1a2b/node_modules/.bin/tokenhound":                    true,
+		`C:\Users\u\AppData\Local\npm-cache\_npx\1a2b\node_modules\tokenhound`:   true,
+		"/home/u/.local/pipx/.cache/abc/bin/tokenhound":                          true,
+		"/home/u/.cache/uv/archive-v0/x/bin/tokenhound":                          true,
+		`C:\Users\u\AppData\Local\UV\Cache\archive-v0\x\Scripts\tokenhound.exe`:  true,
+		"/Users/u/Library/Caches/uv/archive-v0/x/bin/tokenhound":                 true,
+		"/tmp/go-build123/b001/exe/tokenhound":                                   true,
+		`C:\Users\u\AppData\Local\Temp\GO-BUILD9\b001\exe\tokenhound.exe`:        true,
+		"/usr/local/bin/tokenhound":                                              false,
+		"/home/u/go/bin/tokenhound":                                              false,
+		`C:\Program Files\TokenHound\tokenhound.exe`:                             false,
+		"/home/u/npx/tokenhound":                                                 false,
+		"/home/u/.local/share/pnpm/dlx/abc/node_modules/.bin/tokenhound":         true,
+		`C:\Users\u\AppData\Local\pnpm\dlx\abc\node_modules\.bin\tokenhound.cmd`: true,
+		"/tmp/bunx-501-tokenhound@latest/node_modules/.bin/tokenhound":           true,
+		"/opt/go-buildtools/bin/tokenhound":                                      false,
+		"/home/u/go-build/bin/tokenhound":                                        false,
 	} {
 		if got := Ephemeral(p); got != want {
 			t.Errorf("Ephemeral(%q) = %v, want %v", p, got, want)
@@ -166,5 +171,48 @@ func TestLines(t *testing.T) {
 	}
 	if (&MalformedError{Problem: "x"}).Error() == "" {
 		t.Error("empty error text")
+	}
+}
+
+func TestResolveCommandPathLink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("symlinks need privileges on Windows")
+	}
+	dir := t.TempDir()
+	real := filepath.Join(dir, "Cellar", "tokenhound", "1.0.0", "bin", "tokenhound")
+	link := filepath.Join(dir, "bin", "tokenhound")
+	other := filepath.Join(dir, "other", "tokenhound")
+	for _, p := range []string{real, other} {
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("#!/bin/sh\n"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	// The PATH link to the running binary wins over the versioned path.
+	if got, missing := ResolveCommand(real, []string{other, link}); got != link || missing {
+		t.Errorf("got %q %v, want %q", got, missing, link)
+	}
+	// Another file on PATH does not replace the running binary.
+	if got, _ := ResolveCommand(real, []string{other}); got != real {
+		t.Errorf("got %q, want %q", got, real)
+	}
+	// A link inside a cache directory is not used.
+	cached := filepath.Join(dir, "_npx", "1", "tokenhound")
+	if err := os.MkdirAll(filepath.Dir(cached), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, cached); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := ResolveCommand(real, []string{cached}); got != real {
+		t.Errorf("cached link: got %q", got)
 	}
 }

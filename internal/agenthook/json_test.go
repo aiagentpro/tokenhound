@@ -88,6 +88,8 @@ func TestSyntaxPosition(t *testing.T) {
 		{"{\r\n  \"a\" 1\r\n}", 2, 7},
 		{"[1,]", 1, 4},
 		{"{} x", 1, 4},
+		{"{\"\u00e9\u00e9\": x}", 1, 8},
+		{"{\n  \"caf\u00e9\": 1,\n  \"\u4e2d\": x}", 3, 8},
 	}
 	for _, tt := range tests {
 		_, err := parseDocument([]byte(tt.in))

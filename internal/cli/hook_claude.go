@@ -35,9 +35,13 @@ func (a *app) runClaudeHook(ctx context.Context, install bool, fl claudeHookFlag
 	if fl.commandSet && strings.TrimSpace(fl.command) == "" {
 		return usageErrorf("--command needs a program, for example --command \"npx tokenhound\"")
 	}
-	home, err := a.homeDir()
-	if err != nil {
-		return err
+	var home string
+	if !fl.project {
+		h, err := a.homeDir()
+		if err != nil {
+			return err
+		}
+		home = h
 	}
 	path, target, err := a.claudeTarget(ctx, home, fl.project)
 	if err != nil {

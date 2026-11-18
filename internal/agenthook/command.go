@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/aiagentpro/tokenhound/internal/registry"
@@ -13,23 +14,25 @@ import (
 // Program is the bare program name used when no lasting tokenhound binary is found.
 const Program = "tokenhound"
 
-// EphemeralMarkers are the path fragments (forward slashes, lower case) of package
-// runner caches. A binary under one of them can be deleted at any time, so a hook must
-// not point at it.
-var EphemeralMarkers = []string{
-	"/_npx/",        // npx
-	"/pipx/.cache/", // pipx run
-	"/.cache/uv/",   // uvx on Linux and macOS
-	"/uv/cache/",    // uvx on Windows (LOCALAPPDATA)
-	"/uv/archive-v", // uv's unpacked archives
-	"/go-build",     // go run
+// EphemeralMarkers match the paths (forward slashes, lower case) of package runner
+// caches. A binary under one of them can be deleted at any time, so a hook must not
+// point at it.
+var EphemeralMarkers = []*regexp.Regexp{
+	regexp.MustCompile(`/_npx/`),           // npx
+	regexp.MustCompile(`/pipx/\.cache/`),   // pipx run
+	regexp.MustCompile(`/\.cache/uv/`),     // uvx on Linux and macOS
+	regexp.MustCompile(`/uv/cache/`),       // uvx on Windows (LOCALAPPDATA)
+	regexp.MustCompile(`/uv/archive-v`),    // uv's unpacked archives
+	regexp.MustCompile(`/pnpm/dlx/`),       // pnpm dlx
+	regexp.MustCompile(`/bunx-`),           // bunx
+	regexp.MustCompile(`/go-build[0-9]+/`), // go run's temporary build directory
 }
 
 // Ephemeral reports whether p lies in a package runner cache.
 func Ephemeral(p string) bool {
 	norm := strings.ToLower(strings.ReplaceAll(p, `\`, "/"))
 	for _, m := range EphemeralMarkers {
-		if strings.Contains(norm, m) {
+		if m.MatchString(norm) {
 			return true
 		}
 	}
@@ -40,9 +43,21 @@ func Ephemeral(p string) bool {
 // resolved) unless it is in a package runner cache, else the first of onPath (the
 // absolute tokenhound paths found on PATH, in order) outside a cache, else the bare
 // Program. missing reports the last case, where the caller warns that tokenhound is
-// not on PATH. A path is quoted for the shell when it needs it.
+// not on PATH. When an entry of onPath outside a cache is the same file as exe (a
+// Homebrew, asdf, mise or nix link into a versioned directory), that entry is used,
+// so the hook survives an upgrade. A path is quoted for the shell when it needs it.
 func ResolveCommand(exe string, onPath []string) (command string, missing bool) {
 	if exe != "" && !Ephemeral(exe) {
+		if exeInfo, err := os.Stat(exe); err == nil {
+			for _, p := range onPath {
+				if p == "" || Ephemeral(p) {
+					continue
+				}
+				if fi, err := os.Stat(p); err == nil && os.SameFile(fi, exeInfo) {
+					return Quote(p), false
+				}
+			}
+		}
 		return Quote(exe), false
 	}
 	for _, p := range onPath {

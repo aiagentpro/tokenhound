@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"unicode/utf8"
 )
 
 // Node kinds of the JSON tree.
@@ -99,7 +100,7 @@ func position(data []byte, off int64) (line, col int) {
 	n := min(max(int(off), 1), len(data))
 	before := data[:n-1]
 	line = 1 + bytes.Count(before, []byte("\n"))
-	col = n - (bytes.LastIndexByte(before, '\n') + 1)
+	col = utf8.RuneCount(before[bytes.LastIndexByte(before, '\n')+1:]) + 1
 	return line, col
 }
 

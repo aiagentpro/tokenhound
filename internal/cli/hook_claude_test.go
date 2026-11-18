@@ -303,6 +303,14 @@ func TestClaudeHookHomeError(t *testing.T) {
 	if r.code != ExitUsage || r.stderr != "Error: the home directory cannot be determined\n" {
 		t.Errorf("%+v", r)
 	}
+	// --project never needs the home directory.
+	repo := gitxtest.New(t)
+	d.getwd = func() (string, error) { return repo.Dir, nil }
+	for _, verb := range []string{"install", "uninstall"} {
+		if r := runWith(t, d, "hook", verb, "--claude-code", "--project"); r.code != ExitOK {
+			t.Errorf("%s --project without a home: %+v", verb, r)
+		}
+	}
 }
 
 // TestHookRunIncludeTestKeys: the hidden --include-test-keys of hook run keeps a

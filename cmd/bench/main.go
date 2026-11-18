@@ -269,10 +269,11 @@ func cmdPublish(args []string, stdout io.Writer) error {
 	results := fs.String("results", publish.ResultsDir, "published results directory")
 	md := fs.String("results-md", publish.ResultsMD, "results page to write")
 	seed := fs.Uint64("seed", publish.PublishedSeed, "the published seed the run must use")
+	repo := fs.String("repo", ".", "benchmark repository whose run inputs must be committed")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
-	path, err := publish.Publish(publish.Options{BuildDir: c.build, ResultsDir: *results, ResultsMD: *md, Date: *date, Seed: *seed})
+	path, err := publish.Publish(publish.Options{BuildDir: c.build, ResultsDir: *results, ResultsMD: *md, Date: *date, Seed: *seed, RepoDir: *repo})
 	if err != nil {
 		return err
 	}

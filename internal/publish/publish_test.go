@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -63,7 +64,7 @@ func sample() *score.Summary {
 		NotRun: append([]score.NotRun(nil), score.NotRunTools...),
 		Fairness: &fairness.Result{Pass: true, Tools: map[string]*fairness.ToolResult{
 			lock.Gitleaks: {Version: "v8.30.1", RuleProviders: []string{"openai"}, NoRuleProviders: []string{"groq"},
-				FormatGaps: []fairness.GapResult{{Detector: "huggingface.user-token", Rules: []string{"hf"}, Reason: "letters only.", Keys: 4, Detected: 1}}},
+				FormatGaps: []fairness.GapResult{{Detector: "huggingface.user-token", Provider: "huggingface", Rules: []string{"hf"}, Reason: "letters only.", Keys: 4, Detected: 1}}},
 		}},
 		NFR1: score.NFR1{PrecisionVerified: f(1), PrecisionMin: 0.95, FairnessPass: true, TokenHoundRecall: f(1), UnionRecall: f(0.9), Pass: true},
 	}
@@ -91,14 +92,35 @@ func build(t *testing.T, s *score.Summary, key string) string {
 	return dir
 }
 
+// repo makes a git repository with every run input committed.
+func repo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	gitc := func(args ...string) {
+		cmd := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false"}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %s", args, out)
+		}
+	}
+	gitc("init", "-q")
+	for _, f := range []string{"templates/a/f.txt", "configs/x.args", "tools.lock", "fairness/rules.json"} {
+		_ = os.MkdirAll(filepath.Join(dir, filepath.Dir(f)), 0o755)
+		_ = os.WriteFile(filepath.Join(dir, f), []byte("x\n"), 0o644)
+	}
+	gitc("add", "-A")
+	gitc("commit", "-q", "-m", "inputs")
+	return dir
+}
+
 // neutral is a key stand-in, built at test time.
 var neutral = "zq" + strings.Repeat("W8", 14)
 
 func TestPublishWritesSummaryAndResults(t *testing.T) {
+	rp := repo(t)
 	bd := build(t, sample(), neutral)
 	out := t.TempDir()
 	res, md := filepath.Join(out, "results"), filepath.Join(out, "RESULTS.md")
-	path, err := Publish(Options{BuildDir: bd, ResultsDir: res, ResultsMD: md, Date: "2026-11-18"})
+	path, err := Publish(Options{BuildDir: bd, ResultsDir: res, ResultsMD: md, Date: "2026-11-18", RepoDir: rp})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -119,9 +141,26 @@ func TestPublishWritesSummaryAndResults(t *testing.T) {
 		"METHOD.md#bias-by-construction",
 		"`huggingface.user-token` (hf): letters only. Detected 1 of 4 planted keys.",
 		"| TokenHound | default | 40 | 40 |", // AI keys in agent files found
+		"- Providers with a rule: 2 (huggingface only through format gaps). Providers with no rule: 1 (groq).",
+		"- TruffleHog: tuned config found no additional key at this seed",
+		"as shipped, plus `--no-verification` and `--allow-verification-overlap` for TruffleHog",
+		"[METHOD.md](METHOD.md)",
 	} {
 		if !bytes.Contains(page, []byte(want)) {
 			t.Errorf("RESULTS.md lacks %q", want)
+		}
+	}
+	if bytes.Contains(page, []byte("- gitleaks: tuned config found no additional key")) {
+		t.Error("gitleaks tuned differs from default but got the no-additional-key note")
+	}
+	// The dated copy links back to the repo root.
+	dated, err := os.ReadFile(filepath.Join(res, "2026-11-18", "RESULTS.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"[METHOD.md](../../METHOD.md)", "(../../results/2026-11-18/summary.json)", "(../../configs/x-tuned.args)"} {
+		if !bytes.Contains(dated, []byte(want)) {
+			t.Errorf("dated RESULTS.md lacks %q", want)
 		}
 	}
 	// The run date only lives in the published summary: a fresh summary compares equal.
@@ -133,12 +172,13 @@ func TestPublishWritesSummaryAndResults(t *testing.T) {
 }
 
 func TestPublishRefusesLeaksAndWrongRuns(t *testing.T) {
+	rp := repo(t)
 	s := sample()
 	s.Tools[lock.Gitleaks] = score.ToolInfo{Pinned: "v8.30.1", Reported: "found " + neutral, Image: "g"}
 	bd := build(t, s, neutral)
 	out := t.TempDir()
 	res, md := filepath.Join(out, "results"), filepath.Join(out, "RESULTS.md")
-	_, err := Publish(Options{BuildDir: bd, ResultsDir: res, ResultsMD: md, Date: "2026-11-18"})
+	_, err := Publish(Options{BuildDir: bd, ResultsDir: res, ResultsMD: md, Date: "2026-11-18", RepoDir: rp})
 	if err == nil || !strings.Contains(err.Error(), "planted key") {
 		t.Fatalf("leak not refused: %v", err)
 	}
@@ -153,12 +193,12 @@ func TestPublishRefusesLeaksAndWrongRuns(t *testing.T) {
 	} {
 		s := sample()
 		mut(s)
-		_, err := Publish(Options{BuildDir: build(t, s, neutral), ResultsDir: res, ResultsMD: md, Date: "2026-11-18"})
+		_, err := Publish(Options{BuildDir: build(t, s, neutral), ResultsDir: res, ResultsMD: md, Date: "2026-11-18", RepoDir: rp})
 		if !errors.Is(err, ErrInput) || !strings.Contains(err.Error(), "full run at seed 20261113") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
-	if _, err := Publish(Options{BuildDir: bd, ResultsDir: res, ResultsMD: md, Date: "18/11/2026"}); !errors.Is(err, ErrInput) {
+	if _, err := Publish(Options{BuildDir: bd, ResultsDir: res, ResultsMD: md, Date: "18/11/2026", RepoDir: rp}); !errors.Is(err, ErrInput) {
 		t.Errorf("bad date: %v", err)
 	}
 }
@@ -245,5 +285,33 @@ func TestRenderIsASCII(t *testing.T) {
 		if r > 0x7e || (r < 0x20 && r != '\n') {
 			t.Fatalf("non-ASCII or control character %q at %d", r, i)
 		}
+	}
+}
+
+func TestPublishRefusesUncommittedInputs(t *testing.T) {
+	bd := build(t, sample(), neutral)
+	for name, dirty := range map[string]func(string){
+		"changed":   func(r string) { _ = os.WriteFile(filepath.Join(r, "tools.lock"), []byte("y\n"), 0o644) },
+		"untracked": func(r string) { _ = os.WriteFile(filepath.Join(r, "configs", "new.args"), []byte("x\n"), 0o644) },
+		"ignored": func(r string) {
+			_ = os.WriteFile(filepath.Join(r, ".gitignore"), []byte("*.local\n"), 0o644)
+			_ = os.WriteFile(filepath.Join(r, "templates", "a", "s.local"), []byte("x\n"), 0o644)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			rp := repo(t)
+			dirty(rp)
+			out := t.TempDir()
+			_, err := Publish(Options{BuildDir: bd, ResultsDir: filepath.Join(out, "results"), ResultsMD: filepath.Join(out, "RESULTS.md"), Date: "2026-11-18", RepoDir: rp})
+			if !errors.Is(err, ErrInput) || !strings.Contains(err.Error(), "not all committed") {
+				t.Fatalf("err = %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(out, "RESULTS.md")); err == nil {
+				t.Fatal("RESULTS.md written with uncommitted inputs")
+			}
+		})
+	}
+	if err := CheckInputsCommitted(t.TempDir()); !errors.Is(err, ErrInput) {
+		t.Fatalf("not a repo: %v", err)
 	}
 }

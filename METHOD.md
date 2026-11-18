@@ -88,17 +88,18 @@ Maintainer decision, 18 Nov 2026.
 Every tool scans the corpus twice: directory mode on `build/corpus/tree` and git
 mode on `build/corpus/repo`.
 
-- **Default** rows run each competitor as shipped: gitleaks `dir` and `git` with
-  `--redact`; TruffleHog `filesystem` and `git file://` with
-  `--no-verification` and its default result types.
+- **Default** rows run each competitor with its shipped config: gitleaks `dir`
+  and `git` with `--redact`; TruffleHog `filesystem` and `git file://` with its
+  default result types, plus `--no-verification` and
+  `--allow-verification-overlap` (next point).
 - One flag is added to every TruffleHog run, default included:
   `--allow-verification-overlap`. Without it, when two detectors find
   overlapping values in the same chunk, TruffleHog drops one of the results and
   which one depends on Go map iteration order, so the same corpus gives
   different counts from run to run (at seed 20261113 one `AzureOpenAI` location
   in `encoded` came and went between runs). With verification off, the flag only
-  keeps both results. It can only raise TruffleHog's numbers, and it makes every
-  number reproducible.
+  keeps both results. That cannot lower TruffleHog's recall (a kept result
+  may also be a false positive), and it makes every number reproducible.
 - **Tuned** rows add the committed config under `configs/`, which follows the
   tool's own documentation for the widest coverage it offers within
   `--network none`. Each file cites the documentation it follows.

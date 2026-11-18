@@ -466,8 +466,9 @@ func (r *Runner) ToolRun(ctx context.Context, id lock.RunID, target, scanRel, ou
 		// TruffleHog drops one of two results that overlapping detectors find in the
 		// same chunk, picking which in Go map order, so the same corpus scores
 		// differently from run to run (seed 20261113: one AzureOpenAI location). With
-		// verification off the flag only keeps both results, so it can only raise
-		// TruffleHog's numbers. See METHOD.md, Tools and configs.
+		// verification off the flag only keeps both results, so it cannot lower
+		// TruffleHog's recall (a kept result may be an FP). See METHOD.md, Tools and
+		// configs.
 		base := append(append(src, "--json", "--no-verification", "--allow-verification-overlap", "--no-update", "--no-color"), extra...)
 		// Default results (verified, unknown, unverified). The corpus is marker-free,
 		// so TruffleHog's false-positive word filter has nothing of ours to drop.

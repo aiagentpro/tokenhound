@@ -34,4 +34,11 @@ func TestResultsMDIsGenerated(t *testing.T) {
 	if !bytes.Equal(got, want) {
 		t.Fatalf("RESULTS.md differs from what %s renders; rerun make publish (or go run ./cmd/bench publish on the same build)", filepath.ToSlash(rel))
 	}
+	dated, err := os.ReadFile(filepath.Join(filepath.Dir(path), publish.ResultsMD))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !bytes.Equal(dated, publish.RenderAt(s, filepath.ToSlash(rel), "../../")) {
+		t.Fatalf("%s/RESULTS.md differs from what %s renders; rerun make publish", filepath.ToSlash(filepath.Dir(rel)), filepath.ToSlash(rel))
+	}
 }

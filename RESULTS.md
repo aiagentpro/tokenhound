@@ -24,6 +24,8 @@ Each cell is precision / recall. A `*` marks a TokenHound value below another ro
 | TruffleHog | tuned | 98.21% / 41.93% | 95.65% / 42.31% | 100.00% / 41.67% | 100.00% / 46.67% | 100.00% / 38.18% | 100.00% / 40.00% |
 | GitHub secret scanning | - | not run yet (Story 5.19) | - | - | - | - | - |
 
+- gitleaks: tuned config found no additional key at this seed (its row equals the default row).
+
 ## Where TokenHound scores lower
 
 Every category and metric where another row scores higher than TokenHound, unfiltered:
@@ -80,7 +82,7 @@ TP / FP / FN per category. Duplicates (further findings on an already found key)
 - gitleaks tuned config ([configs/gitleaks-tuned.args](configs/gitleaks-tuned.args), [configs/gitleaks-tuned.toml](configs/gitleaks-tuned.toml), SHA-256 `b0bc0d961591cb626c6894ef11f0e9c07c810fc37d612915f62a404068b27c03`): `--config={configs}/gitleaks-tuned.toml --max-decode-depth=10 --max-archive-depth=10 --ignore-gitleaks-allow`
 - TruffleHog tuned config ([configs/trufflehog-tuned.args](configs/trufflehog-tuned.args), SHA-256 `1179869ad15da8a35572fe2b32555ed245da74a49be7b76a764da325e48aecbe`): `--results=verified,unknown,unverified,filtered_unverified --max-decode-depth=10 --archive-max-depth=10`
 
-The default rows run each competitor exactly as shipped; the tuned rows add the committed config, which follows the tool's own documentation for the widest coverage within `--network none`.
+The default rows run each competitor as shipped, plus `--no-verification` and `--allow-verification-overlap` for TruffleHog (see [METHOD.md](METHOD.md#tools-and-configs)); the tuned rows add the committed config, which follows the tool's own documentation for the widest coverage within `--network none`.
 
 ## Fairness
 
@@ -88,7 +90,7 @@ Fairness check: passed. Every planted key of a provider a competitor has a rule 
 
 ### gitleaks v8.30.1
 
-- Providers with a rule: 7. Providers with no rule: 18 (azure-openai, cerebras, deepseek, elevenlabs, fireworks, groq, helicone, jina, langfuse, langsmith, mistral, openrouter, pinecone, replicate, stability, together, voyage, xai).
+- Providers with a rule: 8 (huggingface only through format gaps). Providers with no rule: 18 (azure-openai, cerebras, deepseek, elevenlabs, fireworks, groq, helicone, jina, langfuse, langsmith, mistral, openrouter, pinecone, replicate, stability, together, voyage, xai).
 - Format gaps (the tool has a rule for the provider that does not accept the generated format):
   - `huggingface.org-token` (huggingface-organization-api-token): the rule accepts letters only after api_org_; generated tokens also hold digits. Detected 0 of 19 planted keys.
   - `huggingface.user-token` (huggingface-access-token): the rule accepts letters only after hf_; generated tokens also hold digits, so only all-letter tokens match. Detected 0 of 21 planted keys.

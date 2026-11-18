@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"sort"
@@ -42,13 +43,39 @@ type Options struct {
 	ResultsMD  string // default ResultsMD
 	Date       string // YYYY-MM-DD; default today (UTC)
 	Seed       uint64 // the published seed the run must use; default PublishedSeed
+	// RepoDir is the benchmark repository, whose run inputs must be committed;
+	// default ".".
+	RepoDir string
 }
 
-// Publish reads build/summary.json, checks it is a full run at the published
-// seed, adds the run date, leak-checks the published summary and RESULTS.md
-// against the planted credentials of build/ground_truth.jsonl, and only then
-// writes results/<date>/summary.json and RESULTS.md. It returns the path of the
-// published summary.
+// RunInputs are the committed inputs a published run depends on besides the
+// code: git status must show nothing for them (no change, untracked or
+// ignored file), or a clean clone could not reproduce the run.
+var RunInputs = []string{"templates", "configs", "tools.lock", "fairness"}
+
+// CheckInputsCommitted fails unless
+// git status --porcelain --ignored -- templates configs tools.lock fairness
+// prints nothing in repoDir.
+func CheckInputsCommitted(repoDir string) error {
+	cmd := exec.Command("git", append([]string{"-C", repoDir, "status", "--porcelain", "--ignored", "--"}, RunInputs...)...)
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("%w: cannot run git status in %s; publish needs the benchmark git repository", ErrInput, filepath.ToSlash(repoDir))
+	}
+	if s := strings.TrimSpace(string(out)); s != "" {
+		first, _, _ := strings.Cut(s, "\n")
+		return fmt.Errorf("%w: run inputs are not all committed (git status --porcelain --ignored -- %s: %s); commit them and rerun make publish",
+			ErrInput, strings.Join(RunInputs, " "), strings.TrimSpace(first))
+	}
+	return nil
+}
+
+// Publish checks that the run inputs are committed, reads build/summary.json,
+// checks it is a full run at the published seed, adds the run date, leak-checks
+// the published summary and both RESULTS.md pages against the planted
+// credentials of build/ground_truth.jsonl, and only then writes
+// results/<date>/summary.json, results/<date>/RESULTS.md and the top-level
+// RESULTS.md. It returns the path of the published summary.
 func Publish(o Options) (string, error) {
 	if o.ResultsDir == "" {
 		o.ResultsDir = ResultsDir
@@ -62,8 +89,14 @@ func Publish(o Options) (string, error) {
 	if o.Seed == 0 {
 		o.Seed = PublishedSeed
 	}
+	if o.RepoDir == "" {
+		o.RepoDir = "."
+	}
 	if _, err := time.Parse(time.DateOnly, o.Date); err != nil || !dateRe.MatchString(o.Date) {
 		return "", fmt.Errorf("%w: --date must be YYYY-MM-DD, got %q", ErrInput, o.Date)
+	}
+	if err := CheckInputsCommitted(o.RepoDir); err != nil {
+		return "", err
 	}
 	s, err := ReadSummary(filepath.Join(o.BuildDir, score.SummaryFile))
 	if err != nil {
@@ -80,6 +113,7 @@ func Publish(o Options) (string, error) {
 	}
 	rel := ResultsDir + "/" + o.Date + "/" + score.SummaryFile
 	md := Render(s, rel)
+	dated := RenderAt(s, rel, "../../")
 	cases, err := truth.ReadJSONL(filepath.Join(o.BuildDir, corpus.GroundTruthFile))
 	if err != nil {
 		return "", err
@@ -95,12 +129,18 @@ func Publish(o Options) (string, error) {
 	if err := score.LeakCheckBytes(ResultsMD, md, planted); err != nil {
 		return "", err
 	}
+	if err := score.LeakCheckBytes(ResultsDir+"/"+o.Date+"/"+ResultsMD, dated, planted); err != nil {
+		return "", err
+	}
 	dir := filepath.Join(o.ResultsDir, o.Date)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
 	}
 	path := filepath.Join(dir, score.SummaryFile)
 	if err := os.WriteFile(path, out, 0o644); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(filepath.Join(dir, ResultsMD), dated, 0o644); err != nil {
 		return "", err
 	}
 	if err := os.WriteFile(o.ResultsMD, md, 0o644); err != nil {

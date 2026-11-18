@@ -100,18 +100,39 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Fork pull requests get no secrets, and without the read token the private
+      # TokenHound module cannot be fetched: skip with a log line instead of failing.
+      - name: Check access to the private TokenHound module
+        id: access
+        env:
+          TOKENHOUND_READ_TOKEN: ${{ secrets.TOKENHOUND_READ_TOKEN }}
+          FORK_PR: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository }}
+        run: |
+          if [ "$FORK_PR" = "true" ]; then
+            echo "reproduce skipped: fork pull request, no access to the private TokenHound module"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$TOKENHOUND_READ_TOKEN" ]; then
+            echo "reproduce skipped: the TOKENHOUND_READ_TOKEN secret is empty"
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.access.outputs.run == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+      - if: steps.access.outputs.run == 'true'
+        uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
       - name: Read access to the private TokenHound module
+        if: steps.access.outputs.run == 'true'
         env:
           TOKENHOUND_READ_TOKEN: ${{ secrets.TOKENHOUND_READ_TOKEN }}
         run: |
           git config --global url."https://x-access-token:${TOKENHOUND_READ_TOKEN}@github.com/aiagentpro/tokenhound".insteadOf "https://github.com/aiagentpro/tokenhound"
       - name: make reproduce
+        if: steps.access.outputs.run == 'true'
         run: make reproduce
 
   # The same seed must give the same corpus hash on every OS. Each runner

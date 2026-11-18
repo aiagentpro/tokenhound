@@ -88,6 +88,52 @@ const staleSettings = `{
 }
 `
 
+// customSessionEnd has a TokenHound SessionEnd hook with the user's own timeout.
+const customSessionEnd = `{
+  "hooks": {
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tokenhound hook run --agent claude-code --event session-end",
+            "timeout": 3
+          }
+        ]
+      }
+    ]
+  }
+}
+`
+
+// staleTimeout has both TokenHound hooks, the SessionEnd one without a timeout.
+const staleTimeout = `{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tokenhound hook run --agent claude-code"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tokenhound hook run --agent claude-code --event session-end"
+          }
+        ]
+      }
+    ]
+  }
+}
+`
+
 func claudeCases() []claudeCase {
 	install := []string{"hook", "install", "--claude-code"}
 	uninstall := []string{"hook", "uninstall", "--claude-code"}
@@ -173,6 +219,28 @@ func claudeCases() []claudeCase {
 		{name: "usage-no-target", setup: func(*testing.T, string, *deps) []string { return []string{"hook", "install"} }, code: ExitUsage},
 		{name: "usage-uninstall-force", setup: func(*testing.T, string, *deps) []string {
 			return append(append([]string{}, uninstall...), "--force")
+		}, code: ExitUsage},
+		{name: "no-session-scan", setup: func(t *testing.T, home string, d *deps) []string {
+			withClaudeDir(t, home, d)
+			return args("--no-session-scan")
+		}},
+		{name: "no-session-scan-keeps-session-end", setup: func(t *testing.T, home string, d *deps) []string {
+			withSettings(customSessionEnd)(t, home, d)
+			return args("--no-session-scan")
+		}},
+		{name: "uninstall-removes-both", setup: func(t *testing.T, home string, d *deps) []string {
+			withSettings(customSessionEnd)(t, home, d)
+			if r := runWith(t, *d, args("--no-session-scan")...); r.code != ExitOK {
+				t.Fatalf("install: %+v", r)
+			}
+			return uninstall
+		}},
+		{name: "session-end-timeout-updated", setup: withSettings(staleTimeout)},
+		{name: "usage-no-session-scan-without-claude-code", setup: func(*testing.T, string, *deps) []string {
+			return []string{"hook", "install", "--pre-commit", "--no-session-scan"}
+		}, code: ExitUsage},
+		{name: "usage-uninstall-no-session-scan", setup: func(*testing.T, string, *deps) []string {
+			return append(append([]string{}, uninstall...), "--no-session-scan")
 		}, code: ExitUsage},
 	}
 }

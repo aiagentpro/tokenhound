@@ -56,6 +56,8 @@ const (
 	ScopeMachine = source.ScopeMachine
 	// ScopeProject reads project-tier agent files below the scan root.
 	ScopeProject = source.ScopeProject
+	// ScopeFiles reads exactly SourceSpec.Files with one surface's parser.
+	ScopeFiles = source.ScopeFiles
 )
 
 // DefaultToolVersion is Meta.ToolVersion when Config.ToolVersion is empty.
@@ -81,8 +83,12 @@ type SourceSpec struct {
 	Reader io.Reader
 	// FS replaces the operating system file system of an fs source (tests only).
 	FS fs.FS
-	// Scope is ScopeMachine or ScopeProject (surface source).
+	// Scope is ScopeMachine, ScopeProject or ScopeFiles (surface source).
 	Scope string
+	// SurfaceID is the registry surface whose parser reads Files (ScopeFiles).
+	SurfaceID string
+	// Files are the files of a ScopeFiles surface source.
+	Files []string
 	// Home is the home directory of a machine surface scan; empty means the OS home.
 	Home string
 	// Root is the scan root of a project surface scan; empty means Path.
@@ -263,6 +269,7 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 		s, err := f(source.Spec{
 			Path: spec.Path, Name: spec.Name, Reader: spec.Reader, FS: spec.FS, MaxBytes: cfg.MaxFileBytes,
 			Scope: spec.Scope, Home: spec.Home, Root: spec.Root, TargetID: spec.TargetID, Registry: r.reg,
+			SurfaceID: spec.SurfaceID, Files: spec.Files,
 			IncludeIgnored: cfg.IncludeIgnored, Since: spec.Since, Until: spec.Until,
 			ExcludeRemotes: spec.ExcludeRemotes, GitConfig: cfg.Git, Share: share,
 		})

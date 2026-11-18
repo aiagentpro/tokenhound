@@ -2,8 +2,11 @@
 
 TokenHound runs as a Claude Code `PreToolUse` hook: before each Bash command, file
 write, edit, notebook edit and MCP call, `tokenhound hook run --agent claude-code`
-checks the proposed content for AI keys and blocks live and high-confidence keys. See
-`policy.md` for what is blocked, what warns, and what the hook does not see.
+checks the proposed content for AI keys and blocks live and high-confidence keys. A
+second, `SessionEnd` hook scans the session's Claude Code settings and transcript when
+the session ends, for keys the pre-tool hook cannot see (see "Session-end scan"
+below). See `policy.md` for what is blocked, what warns, and what the hooks do not
+see.
 
 ```sh
 tokenhound hook install --claude-code
@@ -11,8 +14,8 @@ tokenhound hook install --claude-code
 
 ## What install writes
 
-Install adds one hook group to `~/.claude/settings.json` (your user settings, used in
-every project):
+Install adds two hook groups to `~/.claude/settings.json` (your user settings, used
+in every project):
 
 ```json
 {
@@ -27,12 +30,26 @@ every project):
           }
         ]
       }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tokenhound hook run --agent claude-code --event session-end",
+            "timeout": 10
+          }
+        ]
+      }
     ]
   }
 }
 ```
 
-The group is appended to `hooks.PreToolUse`. Every other key, hook group, hook and
+The groups are appended to `hooks.PreToolUse` and `hooks.SessionEnd`. The SessionEnd
+group has no matcher; its `"timeout": 10` raises Claude Code's 1.5 second default for
+SessionEnd hooks (the run itself ends within 5 seconds). `--no-session-scan` installs
+the PreToolUse hook only and leaves an existing SessionEnd hook as it is. Every other key, hook group, hook and
 value stays where it is, in the same order and with the same bytes: numbers, string
 escapes, the file's indent (spaces or tabs), CRLF or LF line endings and a missing or
 present final newline are all kept. Only the lists and objects on the path to the new
@@ -45,19 +62,24 @@ created `0700`.
 
 ```
 $ tokenhound hook install --claude-code
-Updated ~/.claude/settings.json: added the PreToolUse hook that checks Bash, Write, Edit, MultiEdit, NotebookEdit and MCP calls for AI keys.
+Updated ~/.claude/settings.json: added the PreToolUse hook that checks Bash, Write, Edit, MultiEdit, NotebookEdit and MCP calls for AI keys; added the SessionEnd hook that scans Claude Code settings and this session's transcript for new AI keys when a session ends.
 Undo: tokenhound hook uninstall --claude-code
 $ tokenhound hook install --claude-code
 Already installed: ~/.claude/settings.json runs tokenhound hook run --agent claude-code before each tool call.
+Already installed: ~/.claude/settings.json runs tokenhound hook run --agent claude-code --event session-end when a Claude Code session ends.
 ```
 
 The first line says `Wrote` when the settings file did not exist yet. Running install
 again changes nothing and does not touch the file. A TokenHound hook whose command
 points at another binary (you moved or reinstalled tokenhound) is rewritten in place
-(`updated the PreToolUse hook command`), and duplicate TokenHound hooks are removed.
+(`updated the PreToolUse hook command`), a SessionEnd hook with another timeout gets
+`"timeout": 10` back (`updated the SessionEnd hook timeout`), and duplicate
+TokenHound hooks are removed.
 
-A hook is TokenHound's when its command is any program followed by
-` hook run --agent claude-code`. Hooks that do not end that way are never touched.
+A PreToolUse hook is TokenHound's when its command is any program followed by
+` hook run --agent claude-code`; a SessionEnd hook when it ends with
+` hook run --agent claude-code --event session-end`. Hooks that do not end that way
+are never touched.
 
 ## Which program the hook runs
 
@@ -105,12 +127,14 @@ creates `~/.claude/`. `--project` and uninstall skip the check.
 ```
 $ tokenhound hook uninstall --claude-code
 Removed the TokenHound PreToolUse hook from ~/.claude/settings.json.
+Removed the TokenHound SessionEnd hook from ~/.claude/settings.json.
 $ tokenhound hook uninstall --claude-code
 Not installed: no TokenHound hook in ~/.claude/settings.json.
 ```
 
-Uninstall removes only TokenHound's hooks. A group TokenHound shares with your own
-hook keeps your hook; a group, the `hooks.PreToolUse` list and the `hooks` object are
+Uninstall removes only TokenHound's hooks, both of them (also after an install with
+`--no-session-scan`). A group TokenHound shares with your own hook keeps your hook; a
+group, the `hooks.PreToolUse` or `hooks.SessionEnd` list and the `hooks` object are
 removed only when removing TokenHound's hook left them empty. After an install and an
 uninstall the file is byte for byte what it was before. (A `hooks` object or event
 list that was already empty before install is removed too, because uninstall cannot
@@ -133,6 +157,80 @@ content, which can hold keys. An empty or whitespace-only file counts as `{}`. A
 that cannot be written (for example a read-only directory) prints
 `Error: could not write ~/.claude/settings.json` and exits 2, leaving the file as it
 was.
+
+## Session-end scan
+
+When a Claude Code session ends, the SessionEnd hook runs
+`tokenhound hook run --agent claude-code --event session-end` with the SessionEnd
+payload (`session_id`, `transcript_path`, `cwd`, `reason`) on stdin. It scans only
+`~/.claude/settings.json`, `~/.claude/settings.local.json`, `~/.claude.json`,
+`<cwd>/.claude/settings.local.json`, `<cwd>/.claude/settings.json` and the session's
+transcript (when it is a `.jsonl` file under `~/.claude/projects/`, symlinks
+resolved). Nothing else is read: no git, no directory walk, no other transcript.
+
+Keys new since the last run print a notice of at most two lines on stderr:
+
+```
+TokenHound: 1 new live OpenAI key in .claude/settings.local.json:14 (sk-pro...a1b2 (51)). Run: tokenhound fix th_3f9a1c2e7b6d4a10
+TokenHound: 3 new keys in Claude Code files after this session, first a live OpenAI key in ~/.claude.json:5 (sk-pro...a1b2 (51)).
+Run: tokenhound fix th_3f9a1c2e7b6d4a10, or tokenhound agents to see all.
+```
+
+Locations are relative to the session's directory when inside it, `~/` when inside
+the home directory, else absolute. A key is reported once: the next session with the
+same files prints nothing.
+
+Claude Code discards a SessionEnd hook's output, so the notice may not show in every
+front end. The run also records its findings, and the next bare `tokenhound` or
+`tokenhound agents` adds `N new keys found after your last Claude Code session` to
+the meta line of its terminal summary. `tokenhound fix <id>` removes the key from the
+reminder after printing its plan. A complete scan (no `timeout`, `file_too_large`,
+`read_failed`, `file_unreadable` or `surface_parse_failed` warning) that no longer
+finds a key stored with a home location (`~/...`) drops it; a key found in a project
+file of the session stays until `tokenhound fix` removes it.
+
+### State files
+
+Both live in `<user config dir>/tokenhound/state/` (directory `0700`, files `0600`,
+written atomically); the user config directory is `$XDG_CONFIG_HOME` or `~/.config`
+on Linux, `~/Library/Application Support` on macOS and `%APPDATA%` on Windows.
+
+- `claude-code-baseline.json`: baseline v1 (`docs/schema/baseline.v1.json`, the format
+  of `tokenhound baseline`) of every key the hook has seen, sorted by id. A missing
+  file is the first run, which reports everything once.
+- `last-session-findings.json`: the new findings and the warning codes of the last
+  run, for the reminder:
+
+```json
+{
+  "schema_version": 1,
+  "session_id": "4f1c...",
+  "scanned_at": "2026-11-18T09:30:00Z",
+  "findings": [
+    {"id": "th_3f9a1c2e7b6d4a10", "provider": "openai", "status": "live", "redacted": "sk-pro...a1b2 (51)", "location": ".claude/settings.local.json:14"}
+  ],
+  "warnings": []
+}
+```
+
+Only ids, provider ids, statuses, redacted keys and display locations are stored, never
+a key.
+
+### Limits, configuration and failures
+
+Verification stops after 3 seconds, the scan after 4, and the run returns within 5
+seconds at the latest; it always exits 0 and writes nothing to stdout. Files up to 64
+MiB are read (a whole transcript included). Configuration comes from the user config
+file and `TOKENHOUND_*` only (`TOKENHOUND_VERIFY=false` turns verification off); no
+`tokenhound.yaml`, project ignore file or project baseline is read.
+`hook.session_scan: false` in the user config turns the scan off.
+
+A failure prints one line `TokenHound session scan warning: <code>.` and records the
+code: `payload_invalid`, `config_invalid`, `scan_failed`, `internal_panic` or
+`state_invalid` (a state file that cannot be parsed or written). These codes are
+recorded without a line: `timeout` (partial scan), `file_too_large`,
+`file_unreadable` (a session file that exists but was not read, such as a symlink)
+and `transcript_outside_surface`.
 
 ## Exit codes
 

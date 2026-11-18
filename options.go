@@ -85,6 +85,10 @@ type HookOptions struct {
 	Mode string
 	// OnError is "warn-allow" (default) or "block".
 	OnError string
+	// SessionScan is hook.session_scan: the Claude Code SessionEnd hook scans the
+	// session's Claude Code files. The config package sets it true unless the user
+	// config turns it off; Scan does not read it.
+	SessionScan bool
 }
 
 // AlertsOptions configures alerts. The webhook URLs are read from the named

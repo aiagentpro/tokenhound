@@ -114,8 +114,8 @@ type Options struct {
 }
 
 // Source is one thing to scan. Build it with Path, Staged, History, Since,
-// AgentSurfaces, MachineSurfaces, ProjectSurfaces, Stdin or Reader; the zero value is
-// invalid.
+// AgentSurfaces, MachineSurfaces, ProjectSurfaces, SurfaceFiles, Stdin or Reader; the
+// zero value is invalid.
 type Source struct {
 	adapter string
 	path    string
@@ -124,6 +124,11 @@ type Source struct {
 	until   string
 	remotes bool
 	scope   string
+	// surface is the registry surface id of SurfaceFiles and files its nfiles files
+	// joined with NUL (a byte no path holds), so Source stays comparable.
+	surface string
+	files   string
+	nfiles  int
 	r       io.Reader
 	// target is the target id of a Reader source ("" means "stdin").
 	target string
@@ -199,6 +204,28 @@ func ProjectSurfaces(root string) Source {
 	return Source{adapter: engine.SourceSurface, scope: engine.ScopeProject, path: root}
 }
 
+// SurfaceFiles scans exactly the given files, and nothing else, with the parse format
+// and field selectors of the registry surface whose id is surface (for example
+// "claude-code" or "claude-code-transcripts"). No directory is walked and no
+// pattern is expanded. Locations have kind surface, the machine target and the
+// file's absolute path with forward slashes. A file that does not exist is skipped
+// silently; one that is not a regular file (a symlink is never followed) gives a
+// file_unreadable warning. A jsonl file larger than Limits.MaxFileBytes is skipped
+// with a file_too_large warning. Scan returns an error matching ErrInvalidOptions
+// for an unknown surface id or a source without files.
+func SurfaceFiles(surface string, files ...string) Source {
+	return Source{adapter: engine.SourceSurface, scope: engine.ScopeFiles, surface: surface,
+		files: strings.Join(files, "\x00"), nfiles: len(files)}
+}
+
+// fileList returns the files of a SurfaceFiles source.
+func (s Source) fileList() []string {
+	if s.nfiles == 0 {
+		return nil
+	}
+	return strings.Split(s.files, "\x00")
+}
+
 // Stdin scans standard input. Its locations have path "-".
 func Stdin() Source { return Reader("-", os.Stdin) }
 
@@ -227,8 +254,11 @@ func (s Source) String() string {
 	case engine.SourceFS, engine.SourceGitHistory, engine.SourceGitStaged:
 		return s.path
 	case engine.SourceSurface:
-		if s.scope == engine.ScopeMachine {
+		switch s.scope {
+		case engine.ScopeMachine:
 			return "surfaces"
+		case engine.ScopeFiles:
+			return s.surface
 		}
 		return s.path
 	}
@@ -242,12 +272,15 @@ func (s Source) spec() (engine.SourceSpec, bool) {
 	case s.adapter == engine.SourceStdin && s.r != nil:
 	case s.adapter == engine.SourceSurface && s.scope == engine.ScopeMachine:
 	case s.adapter == engine.SourceSurface && s.scope == engine.ScopeProject && s.path != "":
+	case s.adapter == engine.SourceSurface && s.scope == engine.ScopeFiles && s.surface != "" && s.nfiles > 0 &&
+		len(s.fileList()) == s.nfiles && !slices.Contains(s.fileList(), ""):
 	default:
 		return engine.SourceSpec{}, false
 	}
 	return engine.SourceSpec{Adapter: s.adapter, Path: s.path, Name: s.name, Since: s.since, Until: s.until,
 		ExcludeRemotes: s.remotes, Reader: s.r,
-		Scope: s.scope, Root: s.path, TargetID: s.target}, true
+		Scope: s.scope, Root: s.path, TargetID: s.target,
+		SurfaceID: s.surface, Files: s.fileList()}, true
 }
 
 // Results is a running scan, returned by Scan. Its methods are safe for concurrent use.

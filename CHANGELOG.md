@@ -314,6 +314,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   file that is not valid JSON, or no Claude Code on the machine (unless `--force`),
   exits 2 without changing anything. See `docs/hooks/claude-code.md`. `hook run` gains
   a hidden `--include-test-keys` for end-to-end tests with generated keys.
+- Session-end scan: `tokenhound hook install --claude-code` also adds a matcherless
+  `SessionEnd` hook (`<tokenhound> hook run --agent claude-code --event session-end`,
+  `"timeout": 10`); `--no-session-scan` leaves it out and uninstall removes both.
+  `hook run --event session-end` scans only `~/.claude/settings.json`,
+  `~/.claude/settings.local.json`, `~/.claude.json`, the session cwd's
+  `.claude/settings*.json` and the session's transcript under `~/.claude/projects/`,
+  prints keys new since the last run in at most two stderr lines, and records them,
+  redacted, in `<user config dir>/tokenhound/state/` (`claude-code-baseline.json` in
+  baseline v1 format, `last-session-findings.json`). Bare `tokenhound` and
+  `tokenhound agents` add "N new keys found after your last Claude Code session" to
+  the meta line until the keys are fixed (`tokenhound fix <id>`) or gone. The run
+  reads only user-tier config, returns within 5 seconds and always exits 0; new
+  config key `hook.session_scan` (default true, user tier only). See
+  `docs/hooks/claude-code.md` and `docs/adr/0005-claude-code-session-end-hook.md`.
+- Library: `tokenhound.SurfaceFiles(surface, files...)` scans exactly the given files
+  with a registry surface's parser and fields; `HookOptions.SessionScan`;
+  `config.Input.UserOnly` resolves configuration without any project tier.
 
 ### Changed
 

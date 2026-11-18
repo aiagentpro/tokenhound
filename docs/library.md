@@ -61,10 +61,13 @@ loopback verification server.
 | `Since(repo, ref)` | the same as `History(repo, HistoryOptions{Since: ref})` |
 | `AgentSurfaces()` | the agent files in the home directory (same as `MachineSurfaces()`) |
 | `ProjectSurfaces(root)` | the agent files below a project root (`.env`, `.claude/settings.local.json` and so on) |
+| `SurfaceFiles(surface, files...)` | exactly `files`, parsed with the format and fields of registry surface `surface` (for example `"claude-code"`, `"claude-code-transcripts"`); no walk, missing files skipped, machine target, locations of kind surface with the absolute path |
 | `Stdin()` | standard input |
 | `Reader(name, r)` | any `io.Reader`, reported under `name` |
 
-The zero `Source` is invalid. `docs/surfaces.md` lists the agent surfaces and
+The zero `Source` is invalid. `SurfaceFiles` with an unknown surface id or no files
+makes `Scan` return an error matching `ErrInvalidOptions` and `ErrInvalidSource`; a
+`jsonl` file over `Limits.MaxFileBytes` is skipped whole with `file_too_large`. `docs/surfaces.md` lists the agent surfaces and
 `docs/git.md` the git sources.
 
 ## Options

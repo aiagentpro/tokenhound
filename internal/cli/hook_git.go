@@ -25,8 +25,11 @@ func (a *app) gitHookCmd(install bool) *cobra.Command {
 		Short: "Install the git pre-commit or pre-push hook, or the Claude Code hook",
 		Long: "Install the git pre-commit hook (runs tokenhound scan --staged before each\n" +
 			"commit), the pre-push hook (runs tokenhound scan --pre-push before each push) or\n" +
-			"the Claude Code hook (runs tokenhound hook run --agent claude-code before each\n" +
-			"Bash, Write, Edit, MultiEdit, NotebookEdit and MCP tool call).\n\n" +
+			"the Claude Code hooks (tokenhound hook run --agent claude-code runs before each\n" +
+			"Bash, Write, Edit, MultiEdit, NotebookEdit and MCP tool call, and with\n" +
+			"--event session-end when a Claude Code session ends, to scan that session's\n" +
+			"Claude Code settings and transcript for keys the pre-tool hook cannot see;\n" +
+			"--no-session-scan leaves the session-end hook out).\n\n" +
 			"The git hook is written to the repository's hooks directory only when no hook\n" +
 			"manager owns the hooks. With Husky, lefthook, the pre-commit framework or any\n" +
 			"core.hooksPath, nothing is written: the snippet to add to the manager's file is\n" +
@@ -52,7 +55,7 @@ func (a *app) gitHookCmd(install bool) *cobra.Command {
 				claude.commandSet = fl.Changed("command")
 				return a.runClaudeHook(cmd.Context(), install, claude)
 			}
-			for _, name := range []string{"project", "command", "force"} {
+			for _, name := range []string{"project", "command", "force", "no-session-scan"} {
 				if fl.Changed(name) {
 					return usageErrorf("--%s needs --claude-code", name)
 				}
@@ -64,7 +67,7 @@ func (a *app) gitHookCmd(install bool) *cobra.Command {
 		cmd.Use = "uninstall --pre-commit|--pre-push|--claude-code"
 		cmd.Short = "Remove the git hook or the Claude Code hook TokenHound installed"
 		cmd.Long = "Remove the git pre-commit or pre-push hook TokenHound installed, and put back a\n" +
-			"hook it chained (byte for byte, with its mode), or remove the Claude Code hook\n" +
+			"hook it chained (byte for byte, with its mode), or remove the Claude Code hooks\n" +
 			"from ~/.claude/settings.json (with --project, from .claude/settings.json in this\n" +
 			"repository). A hook TokenHound did not write is never touched; a settings file\n" +
 			"goes back to the bytes it had before install.\n\n" +
@@ -75,11 +78,12 @@ func (a *app) gitHookCmd(install bool) *cobra.Command {
 	f := cmd.Flags()
 	f.BoolVar(&preCommit, "pre-commit", false, "the git pre-commit hook (tokenhound scan --staged)")
 	f.BoolVar(&prePush, "pre-push", false, "the git pre-push hook (tokenhound scan --pre-push)")
-	f.BoolVar(&claude.on, "claude-code", false, "the Claude Code PreToolUse hook (tokenhound hook run --agent claude-code)")
+	f.BoolVar(&claude.on, "claude-code", false, "the Claude Code PreToolUse and SessionEnd hooks (tokenhound hook run --agent claude-code)")
 	f.BoolVar(&claude.project, "project", false, "with --claude-code: this repository's .claude/settings.json instead of ~/.claude/settings.json")
 	if install {
 		f.StringVar(&claude.command, "command", "", "with --claude-code: the program the hook runs, as it is (for example \"npx tokenhound\")")
 		f.BoolVar(&claude.force, "force", false, "with --claude-code: install even when Claude Code is not found")
+		f.BoolVar(&claude.noSessionScan, "no-session-scan", false, "with --claude-code: install only the PreToolUse hook, not the SessionEnd scan")
 	}
 	return cmd
 }

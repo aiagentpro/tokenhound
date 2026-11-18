@@ -85,9 +85,12 @@ func kinds(res Result) []Kind {
 	return out
 }
 
+// preTool is the PreToolUse entry alone, for the tests of one entry's rules.
+func preTool() []Entry { return ClaudeCodeEntries()[:1] }
+
 func mustInstall(t *testing.T, p, command string) Result {
 	t.Helper()
-	res, err := Install(p, ClaudeCodeEntries(), command)
+	res, err := Install(p, preTool(), command)
 	if err != nil {
 		t.Fatalf("install: %v", err)
 	}
@@ -558,10 +561,9 @@ func TestReadOnlyDir(t *testing.T) {
 }
 
 func TestEntryWithoutMatcher(t *testing.T) {
-	// Story 3.10's session-end entry has no matcher: its group has no matcher key,
-	// and its command is not mistaken for the PreToolUse one.
-	end := Entry{Event: "SessionEnd", Args: "hook run --agent claude-code --event session-end", Summary: "scans", When: "when a session ends"}
-	entries := append(ClaudeCodeEntries(), end)
+	// The SessionEnd entry has no matcher: its group has no matcher key, and its
+	// command is not mistaken for the PreToolUse one.
+	entries := ClaudeCodeEntries()
 	p := settingsAt(t, "")
 	res, err := Install(p, entries, cmdA)
 	if err != nil || len(res.Changes) != 2 || res.Changes[1].Kind != Added {
@@ -583,8 +585,101 @@ func TestEntryWithoutMatcher(t *testing.T) {
 	if res.Changes[1].Field != FieldMatcher || read(t, p) != got {
 		t.Errorf("%+v\n%s", res, read(t, p))
 	}
-	res, _ = Uninstall(p, ClaudeCodeEntries())
+	res, _ = Uninstall(p, preTool())
 	if !strings.Contains(read(t, p), "session-end") || strings.Contains(read(t, p), "PreToolUse") || len(res.Changes) != 1 {
 		t.Errorf("uninstall of one entry\n%s", read(t, p))
+	}
+}
+
+func TestInstallBothEntries(t *testing.T) {
+	p := settingsAt(t, populated)
+	res, err := Install(p, ClaudeCodeEntries(), cmdA)
+	if err != nil || !res.Wrote || len(res.Changes) != 2 || res.Changes[0].Kind != Added || res.Changes[1].Kind != Added {
+		t.Fatalf("%+v %v", res, err)
+	}
+	got := read(t, p)
+	want := `    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tokenhound hook run --agent claude-code --event session-end",
+            "timeout": 10
+          }
+        ]
+      }
+    ]`
+	if !strings.Contains(got, want) {
+		t.Errorf("got\n%s", got)
+	}
+	lines := InstallLines(Target{File: "~/.claude/settings.json", Undo: "u"}, res)
+	if len(lines) != 2 || lines[0] != "Updated ~/.claude/settings.json: added the PreToolUse hook that checks Bash, Write, Edit, "+
+		"MultiEdit, NotebookEdit and MCP calls for AI keys; added the SessionEnd hook that scans Claude Code settings and this "+
+		"session's transcript for new AI keys when a session ends." {
+		t.Errorf("lines %q", lines)
+	}
+	res, err = Install(p, ClaudeCodeEntries(), cmdA)
+	if err != nil || res.Wrote || len(InstallLines(Target{File: "f"}, res)) != 2 {
+		t.Errorf("reinstall %+v %v", res, err)
+	}
+	res, err = Uninstall(p, ClaudeCodeEntries())
+	if err != nil || read(t, p) != populated || len(UninstallLines(Target{File: "f"}, res)) != 2 {
+		t.Errorf("uninstall %+v %v\n%s", res, err, read(t, p))
+	}
+	// Without the session scan only PreToolUse is added; an existing SessionEnd hook
+	// is left as it is.
+	only := WithoutEvent(ClaudeCodeEntries(), EventSessionEnd)
+	if len(only) != 1 || only[0].Event != EventPreToolUse {
+		t.Fatalf("WithoutEvent %+v", only)
+	}
+	custom := `{"hooks": {"SessionEnd": [{"hooks": [{"type": "command", "command": "` + cmdB + ` hook run --agent claude-code --event session-end", "timeout": 3}]}]}}`
+	p = settingsAt(t, custom)
+	if _, err := Install(p, only, cmdA); err != nil {
+		t.Fatal(err)
+	}
+	if got := read(t, p); !strings.Contains(got, `"timeout": 3}`) || !strings.Contains(got, cmdB) {
+		t.Errorf("SessionEnd touched\n%s", got)
+	}
+}
+
+func TestSessionEndTimeout(t *testing.T) {
+	end := ClaudeCodeEntries()[1:]
+	for name, in := range map[string]string{
+		"other":   `"timeout": 30`,
+		"string":  `"timeout": "10"`,
+		"missing": ``,
+	} {
+		t.Run(name, func(t *testing.T) {
+			hook := `{"type": "command", "command": "` + cmdA + ` hook run --agent claude-code --event session-end"`
+			if in != "" {
+				hook += ", " + in
+			}
+			p := settingsAt(t, `{"hooks": {"SessionEnd": [{"hooks": [`+hook+`}]}]}}`)
+			res, err := Install(p, end, cmdA)
+			if err != nil || res.Changes[0].Kind != Updated || res.Changes[0].Field != FieldTimeout {
+				t.Fatalf("%+v %v", res, err)
+			}
+			if got := read(t, p); !strings.Contains(got, `"timeout": 10`) || strings.Count(got, "timeout") != 1 {
+				t.Errorf("got\n%s", got)
+			}
+			if l := InstallLines(Target{File: "f"}, res); l[0] != "Updated f: updated the SessionEnd hook timeout." {
+				t.Errorf("lines %q", l)
+			}
+			if res, _ := Install(p, end, cmdA); res.Wrote {
+				t.Error("second install wrote")
+			}
+		})
+	}
+	// The same timeout as a float is equal.
+	p := settingsAt(t, `{"hooks": {"SessionEnd": [{"hooks": [{"type": "command", "command": "`+cmdA+` hook run --agent claude-code --event session-end", "timeout": 10.0}]}]}}`)
+	if res, err := Install(p, end, cmdA); err != nil || res.Wrote {
+		t.Errorf("10.0: %+v %v", res, err)
+	}
+}
+
+func TestOwnsDistinct(t *testing.T) {
+	pre, end := ClaudeCodeEntries()[0], ClaudeCodeEntries()[1]
+	if pre.Owns(cmdA+" "+end.Args) || end.Owns(cmdA+" "+pre.Args) || !end.Owns(cmdA+" "+end.Args) {
+		t.Error("PreToolUse and SessionEnd commands are not distinct")
 	}
 }

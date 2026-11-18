@@ -1,6 +1,7 @@
 exit: 0
 --- stdout
 Already installed: .claude/settings.json (project settings in this repo) runs tokenhound hook run --agent claude-code before each tool call.
+Already installed: .claude/settings.json (project settings in this repo) runs tokenhound hook run --agent claude-code --event session-end when a Claude Code session ends.
 --- stderr
 --- file .claude/settings.json
 {
@@ -12,6 +13,17 @@ Already installed: .claude/settings.json (project settings in this repo) runs to
           {
             "type": "command",
             "command": "/usr/local/bin/tokenhound hook run --agent claude-code"
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tokenhound hook run --agent claude-code --event session-end",
+            "timeout": 10
           }
         ]
       }

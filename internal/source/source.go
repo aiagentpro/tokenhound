@@ -74,6 +74,11 @@ type Spec struct {
 	Home string
 	// Root is the scan root of a project surface scan; empty means Path.
 	Root string
+	// SurfaceID is the registry surface whose parse format and fields read Files
+	// (files scope).
+	SurfaceID string
+	// Files are the files a files-scope surface scan reads, and nothing else.
+	Files []string
 	// MaxWalkEntries is the entry budget of one surface file walk (0: the default).
 	MaxWalkEntries int
 	// GOOS and Getenv replace runtime.GOOS and os.Getenv when resolving surface paths
@@ -108,6 +113,8 @@ const (
 	ScopeMachine = "machine"
 	// ScopeProject reads the project-tier files of agents below the scan root.
 	ScopeProject = "project"
+	// ScopeFiles reads exactly the listed files with one surface's parser.
+	ScopeFiles = "files"
 )
 
 // DefaultMaxBytes is the file size limit when Spec.MaxBytes is not set (10 MiB).

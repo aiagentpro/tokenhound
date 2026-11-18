@@ -112,6 +112,31 @@ func ClaudeCodePaths(reg *registry.Registry, goos, home string, getenv func(stri
 	return out
 }
 
+// ClaudeCodeSettingsSurface and ClaudeCodeTranscriptSurface are the registry surface
+// ids the SessionEnd scan reads its files with.
+const (
+	ClaudeCodeSettingsSurface   = "claude-code"
+	ClaudeCodeTranscriptSurface = "claude-code-transcripts"
+)
+
+// ClaudeCodeFiles resolves the literal (non-glob) machine-tier paths of the
+// claude-code surface in reg for goos and home: ~/.claude/settings.json,
+// ~/.claude/settings.local.json and ~/.claude.json on every OS today.
+func ClaudeCodeFiles(reg *registry.Registry, goos, home string, getenv func(string) string) []string {
+	s, ok := reg.Surface(ClaudeCodeSettingsSurface)
+	if !ok {
+		return nil
+	}
+	env := surface.Env{GOOS: goos, Home: home, Getenv: getenv}
+	var out []string
+	for _, pat := range s.Paths.For(goos) {
+		if p, ok := surface.Resolve(pat, env); ok && p.Tier == surface.TierMachine && !p.Glob() {
+			out = append(out, filepath.FromSlash(p.Prefix))
+		}
+	}
+	return out
+}
+
 // ClaudeCodeFound reports whether Claude Code is installed for the user at home:
 // ~/.claude is a directory or one of paths (from ClaudeCodePaths) exists.
 func ClaudeCodeFound(home string, paths []string) bool {

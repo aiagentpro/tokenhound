@@ -99,6 +99,8 @@ type deps struct {
 	// lookPath returns every program called name on PATH, as absolute paths in PATH
 	// order (agenthook.FindOnPath over $PATH when nil).
 	lookPath func(name string) []string
+	// now is the clock of the session-end state file (time.Now when nil).
+	now func() time.Time
 }
 
 // defaultDeps returns the production dependencies.
@@ -252,6 +254,9 @@ type app struct {
 	// rerunning this invocation would verify nothing: the Next line then names a
 	// plain `tokenhound scan` instead.
 	fromSaved bool
+	// pendingSession is how many keys the last Claude Code session-end scans found
+	// that are still present, for the meta line of tokenhound and tokenhound agents.
+	pendingSession int
 }
 
 // NewRoot returns the root command with production dependencies.

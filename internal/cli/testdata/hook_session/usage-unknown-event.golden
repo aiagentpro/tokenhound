@@ -1,0 +1,7 @@
+exit: 2
+--- stdout
+--- stderr
+Error: unknown event "stop" (use pre-tool-use or session-end)
+Usage: tokenhound hook run --agent claude-code [--event session-end] [flags]
+--- file state/last-session-findings.json (missing)
+--- file state/claude-code-baseline.json (missing)

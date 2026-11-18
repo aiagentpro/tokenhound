@@ -74,7 +74,7 @@ func TestLoadDefaults(t *testing.T) {
 		Grade:   tokenhound.GradeOptions{FThresholdUSDPerDay: 500},
 		Limits:  tokenhound.Limits{MaxFileBytes: 10 << 20, ArchiveMaxBytes: 256 << 20, ArchiveMaxDepth: 5, ArchiveMaxEntries: 10000, DecodeMaxDepth: 3},
 		Network: tokenhound.NetworkOptions{FromEnv: true},
-		Hook:    tokenhound.HookOptions{Mode: "block", OnError: "warn-allow"},
+		Hook:    tokenhound.HookOptions{Mode: "block", OnError: "warn-allow", SessionScan: true},
 	}
 	if !reflect.DeepEqual(opts, want) {
 		t.Errorf("options = %+v\nwant      %+v", opts, want)
@@ -142,7 +142,7 @@ baseline: ../escape.json
 	}
 	if !reflect.DeepEqual(opts.Network, tokenhound.NetworkOptions{FromEnv: true}) ||
 		!reflect.DeepEqual(opts.Alerts, tokenhound.AlertsOptions{}) ||
-		opts.Hook != (tokenhound.HookOptions{Mode: "block", OnError: "warn-allow"}) || opts.Ping {
+		opts.Hook != (tokenhound.HookOptions{Mode: "block", OnError: "warn-allow", SessionScan: true}) || opts.Ping {
 		t.Errorf("untrusted values reached Options: %+v", opts)
 	}
 	if !slices.Equal(opts.FailOn.Statuses, []tokenhound.Status{"live", "dead"}) || opts.FailOn.MinDollarsAtRisk != 0 ||
@@ -181,7 +181,7 @@ timeout: 30s
 		Grade:   tokenhound.GradeOptions{FThresholdUSDPerDay: 50},
 		Limits:  tokenhound.Limits{MaxFileBytes: 1, ArchiveMaxBytes: 2, ArchiveMaxDepth: 3, ArchiveMaxEntries: 4, DecodeMaxDepth: 5},
 		Network: tokenhound.NetworkOptions{HTTPSProxy: "https://proxy.example:8080", NoProxy: "n", CABundle: []byte("PEM"), AllowHosts: []string{"h.example"}, FromEnv: true},
-		Hook:    tokenhound.HookOptions{Mode: "warn", OnError: "block"},
+		Hook:    tokenhound.HookOptions{Mode: "warn", OnError: "block", SessionScan: true},
 		Alerts:  tokenhound.AlertsOptions{SlackWebhookEnv: "S", TeamsWebhookEnv: "T", WebhookURLEnv: "W", OnStatuses: []tokenhound.Status{"live"}, Timeout: 2 * time.Second},
 		Ping:    true,
 	}

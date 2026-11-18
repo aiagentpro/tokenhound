@@ -88,7 +88,8 @@
       "additionalProperties": false,
       "properties": {
         "mode": {"enum": ["block", "warn"], "default": "block"},
-        "on_error": {"enum": ["warn-allow", "block"], "default": "warn-allow"}
+        "on_error": {"enum": ["warn-allow", "block"], "default": "warn-allow"},
+        "session_scan": {"description": "Scan Claude Code settings and the session's transcript when a Claude Code session ends (hook run --event session-end).", "type": "boolean", "default": true}
       }
     },
     "ping": {"description": "User tier only.", "type": "boolean", "default": false},

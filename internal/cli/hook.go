@@ -14,13 +14,21 @@ import (
 // hookVerb is the parent verb of the agent hook commands.
 const hookVerb = "hook"
 
+// Values of `hook run --event`.
+const (
+	eventPreToolUse = "pre-tool-use"
+	eventSessionEnd = "session-end"
+)
+
 // Environment variables of the hook block, read here only to choose on_error when the
 // configuration itself is invalid.
 const envHookOnError = "TOKENHOUND_HOOK_ON_ERROR"
 
 // hookFlags are the flags of `tokenhound hook run`.
 type hookFlags struct {
-	agent   string
+	agent string
+	// event is the agent hook event: pre-tool-use (default) or session-end.
+	event   string
 	mode    string
 	onError string
 	// includeTestKeys keeps findings from generated test keys (hidden, as on scan),
@@ -44,8 +52,8 @@ func (a *app) hookCmd() *cobra.Command {
 
 func (a *app) hookRunCmd() *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "run --agent claude-code",
-		Short: "Check one proposed agent tool call (pre-tool hook) for AI keys",
+		Use:   "run --agent claude-code [--event session-end]",
+		Short: "Check one proposed agent tool call (pre-tool hook), or scan when a session ends",
 		Long: "Check one proposed agent tool call for AI keys. The agent's hook payload is read\n" +
 			"from standard input; only the proposed content is scanned (a Bash command, a\n" +
 			"file write or edit, or an MCP call's input). Live keys and high-confidence\n" +
@@ -55,12 +63,23 @@ func (a *app) hookRunCmd() *cobra.Command {
 			"config file; a project tokenhound.yaml cannot set them. Inline tokenhound:allow in\n" +
 			"the proposed content is not honoured.\n\n" +
 			"The answer follows the agent's hook protocol and the exit code is 0; only a\n" +
-			"usage error (such as an unknown --agent) exits 2.",
+			"usage error (such as an unknown --agent or --event) exits 2.\n\n" +
+			"With --event session-end (Claude Code's SessionEnd hook) the run scans only\n" +
+			"this session's Claude Code files: ~/.claude/settings.json,\n" +
+			"~/.claude/settings.local.json, ~/.claude.json, .claude/settings.local.json and\n" +
+			".claude/settings.json under the session's directory, and the session's own\n" +
+			"transcript. Keys new since the last run are named in at most two lines on\n" +
+			"stderr and recorded, redacted, under the user config directory in\n" +
+			"tokenhound/state/; tokenhound and tokenhound agents then remind you until\n" +
+			"they are fixed. It reads only the user config file and TOKENHOUND_* (no\n" +
+			"tokenhound.yaml), hook.session_scan false turns it off, it writes nothing\n" +
+			"to stdout, returns within 5 seconds and always exits 0.",
 		Args: noArgs,
 		RunE: a.runHook,
 	}
 	f := cmd.Flags()
 	f.StringVar(&a.hook.agent, "agent", "", "the agent whose hook protocol to speak (claude-code)")
+	f.StringVar(&a.hook.event, "event", eventPreToolUse, "the hook event: pre-tool-use or session-end")
 	f.StringVar(&a.hook.mode, "mode", "", "block (default) or warn")
 	f.StringVar(&a.hook.onError, "on-error", "", "on an internal failure: warn-allow (default) or block")
 	f.BoolVar(&a.hook.includeTestKeys, "include-test-keys", false, "keep findings from generated test keys unsuppressed")
@@ -77,6 +96,13 @@ func (a *app) runHook(cmd *cobra.Command, _ []string) error {
 		return usageErrorf("--agent is required (claude-code)")
 	default:
 		return usageErrorf("unknown agent %q (use claude-code)", a.hook.agent)
+	}
+	switch a.hook.event {
+	case eventPreToolUse:
+	case eventSessionEnd:
+		return a.runSessionEnd(cmd)
+	default:
+		return usageErrorf("unknown event %q (use pre-tool-use or session-end)", a.hook.event)
 	}
 	// Stage log lines would interleave with the protocol streams.
 	slog.SetDefault(slog.New(slog.DiscardHandler))

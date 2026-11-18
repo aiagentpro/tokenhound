@@ -152,12 +152,18 @@ func (r *resolver) loadIgnore(res *Resolved) {
 		file, required, tier = p.Path, true, p.Tier
 	}
 	display, prefix, source := r.ignoreDisplay(file)
-	if tier == TierProject && r.escapesRoot(file) {
+	switch {
+	case r.in.UserOnly && tier == TierProject:
+		// No project tier: a user or env ignore_file and the user machine ignore
+		// file still apply.
+	case tier == TierProject && r.escapesRoot(file):
 		r.iss = append(r.iss, yamlschema.Issue{Message: "ignore file " + strconv.Quote(display) + " is outside the project root"})
-	} else if data, ok := r.readIgnore(file, display, required); ok {
-		rules, iss := ParseIgnore(data, display, model.IgnoreScopeProject, prefix, source)
-		res.Ignore = append(res.Ignore, rules...)
-		r.iss = append(r.iss, iss...)
+	default:
+		if data, ok := r.readIgnore(file, display, required); ok {
+			rules, iss := ParseIgnore(data, display, model.IgnoreScopeProject, prefix, source)
+			res.Ignore = append(res.Ignore, rules...)
+			r.iss = append(r.iss, iss...)
+		}
 	}
 
 	dir, err := r.in.UserConfigDir()

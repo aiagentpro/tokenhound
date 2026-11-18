@@ -14,8 +14,10 @@ import (
 // claudeHookFlags are the Claude Code flags of `hook install` and `hook uninstall`.
 type claudeHookFlags struct {
 	on, project, force bool
-	command            string
-	commandSet         bool
+	// noSessionScan leaves the SessionEnd hook out of an install.
+	noSessionScan bool
+	command       string
+	commandSet    bool
 }
 
 // Display paths of the Claude Code settings files (forward slashes on every OS).
@@ -48,6 +50,9 @@ func (a *app) runClaudeHook(ctx context.Context, install bool, fl claudeHookFlag
 		return err
 	}
 	entries := agenthook.ClaudeCodeEntries()
+	if install && fl.noSessionScan {
+		entries = agenthook.WithoutEvent(entries, agenthook.EventSessionEnd)
+	}
 	if !install {
 		res, err := agenthook.Uninstall(path, entries)
 		if err != nil {

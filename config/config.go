@@ -33,6 +33,11 @@ type Input struct {
 	// UserConfigDir returns the user config directory (nil means
 	// os.UserConfigDir); an error skips the user tier.
 	UserConfigDir func() (string, error)
+	// UserOnly reads no project tier: no tokenhound.yaml (ConfigFile is ignored), no
+	// project ignore file and no project baseline file; the user file, the user
+	// machine ignore file, the environment and Flags still apply. The Claude Code
+	// session-end hook sets it, so a repository cannot turn its scan off.
+	UserOnly bool
 	// SkipBaseline leaves the baseline file unread: Options.Baseline stays nil and no
 	// baseline_missing warning is added. The baseline verb sets it, because the
 	// baseline it writes must never depend on the one it replaces.
@@ -147,6 +152,7 @@ func Load(in Input) (tokenhound.Options, error) {
 		LookupEnv:     in.LookupEnv,
 		UserConfigDir: in.UserConfigDir,
 		SkipBaseline:  in.SkipBaseline,
+		UserOnly:      in.UserOnly,
 		IgnoreFile:    in.IgnoreFile,
 		BaselineFile:  in.BaselineFile,
 	})
@@ -236,7 +242,7 @@ func options(r iconfig.Resolved, warns []tokenhound.Warning) tokenhound.Options 
 			AllowHosts: r.Network.AllowHosts,
 			FromEnv:    true,
 		},
-		Hook: tokenhound.HookOptions{Mode: r.Hook.Mode, OnError: r.Hook.OnError},
+		Hook: tokenhound.HookOptions{Mode: r.Hook.Mode, OnError: r.Hook.OnError, SessionScan: r.Hook.SessionScan},
 		Alerts: tokenhound.AlertsOptions{
 			SlackWebhookEnv: r.Alerts.SlackWebhookEnv,
 			TeamsWebhookEnv: r.Alerts.TeamsWebhookEnv,

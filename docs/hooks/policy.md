@@ -104,5 +104,33 @@ It does not see:
   "don't ask again";
 - anything with `hook.mode: warn`, which only warns.
 
-The session-end scan (Story 3.10) reports those after the session. README and launch
-copy must not claim more than this section.
+The session-end scan reports keys like these after the session, when they end up in
+Claude Code's settings files or the session's transcript: see "Session-end scan"
+below and `docs/adr/0005-claude-code-session-end-hook.md`. It reports; it does not
+prevent. README and launch copy must not claim more than this section.
+
+## Session-end scan
+
+`tokenhound hook install --claude-code` also adds a `SessionEnd` hook that runs
+`tokenhound hook run --agent claude-code --event session-end` once when a Claude Code
+session ends (`--no-session-scan` leaves it out). It scans only:
+
+- `~/.claude/settings.json`, `~/.claude/settings.local.json` and `~/.claude.json`;
+- `.claude/settings.local.json` and `.claude/settings.json` under the session's
+  working directory;
+- the session's own transcript, when it is a `.jsonl` file under
+  `~/.claude/projects/` (otherwise it is skipped with `transcript_outside_surface`).
+
+Keys new since the last run are printed on stderr in at most two lines, for example:
+
+```
+TokenHound: 1 new live OpenAI key in .claude/settings.local.json:14 (sk-pro...a1b2 (51)). Run: tokenhound fix th_3f9a1c2e7b6d4a10
+```
+
+They are recorded, redacted, in `<user config dir>/tokenhound/state/`, and bare
+`tokenhound` and `tokenhound agents` then add
+`N new keys found after your last Claude Code session` to their meta line until the
+keys are fixed or gone. The run reads only the user config file and `TOKENHOUND_*`
+(a project `tokenhound.yaml` is not read), writes nothing to stdout, returns within 5
+seconds and always exits 0. `hook.session_scan: false` in the user config turns it
+off. Details are in `claude-code.md`.

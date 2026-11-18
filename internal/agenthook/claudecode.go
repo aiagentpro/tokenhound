@@ -1,9 +1,11 @@
 package agenthook
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"os"
+	"strconv"
 	"strings"
 )
 
@@ -20,17 +22,50 @@ type Entry struct {
 	Summary string
 	// When completes "runs tokenhound <Args> ..." in the Already installed line.
 	When string
+	// Timeout is the hook's "timeout" in seconds, written after "command"; 0 writes
+	// no timeout key (and leaves one the user set alone).
+	Timeout int
 }
 
-// ClaudeCodeEntries are the hooks TokenHound installs in Claude Code settings.
+// Event names of the Claude Code hooks TokenHound installs.
+const (
+	EventPreToolUse = "PreToolUse"
+	EventSessionEnd = "SessionEnd"
+)
+
+// SessionEndTimeout is the timeout of the SessionEnd hook in seconds. Claude Code
+// gives SessionEnd hooks 1.5 seconds unless a hook sets a longer timeout
+// (docs/adr/0005-claude-code-session-end-hook.md); the run itself ends within 5.
+const SessionEndTimeout = 10
+
+// ClaudeCodeEntries are the hooks TokenHound installs in Claude Code settings: the
+// PreToolUse check of proposed tool calls and the SessionEnd scan of the session's
+// Claude Code files.
 func ClaudeCodeEntries() []Entry {
 	return []Entry{{
-		Event:   "PreToolUse",
+		Event:   EventPreToolUse,
 		Matcher: "Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
 		Args:    "hook run --agent claude-code",
 		Summary: "checks Bash, Write, Edit, MultiEdit, NotebookEdit and MCP calls for AI keys",
 		When:    "before each tool call",
+	}, {
+		Event:   EventSessionEnd,
+		Args:    "hook run --agent claude-code --event session-end",
+		Timeout: SessionEndTimeout,
+		Summary: "scans Claude Code settings and this session's transcript for new AI keys when a session ends",
+		When:    "when a Claude Code session ends",
 	}}
+}
+
+// WithoutEvent returns entries without the entries of event (for --no-session-scan).
+func WithoutEvent(entries []Entry, event string) []Entry {
+	var out []Entry
+	for _, e := range entries {
+		if e.Event != event {
+			out = append(out, e)
+		}
+	}
+	return out
 }
 
 // Owns reports whether command is this entry's TokenHound command.
@@ -60,6 +95,7 @@ const (
 const (
 	FieldCommand   = "command"
 	FieldMatcher   = "matcher"
+	FieldTimeout   = "timeout"
 	FieldDuplicate = "duplicate"
 )
 
@@ -67,7 +103,8 @@ const (
 type Change struct {
 	Entry Entry
 	Kind  Kind
-	// Field is set for Updated: FieldCommand, FieldMatcher or FieldDuplicate.
+	// Field is set for Updated: FieldCommand, FieldMatcher, FieldTimeout or
+	// FieldDuplicate (the first that applies, in this order).
 	Field string
 }
 
@@ -256,9 +293,32 @@ func matcherOf(g *node) string {
 	return s
 }
 
+// numberNode is a new integer scalar.
+func numberNode(n int) *node { return &node{kind: kindScalar, raw: []byte(strconv.Itoa(n))} }
+
+// timeoutOK reports whether hook has the timeout e wants: any (or none) when e sets
+// none, else a number equal to e.Timeout.
+func timeoutOK(hook *node, e Entry) bool {
+	if e.Timeout <= 0 {
+		return true
+	}
+	_, t := hook.get("timeout")
+	if t == nil || t.kind != kindScalar {
+		return false
+	}
+	var v float64
+	if json.Unmarshal(t.raw, &v) != nil {
+		return false
+	}
+	return v == float64(e.Timeout)
+}
+
 // newGroup is the hook group TokenHound appends for e.
 func newGroup(e Entry, command string) *node {
 	hook := objectNode(field{"type", stringNode("command")}, field{"command", stringNode(command)})
+	if e.Timeout > 0 {
+		hook.set("timeout", numberNode(e.Timeout))
+	}
 	hooks := &node{kind: kindArray, elems: []*node{hook}}
 	if e.Matcher == "" {
 		return objectNode(field{"hooks", hooks})
@@ -292,8 +352,8 @@ func install(doc *document, e Entry, command string) (Change, error) {
 	hook := gh.elems[first.hook]
 	_, c := hook.get("command")
 	current, _ := c.str()
-	cmdOK, matcherOK := current == command, matcherOf(group) == e.Matcher
-	if cmdOK && matcherOK && len(slots) == 1 {
+	cmdOK, matcherOK, timeOK := current == command, matcherOf(group) == e.Matcher, timeoutOK(hook, e)
+	if cmdOK && matcherOK && timeOK && len(slots) == 1 {
 		return Change{Entry: e, Kind: Already}, nil
 	}
 	// Later duplicates go first, from the end, so the indices of the first stay valid.
@@ -301,6 +361,9 @@ func install(doc *document, e Entry, command string) (Change, error) {
 		removeHook(list, slots[i])
 	}
 	what := FieldDuplicate
+	if !timeOK {
+		what = FieldTimeout
+	}
 	if !matcherOK {
 		what = FieldMatcher
 	}
@@ -316,6 +379,9 @@ func install(doc *document, e Entry, command string) (Change, error) {
 	default:
 		if !cmdOK {
 			hook.set("command", stringNode(command))
+		}
+		if !timeOK {
+			hook.set("timeout", numberNode(e.Timeout))
 		}
 		if !matcherOK {
 			if e.Matcher == "" {

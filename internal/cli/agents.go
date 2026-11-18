@@ -5,6 +5,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"text/tabwriter"
 
@@ -63,6 +64,7 @@ func (a *app) runAgents(cmd *cobra.Command) error {
 			names[s.ID] = s.Name
 		}
 		a.preamble = agentsTable(rep.SurfacesChecked, names)
+		a.remindSession(rep)
 		return nil
 	})
 }
@@ -122,7 +124,7 @@ func (a *app) runBare(cmd *cobra.Command) error {
 		if a.scan.staged {
 			opts.Sources = append(opts.Sources, tokenhound.Staged("."))
 		}
-		return a.execute(cmd, opts, ".", nil)
+		return a.execute(cmd, opts, ".", a.remindPrepare)
 	}
 	if history || a.scan.staged {
 		return &fatalError{msg: "not a git repository: ."}
@@ -131,7 +133,20 @@ func (a *app) runBare(cmd *cobra.Command) error {
 		writeLine(a.stderr, notInRepoNote)
 	}
 	a.notScanned = append(a.notScanned, repoNotScanned)
-	return a.execute(cmd, opts, "", nil)
+	return a.execute(cmd, opts, "", a.remindPrepare)
+}
+
+// remindPrepare is the execute hook of the bare command: the session-end reminder.
+func (a *app) remindPrepare(rep *tokenhound.Report) error {
+	a.remindSession(rep)
+	return nil
+}
+
+// remindSession reads the session-end reminder when terminal output is written.
+func (a *app) remindSession(rep *tokenhound.Report) {
+	if slices.Contains(a.formats, formatTerminal) || a.format == formatTerminal {
+		a.sessionReminder(rep)
+	}
 }
 
 // getwd returns the working directory.

@@ -47,6 +47,8 @@ func InstallLines(t Target, res Result) []string {
 			parts = append(parts, "updated the "+ev+" hook command")
 		case c.Kind == Updated && c.Field == FieldMatcher:
 			parts = append(parts, "updated the "+ev+" hook matcher")
+		case c.Kind == Updated && c.Field == FieldTimeout:
+			parts = append(parts, "updated the "+ev+" hook timeout")
 		case c.Kind == Updated:
 			parts = append(parts, "removed duplicate "+ev+" hooks")
 		}

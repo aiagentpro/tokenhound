@@ -4,8 +4,12 @@
 // scan of that content into allow, warn or block, so every adapter blocks and warns
 // on exactly the same findings.
 //
-// The hook scans only the proposed content, through the public tokenhound API, as a
-// Reader source. It never reads history, transcripts or other files.
+// The pre-tool hook scans only the proposed content, through the public tokenhound
+// API, as a Reader source. It never reads history, transcripts or other files.
+//
+// RunSessionEnd is the Claude Code session-end scan: it reads only that session's
+// Claude Code settings files and transcript (tokenhound.SurfaceFiles), reports keys
+// new since its last run on stderr and keeps its state in the user tier (state.go).
 package hook
 
 import (

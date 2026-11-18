@@ -185,7 +185,8 @@ func TestClaudeHookEndToEnd(t *testing.T) {
 	}
 
 	r := tokenhound("install", "hook", "install", "--claude-code")
-	want := "Updated ~/.claude/settings.json: added the PreToolUse hook that checks Bash, Write, Edit, MultiEdit, NotebookEdit and MCP calls for AI keys.\n" +
+	want := "Updated ~/.claude/settings.json: added the PreToolUse hook that checks Bash, Write, Edit, MultiEdit, NotebookEdit and MCP calls for AI keys; " +
+		"added the SessionEnd hook that scans Claude Code settings and this session's transcript for new AI keys when a session ends.\n" +
 		"Undo: tokenhound hook uninstall --claude-code\n"
 	if r.Code != 0 || r.Stdout != want || r.Stderr != "" {
 		t.Fatalf("install: code %d stdout %q stderr %q", r.Code, r.Stdout, r.Stderr)
@@ -227,7 +228,8 @@ func TestClaudeHookEndToEnd(t *testing.T) {
 	}
 
 	r = tokenhound("uninstall", "hook", "uninstall", "--claude-code")
-	if r.Code != 0 || r.Stdout != "Removed the TokenHound PreToolUse hook from ~/.claude/settings.json.\n" {
+	if r.Code != 0 || r.Stdout != "Removed the TokenHound PreToolUse hook from ~/.claude/settings.json.\n"+
+		"Removed the TokenHound SessionEnd hook from ~/.claude/settings.json.\n" {
 		t.Errorf("uninstall: code %d stdout %q", r.Code, r.Stdout)
 	}
 	if got, _ := os.ReadFile(path); string(got) != settings {

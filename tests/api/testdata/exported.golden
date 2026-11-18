@@ -84,6 +84,7 @@ field HistoryOptions.Since
 field HistoryOptions.Until
 field HookOptions.Mode
 field HookOptions.OnError
+field HookOptions.SessionScan
 field Limits.ArchiveMaxBytes
 field Limits.ArchiveMaxDepth
 field Limits.ArchiveMaxEntries
@@ -129,6 +130,7 @@ func Since
 func Staged
 func Stdin
 func SuppressionReasons
+func SurfaceFiles
 func WarningCodes
 method Results.Events
 method Results.Findings

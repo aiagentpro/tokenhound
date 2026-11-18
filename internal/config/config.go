@@ -167,6 +167,11 @@ type Input struct {
 	ReadFile func(string) ([]byte, error)
 	// Cwd resolves relative environment and flag paths ("" means os.Getwd).
 	Cwd string
+	// UserOnly reads no project tier at all: no tokenhound.yaml (ConfigFile is
+	// ignored), no project ignore file and no project baseline file. The user file,
+	// the user machine ignore file, the environment and flags still apply. The
+	// Claude Code session-end hook sets it, so a project cannot change the scan.
+	UserOnly bool
 	// SkipBaseline leaves the baseline file unread (Resolved.Baseline nil, no
 	// baseline_missing warning): for the baseline verb, which must never read the
 	// baseline it replaces (AD-25), and for verbs that do not compare findings.
@@ -252,6 +257,8 @@ type Network struct {
 type Hook struct {
 	Mode    string
 	OnError string
+	// SessionScan is hook.session_scan: the Claude Code session-end scan runs.
+	SessionScan bool
 }
 
 // Alerts is the alerts block (user tier only).
@@ -301,7 +308,7 @@ func Defaults(ci bool) Resolved {
 			ArchiveMaxEntries: DefaultArchiveMaxEntries,
 			DecodeMaxDepth:    DefaultDecodeMaxDepth,
 		},
-		Hook:  Hook{Mode: DefaultHookMode, OnError: DefaultHookOnError},
+		Hook:  Hook{Mode: DefaultHookMode, OnError: DefaultHookOnError, SessionScan: true},
 		Paths: map[string]Path{},
 	}
 	if ci {
@@ -411,7 +418,7 @@ func Resolve(in Input) (Resolved, []model.Warning, error) {
 		r.readCABundle(&res, *ca)
 	}
 	r.loadIgnore(&res)
-	if !in.SkipBaseline {
+	if !in.SkipBaseline && !in.UserOnly {
 		r.loadBaseline(&res)
 	}
 	if len(r.iss) > 0 {
@@ -479,6 +486,9 @@ func (r *resolver) warn(code string, l leaf, detail string) {
 // projectLayer loads the project file: --config as given, or tokenhound.yaml at the
 // root. A missing default file is no config.
 func (r *resolver) projectLayer() layer {
+	if r.in.UserOnly {
+		return nil
+	}
 	if r.in.ConfigFile != "" {
 		return r.fileLayer(absJoin(r.cwd, r.in.ConfigFile), r.in.ConfigFile, TierProject, true, nil)
 	}
@@ -803,6 +813,8 @@ func (r *resolver) apply(res *Resolved, l leaf) {
 		res.Hook.Mode = asString(l.val)
 	case "hook.on_error":
 		res.Hook.OnError = asString(l.val)
+	case "hook.session_scan":
+		res.Hook.SessionScan = asBool(l.val)
 	case "ping":
 		res.Ping = asBool(l.val)
 	case "new_only":

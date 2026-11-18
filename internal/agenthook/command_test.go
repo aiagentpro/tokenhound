@@ -132,6 +132,28 @@ func TestClaudeCodeDetection(t *testing.T) {
 	}
 }
 
+func TestClaudeCodeFiles(t *testing.T) {
+	reg, _, err := registry.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	home := t.TempDir()
+	want := []string{
+		filepath.Join(home, ".claude", "settings.json"),
+		filepath.Join(home, ".claude", "settings.local.json"),
+		filepath.Join(home, ".claude.json"),
+	}
+	if got := ClaudeCodeFiles(reg, "linux", home, nil); !slices.Equal(got, want) {
+		t.Errorf("files %q\nwant %q", got, want)
+	}
+	if got := ClaudeCodeFiles(reg, "windows", `C:\Users\u`, func(string) string { return "" }); len(got) != 3 {
+		t.Errorf("windows files %q", got)
+	}
+	if got := ClaudeCodeFiles(&registry.Registry{}, "linux", home, nil); got != nil {
+		t.Errorf("no surface: %q", got)
+	}
+}
+
 func TestLines(t *testing.T) {
 	e := ClaudeCodeEntries()[0]
 	user := Target{File: "~/.claude/settings.json", Undo: "tokenhound hook uninstall --claude-code"}

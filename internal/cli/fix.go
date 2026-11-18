@@ -123,6 +123,7 @@ func (a *app) runFix(cmd *cobra.Command, ff fixFlags, args []string) error {
 	if err := writeOut(a.stdout, buf.Bytes()); err != nil {
 		return err
 	}
+	a.forgetSessionFinding(id)
 	if ff.open {
 		a.openRevoke(plan)
 	}

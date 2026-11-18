@@ -11,7 +11,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
 

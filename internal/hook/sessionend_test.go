@@ -11,7 +11,7 @@ import (
 	"testing"
 	"time"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 func boolPtr(b bool) *bool { return &b }

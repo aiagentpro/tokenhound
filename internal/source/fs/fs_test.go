@@ -14,7 +14,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/source"
 	"github.com/aiagentpro/tokenhound/internal/warnx"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // failFS fails to open the listed names with fs.ErrPermission.

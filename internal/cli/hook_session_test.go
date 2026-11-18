@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/hook"
 	"github.com/aiagentpro/tokenhound/internal/netx/netxtest"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
+	"github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // sessionNow is the clock of every session-end golden.

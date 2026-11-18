@@ -11,7 +11,9 @@ Thanks for helping. This guide covers what a pull request needs to be merged.
 - Report security problems privately, never in a public issue. See
   [SECURITY.md](SECURITY.md).
 
-See [docs/repo-layout.md](docs/repo-layout.md) for where code and files belong.
+See [docs/repo-layout.md](docs/repo-layout.md) for where code and files belong: public Go
+packages under `pkg/`, everything private under `internal/`, nothing at the root.
+
 ## Getting started
 
 You need Go 1.27 or later, git and GNU make (on Windows, use Git Bash).
@@ -132,6 +134,12 @@ covered automatically (and the gate fails if it renders no output from a Report 
 findings). Every output goes through `tools/testkeys/leakcheck`, which flags more of a
 key than its redacted form raw, JSON-escaped, URL-encoded or base64-encoded. New
 output kinds (alerts, archives, image sources) extend the harness corpus.
+
+## Translations
+
+README translations live in `docs/i18n/`. To fix or add one, follow
+[docs/i18n/README.md](docs/i18n/README.md). Translate prose only; keep commands, code
+and links as in the English README, which stays the source of truth.
 
 ## Licensing
 

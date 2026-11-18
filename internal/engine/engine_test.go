@@ -29,7 +29,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/suppress"
 	"github.com/aiagentpro/tokenhound/internal/verify"
 	"github.com/aiagentpro/tokenhound/internal/warnx"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 	regdata "github.com/aiagentpro/tokenhound/registry"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )

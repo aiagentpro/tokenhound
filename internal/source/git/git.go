@@ -20,7 +20,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/source"
 	fssource "github.com/aiagentpro/tokenhound/internal/source/fs"
 	"github.com/aiagentpro/tokenhound/internal/warnx"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // Adapter names.

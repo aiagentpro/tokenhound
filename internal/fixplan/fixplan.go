@@ -3,7 +3,7 @@ package fixplan
 import (
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/stagereg"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // FixPlanner is the fixplan stage interface. Plan sets only the Finding's FixPlan.

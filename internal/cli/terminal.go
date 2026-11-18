@@ -5,7 +5,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/aiagentpro/tokenhound/report"
+	"github.com/aiagentpro/tokenhound/pkg/report"
 )
 
 // termOpts decides the terminal summary options for the writer w (nil for a file):

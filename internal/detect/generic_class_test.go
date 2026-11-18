@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"testing"
 
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // TestGenericValueClass proves model.GenericValueClass, which fix plans use to purge

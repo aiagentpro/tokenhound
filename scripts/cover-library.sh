@@ -1,6 +1,6 @@
 #!/bin/sh
-# Library coverage gate: statement coverage of the public root package
-# (github.com/aiagentpro/tokenhound), counted over its own tests and the black-box
+# Library coverage gate: statement coverage of the public library package
+# (github.com/aiagentpro/tokenhound/pkg/tokenhound), counted over its own tests and the black-box
 # tests in tests/api, must be at least COVER_MIN percent (default 85).
 #
 # POSIX sh, so it runs on macOS, Linux and Windows (Git Bash). The profile is written
@@ -9,7 +9,7 @@ set -eu
 
 go=${GO:-go}
 min=${COVER_MIN:-85}
-pkg=github.com/aiagentpro/tokenhound
+pkg=github.com/aiagentpro/tokenhound/pkg/tokenhound
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 profile=$(mktemp)
@@ -17,7 +17,7 @@ trap 'rm -f "$profile"' EXIT
 trap 'exit 130' INT TERM
 
 cd "$root"
-"$go" test -count=1 -coverpkg="$pkg" -coverprofile="$profile" . ./tests/api/... >/dev/null || {
+"$go" test -count=1 -coverpkg="$pkg" -coverprofile="$profile" ./pkg/tokenhound ./tests/api/... >/dev/null || {
 	echo "cover-library: tests failed; coverage is not gated" >&2
 	exit 2
 }
@@ -27,8 +27,8 @@ if [ -z "$total" ]; then
 	exit 2
 fi
 if awk -v t="$total" -v m="$min" 'BEGIN { exit !(t + 0 >= m + 0) }'; then
-	echo "cover-library: root package coverage $total% (minimum $min%)"
+	echo "cover-library: library package coverage $total% (minimum $min%)"
 else
-	echo "cover-library: root package coverage $total% is below $min%" >&2
+	echo "cover-library: library package coverage $total% is below $min%" >&2
 	exit 1
 fi

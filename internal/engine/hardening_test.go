@@ -11,8 +11,8 @@ import (
 	"testing"
 
 	"github.com/aiagentpro/tokenhound/internal/engine"
-	"github.com/aiagentpro/tokenhound/model"
-	"github.com/aiagentpro/tokenhound/report"
+	"github.com/aiagentpro/tokenhound/pkg/model"
+	"github.com/aiagentpro/tokenhound/pkg/report"
 )
 
 // TestLeakCorpusHardening scans hostile inputs: truncated UTF-8, a long single line, a

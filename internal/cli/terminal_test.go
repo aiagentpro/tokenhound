@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // manyReport is a Report with n live findings, verification on and history scanned.

@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/gitx/gitxtest"
 	"github.com/aiagentpro/tokenhound/internal/netx/netxtest"
 	"github.com/aiagentpro/tokenhound/internal/registry"
+	"github.com/aiagentpro/tokenhound/pkg/tokenhound"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
 

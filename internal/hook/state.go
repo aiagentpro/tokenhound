@@ -14,8 +14,8 @@ import (
 	"unicode/utf16"
 	"unicode/utf8"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
 	iconfig "github.com/aiagentpro/tokenhound/internal/config"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // State files of the Claude Code session-end scan. They live in the user tier,

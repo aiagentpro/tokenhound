@@ -15,8 +15,8 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/mcpserver"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // skillPath is the shipped agent skill, relative to this package.

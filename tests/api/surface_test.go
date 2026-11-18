@@ -106,7 +106,7 @@ func exportedSurface(t *testing.T, dir string) (surface, undocumented []string) 
 // doc comment. The Go API is experimental until the semver gate; this golden makes
 // every change to it a visible, reviewed diff.
 func TestExportedSurface(t *testing.T) {
-	surface, undocumented := exportedSurface(t, filepath.Join("..", ".."))
+	surface, undocumented := exportedSurface(t, filepath.Join("..", "..", "pkg", "tokenhound"))
 	for _, u := range undocumented {
 		t.Errorf("no doc comment: %s", u)
 	}

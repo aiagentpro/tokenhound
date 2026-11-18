@@ -11,7 +11,7 @@ import (
 
 	"github.com/aiagentpro/tokenhound/internal/ignore"
 	"github.com/aiagentpro/tokenhound/internal/yamlschema"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // Ignore file names (docs/schema/ignore.v1.md).

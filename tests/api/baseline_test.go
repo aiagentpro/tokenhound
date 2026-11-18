@@ -7,9 +7,9 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/aiagentpro/tokenhound"
-	"github.com/aiagentpro/tokenhound/config"
 	"github.com/aiagentpro/tokenhound/internal/registry"
+	"github.com/aiagentpro/tokenhound/pkg/config"
+	"github.com/aiagentpro/tokenhound/pkg/tokenhound"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
 

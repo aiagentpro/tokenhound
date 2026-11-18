@@ -8,7 +8,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/netx"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/stagereg"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // Verifier is the verify stage interface. Verify turns a Candidate into a Finding: it

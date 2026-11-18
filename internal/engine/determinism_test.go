@@ -19,8 +19,8 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/engine"
 	"github.com/aiagentpro/tokenhound/internal/gitx/gitxtest"
 	"github.com/aiagentpro/tokenhound/internal/registry"
-	"github.com/aiagentpro/tokenhound/model"
-	"github.com/aiagentpro/tokenhound/report"
+	"github.com/aiagentpro/tokenhound/pkg/model"
+	"github.com/aiagentpro/tokenhound/pkg/report"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
 

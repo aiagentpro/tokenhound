@@ -15,7 +15,7 @@ import (
 
 	"github.com/aiagentpro/tokenhound/internal/engine"
 	"github.com/aiagentpro/tokenhound/internal/registry"
-	"github.com/aiagentpro/tokenhound/report"
+	"github.com/aiagentpro/tokenhound/pkg/report"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/leakcheck"
 )

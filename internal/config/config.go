@@ -50,7 +50,7 @@ import (
 	"github.com/aiagentpro/tokenhound/docs/schema"
 	"github.com/aiagentpro/tokenhound/internal/warnx"
 	"github.com/aiagentpro/tokenhound/internal/yamlschema"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // File names and limits.

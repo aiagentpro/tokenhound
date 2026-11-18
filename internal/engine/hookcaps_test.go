@@ -9,7 +9,7 @@ import (
 
 	"github.com/aiagentpro/tokenhound/internal/netx"
 	"github.com/aiagentpro/tokenhound/internal/netx/netxtest"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // TestProviderEnvVar: providers carry the registry's first env_vars entry.

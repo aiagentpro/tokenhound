@@ -9,7 +9,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	"github.com/aiagentpro/tokenhound/config"
+	"github.com/aiagentpro/tokenhound/pkg/config"
 )
 
 // Scan flags that override config.

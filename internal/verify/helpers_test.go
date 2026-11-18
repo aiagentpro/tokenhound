@@ -18,7 +18,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/ownership"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/secret"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 	regdata "github.com/aiagentpro/tokenhound/registry"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )

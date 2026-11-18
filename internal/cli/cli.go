@@ -16,10 +16,10 @@ import (
 	"github.com/spf13/cobra"
 	"golang.org/x/term"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/agenthook"
 	"github.com/aiagentpro/tokenhound/internal/browser"
 	"github.com/aiagentpro/tokenhound/internal/registry"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // Build metadata, injected at link time by GoReleaser through ldflags:

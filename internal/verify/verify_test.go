@@ -7,7 +7,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/ownership"
 	"github.com/aiagentpro/tokenhound/internal/secret"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 func TestOff(t *testing.T) {

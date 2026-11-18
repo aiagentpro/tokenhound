@@ -73,7 +73,7 @@ signing key. The release job `tag-signature` fails before anything is built or
 published unless the release tag resolves (directly, or through an annotated tag
 object) to the commit that triggered the release run, the GitHub-signed merge of the
 release pull request, and that commit has `verification.verified: true` in the GitHub
-API. `RELEASING.md` describes the whole chain.
+API. `docs/releasing.md` describes the whole chain.
 
 ### Binaries
 

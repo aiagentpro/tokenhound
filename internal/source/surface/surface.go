@@ -29,7 +29,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/source/fs"
 	"github.com/aiagentpro/tokenhound/internal/source/surface/parse"
 	"github.com/aiagentpro/tokenhound/internal/warnx"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // Name is the adapter name.

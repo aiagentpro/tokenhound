@@ -8,8 +8,8 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/registry"
+	"github.com/aiagentpro/tokenhound/pkg/tokenhound"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/leakcheck"
 )

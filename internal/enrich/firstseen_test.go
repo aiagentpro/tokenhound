@@ -5,7 +5,7 @@ import (
 	"time"
 
 	"github.com/aiagentpro/tokenhound/internal/ownership"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 var now = time.Date(2026, 11, 13, 12, 0, 0, 0, time.UTC)

@@ -420,6 +420,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The public Go packages moved under `pkg/`: the library is now imported as
+  `github.com/aiagentpro/tokenhound/pkg/tokenhound` (still package `tokenhound`), and
+  `model`, `report` and `config` as `pkg/model`, `pkg/report` and `pkg/config`. No Go
+  file sits at the module root. The CLI, the JSON Report and exit codes are unchanged.
+  See `docs/adr/0006-repository-layout.md`.
+- The GitHub Action source moved to `packaging/github-action/`, the release-please
+  files to `.github/`, and `RELEASING.md` to `docs/releasing.md`.
+- The README is a landing page with install, Action, hooks, MCP and skill setup; the
+  full CLI reference moved to `docs/cli.md` and the configuration reference to
+  `docs/configuration.md`. README translations in Simplified Chinese, Japanese,
+  Korean, Spanish, Brazilian Portuguese, German and French are in `docs/i18n/`, with a
+  docs index (`docs/README.md`) and `.github/SUPPORT.md`.
 - The `gha` format writes at most 10 annotations per level (GitHub's per-step limit)
   in Report order; when it leaves lines out, it ends with one
   `::notice title=TokenHound::<N> more annotations not shown ...` notice. Every

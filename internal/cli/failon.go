@@ -3,7 +3,7 @@ package cli
 import (
 	"slices"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // exitCode is ExitFindings when any unsuppressed finding of r has a status in

@@ -15,7 +15,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/source"
 	"github.com/aiagentpro/tokenhound/internal/source/surface"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 func write(t *testing.T, path, content string) {

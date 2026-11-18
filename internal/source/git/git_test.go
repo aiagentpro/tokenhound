@@ -10,7 +10,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/gitx/gitxtest"
 	"github.com/aiagentpro/tokenhound/internal/source"
 	fssource "github.com/aiagentpro/tokenhound/internal/source/fs"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 var day0 = time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)

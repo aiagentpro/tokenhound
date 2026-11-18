@@ -4,7 +4,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // ApplyFirstSeen sets FirstSeen and AgeDays on f from its commit Locations. It runs

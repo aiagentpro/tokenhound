@@ -8,7 +8,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/ignore"
 	"github.com/aiagentpro/tokenhound/internal/stagereg"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // Suppressor is the suppress stage interface. Only suppress sets the Finding's

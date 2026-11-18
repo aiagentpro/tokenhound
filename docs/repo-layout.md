@@ -1,27 +1,46 @@
 # Repository layout
 
-Where things live, and where new code goes. Follow this for every change.
+Where things live, and where new code goes. Follow this for every change. The
+decision behind it is [ADR 0006](adr/0006-repository-layout.md).
+
+```text
+tokenhound/
+├── cmd/tokenhound/      the CLI binary (main package)
+├── pkg/                 public Go packages (importable, documented)
+│   ├── tokenhound/      the library API: Scan, Options, Sources, FixPlan
+│   ├── model/           Finding, Report and the other shared types
+│   ├── report/          renderers: terminal, JSON, SARIF, gha, card, badge
+│   └── config/          tokenhound.yaml, user config and TOKENHOUND_* resolution
+├── internal/            everything private: pipeline stages, engine, CLI, hooks, MCP
+├── registry/            provider, surface and spend data (CC0) and its embed package
+├── skills/tokenhound/   the agent skill (SKILL.md)
+├── packaging/           distribution channels: npm, PyPI, Scoop, the GitHub Action
+├── docs/                user docs, ADRs, JSON schemas, threat model, translations
+├── tests/               black-box tests through the public API, hooks and the Action
+├── tools/               Go programs for development and CI (linters, gates)
+├── scripts/             POSIX shell scripts used by make and CI
+└── .github/             CI workflows, issue templates, release-please config
+```
 
 | Path | What it holds |
 | --- | --- |
-| `*.go` at the root | The public library API only (`package tokenhound`): `doc.go`, `options.go`, `scan.go`, `model.go` (type aliases). Nothing else; only the two white-box tests (`model_test.go`, `scan_internal_test.go`) and the godoc examples (`example_test.go`) sit beside them. |
 | `cmd/tokenhound/` | The `main` package: flag wiring only, delegates to `internal/cli`. |
-| `internal/` | Everything private: pipeline stages (`source`, `decode`, `detect`, `suppress`, `verify`, `enrich`, `grade`, `fixplan`), `engine`, `cli`, and helpers. New features land here. |
-| `model/`, `report/`, `config/` | Public packages with stable contracts (types, report rendering, config resolution). |
+| `pkg/tokenhound/` | The public library API (`package tokenhound`): `doc.go`, `options.go`, `scan.go`, `model.go` (type aliases of `pkg/model`), their white-box tests and the godoc examples (`example_test.go`). |
+| `pkg/model/`, `pkg/report/`, `pkg/config/` | Public packages with stable contracts (types, report rendering, config resolution). |
+| `internal/` | Everything private: pipeline stages (`source`, `decode`, `detect`, `suppress`, `verify`, `enrich`, `grade`, `fixplan`), `engine`, `cli`, `hook`, `githook`, `agenthook`, `mcpserver` and helpers. New features land here. |
 | `registry/` | CC0 data (providers, surfaces, spend) plus its embed package. |
-| `docs/` | Documentation, `adr/` decisions, `schema/` JSON schemas (including `bench-truth.v1.json`, the ground truth of the benchmark build described in `benchmark.md`), `data/` data files for generated docs (`badges.yaml`), `threat-model.md` and the maintainer checklist `security-setup.md`. |
+| `skills/tokenhound/` | The agent skill (`SKILL.md`), checked by `make skill-lint`. |
+| `docs/` | Documentation: `cli.md` and `configuration.md` (the reference), `adr/` decisions, `schema/` JSON schemas (including `bench-truth.v1.json`, the ground truth of the benchmark build described in `benchmark.md`), `data/` data files for generated docs (`badges.yaml`), `hooks/` hook guides, `i18n/` README translations, `threat-model.md`, the maintainer checklist `security-setup.md`, `releasing.md` (how releases are cut and verified) and this file. |
 | `tools/` | Go programs used for development and CI (linters, gates, test-key generator), including the release helpers `workflowcheck` (pinned actions, least-privilege permissions, no npm token outside `npm-bootstrap.yml`, no PyPI token anywhere), `changelogrelease` (cut and print CHANGELOG.md sections), `releasecredits` (registry contributor credits), `scoopmanifest` (Scoop manifest from `checksums.txt`), `channelcheck` (Homebrew cask and Scoop manifest against a `dist/`) and `threatmodelcheck` (every test, job, lint rule and file `docs/threat-model.md` cites exists), with their shared code in `tools/internal/channel`. Tap and bucket tokens are allowed only in the `tap-publish` job of `release.yml`. |
 | `packaging/npm/` | npm packaging (Node, no dependencies): `build.mjs` (seven packages from a release's verified archives), `publish.mjs` (publish order, re-run skip, backport tag, name bootstrap), `lib.mjs`, `templates/`, the main package source `tokenhound/` (launcher `bin/tokenhound.js` and README) and `test/` (`node --test`). Built packages go to `bin/npm/`. |
 | `packaging/pypi/` | PyPI packaging (Python stdlib only, no build backend): `build_wheels.py` (eight `py3-none` platform wheels from a release's verified archives), the launcher package `tokenhound/` (`__main__.py`, `__init__.py`, `README.md` used as the PyPI description) and `tests/` (`python3 -m unittest`, with a fake binary under `tests/testdata/`). `requirements-tools.txt` pins `twine` and `check-wheel-contents` for the release checks (Dependabot updates it). Built wheels go to `bin/pypi/`. |
 | `packaging/scoop/` | The Scoop manifest template `tokenhound.json.tmpl`, rendered by `tools/scoopmanifest`. The Homebrew cask is rendered by GoReleaser (`homebrew_casks` in `.goreleaser.yaml`) to `dist/homebrew/Casks/tokenhound.rb`. |
+| `packaging/github-action/` | The GitHub Action (`aiagentpro/tokenhound-action`): `action.yml`, bash scripts in `scripts/`, README, LICENSE and its own self-test workflow. Copied to the root of the Action repository, because GitHub Marketplace needs `action.yml` at a repository root. It is a distribution channel, not this repository's automation, so it is not under `.github/`; its nested `.github/` never runs here. |
 | `scripts/` | Shell scripts only (`lint-selftest.sh`, `fuzz.sh`, `cover-library.sh`, `reproducible-build.sh`, `reproducible-build-selftest.sh`, `npm-e2e.sh`, `pypi-e2e.sh`, `tap-publish.sh`, `tap-publish-selftest.sh`, `tag-signature.sh`, `tag-signature-selftest.sh`, `tool-pins.sh`, `tool-pins-selftest.sh`, `go-install-check.sh`, `no-benchmark-tag.sh`, `no-benchmark-tag-selftest.sh`). |
-| `action/` | The GitHub Action (`aiagentpro/tokenhound-action`): `action.yml`, bash scripts in `scripts/`, README, LICENSE and its own self-test workflow. Staged here and copied to the root of the Action repository; outside the Go build, and its nested `.github/` never runs in this repository. |
-| `tests/` | Black-box tests that use only the public API (`tests/api`), the Action scripts (`tests/action`), plus future end-to-end suites. |
+| `tests/` | Black-box tests that use only the public API (`tests/api`), the Action scripts (`tests/action`), the hooks (`tests/githook`, `tests/claudehook`) and the schemas (`tests/schema`). |
 | `testdata/` | Fixtures and goldens live inside the package that uses them, never at the root. |
-| `.github/` | Workflows (`ci.yml`, `codeql.yml`, `scorecard.yml`, `release.yml`, `npm-bootstrap.yml`), templates, Dependabot. |
-| `.pre-commit-hooks.yaml` | The pre-commit framework manifest (`tokenhound`, `tokenhound-pre-push`); fixed commands only, no logic. |
-| `.goreleaser.yaml`, `release-please-config.json`, `.release-please-manifest.json` | The release chain: GoReleaser build, SBOM and signing config, and release-please config and version manifest. See `RELEASING.md`. |
-| `RELEASING.md` | How releases are cut, maintainer setup and how to verify a release. |
+| `.github/` | Workflows (`ci.yml`, `codeql.yml`, `scorecard.yml`, `release.yml`, `npm-bootstrap.yml`), issue and pull request templates, `CODEOWNERS`, `SUPPORT.md`, Dependabot, and the release-please files `release-please-config.json` and `.release-please-manifest.json`. |
+| Root files | Only what GitHub, Go and package tooling expect at the root: `README.md`, `LICENSE`, `NOTICE`, `CHANGELOG.md`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `GOVERNANCE.md`, `MAINTAINERS.md`, `go.mod`, `go.sum`, `Makefile`, `.golangci.yml`, `.goreleaser.yaml`, `.pre-commit-hooks.yaml` (the pre-commit framework reads it from the root) and `server.json` (the MCP registry manifest). |
 
 Benchmark build: code that exists only in `go build -tags benchmark` lives in files named
 `*_benchmark.go` with `//go:build benchmark`, each paired with a `*_release.go` no-op
@@ -30,6 +49,6 @@ under `//go:build !benchmark` (`internal/netx/transport_*`, `internal/verify/ben
 the CLI and verify setup) holds only benchmark-tagged code. Tests of the real verify transport carry
 `//go:build !benchmark`. See `docs/benchmark.md`.
 
-Rules: no new Go files at the root unless they extend the public API; build output goes
-to `bin/`; generated files (coverage, dist) are never committed; planning documents
-never enter this repository.
+Rules: no `.go` file at the module root; a new public package goes under `pkg/` and
+everything else under `internal/`; build output goes to `bin/`; generated files
+(coverage, dist) are never committed; planning documents never enter this repository.

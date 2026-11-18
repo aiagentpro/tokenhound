@@ -11,8 +11,8 @@ import (
 
 	"github.com/spf13/cobra"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/gitx"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // Text of the bare command outside a git repository.

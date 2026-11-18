@@ -15,7 +15,7 @@ import (
 	"testing"
 
 	"github.com/aiagentpro/tokenhound/internal/warnx"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 const benchKey = "sk-bench-TOKENHOUNDTEST-0123456789abcdefghij"

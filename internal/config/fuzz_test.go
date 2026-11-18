@@ -8,7 +8,7 @@ import (
 	"testing"
 
 	"github.com/aiagentpro/tokenhound/internal/ignore"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // FuzzParse feeds arbitrary bytes to the config loader as the project file (and as

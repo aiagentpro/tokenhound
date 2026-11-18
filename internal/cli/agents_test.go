@@ -13,8 +13,8 @@ import (
 	"testing"
 	"time"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/gitx/gitxtest"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // isolateMachine gives the test a fake home (HOME, USERPROFILE and APPDATA) and a

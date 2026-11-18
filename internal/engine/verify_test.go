@@ -13,7 +13,7 @@ import (
 
 	"github.com/aiagentpro/tokenhound/internal/netx"
 	"github.com/aiagentpro/tokenhound/internal/netx/netxtest"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // liveConfig returns a Config that verifies through a TLS server answering for

@@ -15,7 +15,7 @@ import (
 // package's tests.
 func validateSARIF(t *testing.T, s string) {
 	t.Helper()
-	data, err := os.ReadFile(filepath.Join("..", "..", "report", "testdata", "sarif-schema-2.1.0.json"))
+	data, err := os.ReadFile(filepath.Join("..", "..", "pkg", "report", "testdata", "sarif-schema-2.1.0.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

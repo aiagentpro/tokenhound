@@ -16,7 +16,7 @@ import (
 	"time"
 
 	"github.com/aiagentpro/tokenhound/docs/schema"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // env is a fake environment.
@@ -774,7 +774,7 @@ func TestImports(t *testing.T) {
 		t.Fatal(err)
 	}
 	allowed := []string{
-		"github.com/aiagentpro/tokenhound/model",
+		"github.com/aiagentpro/tokenhound/pkg/model",
 		"github.com/aiagentpro/tokenhound/internal/warnx",
 		"github.com/aiagentpro/tokenhound/internal/yamlschema",
 		"github.com/aiagentpro/tokenhound/internal/ignore",

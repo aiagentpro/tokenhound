@@ -10,8 +10,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/netx/netxtest"
+	"github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // hookPayload is a Claude Code PreToolUse payload for tool with input.

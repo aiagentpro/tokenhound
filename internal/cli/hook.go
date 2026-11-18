@@ -6,9 +6,9 @@ import (
 
 	"github.com/spf13/cobra"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
-	"github.com/aiagentpro/tokenhound/config"
 	"github.com/aiagentpro/tokenhound/internal/hook"
+	"github.com/aiagentpro/tokenhound/pkg/config"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // hookVerb is the parent verb of the agent hook commands.

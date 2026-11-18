@@ -1,6 +1,6 @@
 package detect
 
-import "github.com/aiagentpro/tokenhound/model"
+import "github.com/aiagentpro/tokenhound/pkg/model"
 
 // Confidence levels as integers: the rule table of docs/detection.md adds and clamps
 // them.

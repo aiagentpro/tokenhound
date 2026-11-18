@@ -1,6 +1,6 @@
 package registry
 
-import "github.com/aiagentpro/tokenhound/model"
+import "github.com/aiagentpro/tokenhound/pkg/model"
 
 // Warning codes and detail codes. Warnings carry codes and a location only (AD-3): no
 // error text and no file content.

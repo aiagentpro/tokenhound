@@ -11,7 +11,7 @@ const sample = `ok  	github.com/aiagentpro/tokenhound/internal/engine	1.2s	cover
 ok  	github.com/aiagentpro/tokenhound/internal/source/surface	(cached)	coverage: 84.9% of statements
 ?   	github.com/aiagentpro/tokenhound/internal/source/empty	[no test files]
 ok  	github.com/aiagentpro/tokenhound/internal/secret	0.3s	coverage: [no statements]
-ok  	github.com/aiagentpro/tokenhound/config	0.2s	coverage: 85.0% of statements
+ok  	github.com/aiagentpro/tokenhound/pkg/config	0.2s	coverage: 85.0% of statements
 `
 
 func TestParseAndReport(t *testing.T) {

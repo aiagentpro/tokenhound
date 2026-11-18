@@ -45,6 +45,7 @@ func (a *app) reportCmd() *cobra.Command {
 	f.StringVar(&from, flagFrom, "", "render this saved JSON Report (- for standard input) instead of scanning")
 	a.addScanFlags(f, true)
 	a.addNewOnlyFlag(f)
+	a.addProjectFileFlags(f)
 	a.addCardLabelFlag(f)
 	return cmd
 }

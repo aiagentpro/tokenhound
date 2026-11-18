@@ -1,0 +1,3 @@
+Moved .git/hooks/pre-push to .git/hooks/pre-push.tokenhound-chained: it still runs first.
+Wrote .git/hooks/pre-push: runs your hook, then tokenhound scan --pre-push.
+Undo: tokenhound hook uninstall --pre-push

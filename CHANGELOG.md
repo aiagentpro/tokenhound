@@ -249,9 +249,116 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registered format, the terminal modes, `report --from`, `fix`, the baseline file and
   the debug log over the full generated corpus with the shared `tools/testkeys/leakcheck`
   checker (raw, JSON-escaped, URL-encoded and base64 forms).
+- `tokenhound hook run --agent claude-code`: a Claude Code PreToolUse hook that scans
+  only the proposed content (Bash command, Write content, Edit and MultiEdit new
+  strings, NotebookEdit new source, every string value of an MCP tool's input) and
+  answers in Claude Code's hook protocol. One shared policy in `internal/hook`
+  (`hook.mode: block` by default) blocks live and high-confidence unverified keys and
+  warns on dead and lower-confidence keys; a warning never grants permission.
+  Verification stops after 3 s (`unknown` / `deadline`); internal failures follow
+  `hook.on_error` (`warn-allow` by default) and show only a warning code. Inline
+  `tokenhound:allow` in proposed content is not honoured; project `hook.*` keys are
+  ignored with `untrusted_config_key`. See `docs/hooks/policy.md`.
+- Library: `VerifyOptions.Deadline`, `Options.NoInlineAllow` and
+  `Source.WithTargetID` for Reader sources; status reason `deadline`.
+- Report: `providers.<id>.env_var`, the provider's conventional environment variable
+  from the registry's `env_vars` (additive to schema v1).
+- `tokenhound mcp`: a stdio Model Context Protocol server (official Go SDK v1.8.0) with
+  exactly four tools, `scan`, `verify_status`, `fix_plan` and `report` (json, sarif,
+  badge, card as a PNG image), each with JSON input and output schemas. Results carry
+  only redacted keys, locations, ids, counts and dollars; scans stay inside the
+  client's roots (or the working directory); the last Report of each session lives in
+  memory only; a second concurrent scan returns `scan_in_progress` and a cancelled scan
+  keeps the previous results. `--config` and `--no-verify` apply to every scan. Install
+  snippets for Claude Code, Codex, Cursor, Claude Desktop and VS Code are in
+  `docs/mcp.md`; `server.json` is the MCP registry manifest. `make leak-test` covers
+  every tool output, progress notification and the debug log (`TestLeakMCP`).
+- The GitHub Action (`aiagentpro/tokenhound-action`, staged in `action/`): a composite
+  action with bash, jq and gh scripts that downloads the pinned release, verifies
+  `checksums.txt` with `cosign verify-blob` against the release workflow identity and
+  the archive's sha256 before running it, scans `--since <base sha>` with the base
+  branch `tokenhound.yaml`, ignore file and baseline, prints annotations, uploads SARIF
+  (category `tokenhound`, SHA-pinned `upload-sarif`), keeps one PR comment up to date
+  by its hidden marker (new findings, the binary's quiet headline, the baselined count
+  and a note when a config file changed in the PR) and falls back to the job summary
+  with one warning for fork PRs or missing permissions. Outputs `grade`, `live-count`,
+  `new-count`, `dollars-at-risk-per-day` and `report-dir`. Black-box tests in
+  `tests/action` (part of `make leak-test`).
+- `--project-config <file>` (same as `--config`; both is a usage error), and on `scan`,
+  `report` and the bare command `--ignore-file <file>` and `--baseline <file>`, which
+  replace the project ignore file and the baseline file. Library:
+  `config.Input.IgnoreFile` and `config.Input.BaselineFile`.
+- `meta.path_prefix` in the Report (additive to schema v1): the scan root relative to
+  its git top level. `gha` `file=` and SARIF artifact URIs of file locations join it,
+  so a scan of a subdirectory annotates repository paths, also through
+  `report --from`.
+- Agent skill `skills/tokenhound/SKILL.md` (Agent Skills format): tells a coding agent
+  to call the TokenHound MCP tools (else `tokenhound` on PATH, else `npx tokenhound`,
+  always with `--format json`) instead of opening secret files, report findings by
+  headline and status with redacted keys only, walk each live key through its fix plan,
+  ask before any `git filter-repo`, never revoke, and re-scan to confirm the key is
+  dead. Install for Claude Code, Codex and Cursor in `docs/skill.md`. `make skill-lint`
+  checks its commands, flags and MCP tools against the binary and bans dashes,
+  non-ASCII and key material; `make leak-test` runs its CLI commands on a fixture
+  (`TestLeakSkillTranscript`).
+- `tokenhound hook install|uninstall --claude-code` adds TokenHound's PreToolUse hook
+  (matcher `Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*`, command
+  `<tokenhound> hook run --agent claude-code`) to `~/.claude/settings.json`, or with
+  `--project` to the repository's `.claude/settings.json`. Settings are edited through
+  an order-preserving JSON tree: every other key, hook and literal keeps its bytes,
+  indent and line endings, the write is atomic and symlink-aware, a repeat install
+  changes nothing, a stale TokenHound command is updated in place, and uninstall
+  removes only TokenHound's hooks so the file returns to its pre-install bytes. The
+  hook runs the absolute path of the running binary, or `tokenhound` from PATH when the
+  binary sits in an npx, uvx, pipx or `go run` cache; `--command` overrides. A settings
+  file that is not valid JSON, or no Claude Code on the machine (unless `--force`),
+  exits 2 without changing anything. See `docs/hooks/claude-code.md`. `hook run` gains
+  a hidden `--include-test-keys` for end-to-end tests with generated keys.
+- Session-end scan: `tokenhound hook install --claude-code` also adds a matcherless
+  `SessionEnd` hook (`<tokenhound> hook run --agent claude-code --event session-end`,
+  `"timeout": 10`); `--no-session-scan` leaves it out and uninstall removes both.
+  `hook run --event session-end` scans only `~/.claude/settings.json`,
+  `~/.claude/settings.local.json`, `~/.claude.json`, the session cwd's
+  `.claude/settings*.json` and the session's transcript under `~/.claude/projects/`,
+  prints keys new since the last run in at most two stderr lines, and records them,
+  redacted, in `<user config dir>/tokenhound/state/` (`claude-code-baseline.json` in
+  baseline v1 format, `last-session-findings.json`). Bare `tokenhound` and
+  `tokenhound agents` add "N new keys found after your last Claude Code session" to
+  the meta line until the keys are fixed (`tokenhound fix <id>`) or gone. The run
+  reads only user-tier config, returns within 5 seconds and always exits 0; new
+  config key `hook.session_scan` (default true, user tier only). See
+  `docs/hooks/claude-code.md` and `docs/adr/0005-claude-code-session-end-hook.md`.
+- Library: `tokenhound.SurfaceFiles(surface, files...)` scans exactly the given files
+  with a registry surface's parser and fields; `HookOptions.SessionScan`;
+  `config.Input.UserOnly` resolves configuration without any project tier.
 
 ### Changed
 
+- The `gha` format writes at most 10 annotations per level (GitHub's per-step limit)
+  in Report order; when it leaves lines out, it ends with one
+  `::notice title=TokenHound::<N> more annotations not shown ...` notice. Every
+  finding stays in SARIF and JSON.
+
+- `tokenhound hook install|uninstall --pre-commit|--pre-push` installs git hooks that
+  run `tokenhound scan --staged` before each commit and `tokenhound scan --pre-push`
+  before each push. Single owner: the hook is written to the repository's hooks
+  directory (the common dir in a linked worktree) only when no manager owns the hooks;
+  with Husky, lefthook, the pre-commit framework or any `core.hooksPath`, nothing is
+  written and the manager's snippet is printed. An existing hook is chained through
+  `<hook>.tokenhound-chained` and restored byte for byte on uninstall. Without
+  `tokenhound` on `PATH` the hook prints one line and exits 0. See `docs/hooks/`.
+- `scan --pre-push` scans only the commits being pushed, from git's pre-push lines on
+  standard input or `PRE_COMMIT_FROM_REF`/`PRE_COMMIT_TO_REF`; invalid input exits 2.
+- `.pre-commit-hooks.yaml` with the `tokenhound` and `tokenhound-pre-push` hooks.
+- Library (additive): `HistoryOptions.Until` (the tip commit) and
+  `HistoryOptions.ExcludeRemotes` (leave out commits reachable from `refs/remotes/*`).
+
+### Changed
+
+- `--staged` on `scan`, `baseline`, `fix` and `report` now scans only the staged changes (plus
+  history with `--history` or `--since`), not the working tree, and reads the index in
+  `GIT_INDEX_FILE` when git sets it for a hook. The bare `tokenhound` command is
+  unchanged.
 - The terminal summary follows the EXPERIENCE.md layout: meta line, blank line, the
   headline, rows and `Why`/`Next` sections indented two spaces and separated by blank
   lines, dollars right-aligned, the partial-results banner first, and thousands

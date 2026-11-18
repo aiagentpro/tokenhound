@@ -25,14 +25,15 @@ func init() { source.Register(Name, New) }
 // ErrNoReader is returned for a spec without a reader.
 var ErrNoReader = errors.New("stdin source: no reader")
 
-// Target is the target of every stream.
+// Target is the target of a stream without a TargetID.
 var Target = model.Target{Kind: model.TargetStdin, ID: "stdin", Visibility: model.VisibilityUnknown}
 
 // Source reads one stream.
 type Source struct {
-	r     io.Reader
-	name  string
-	limit int64
+	r      io.Reader
+	name   string
+	limit  int64
+	target model.Target
 }
 
 // New returns the stream source for spec.Reader, named spec.Name ("-" when empty).
@@ -44,14 +45,18 @@ func New(spec source.Spec) (source.Source, error) {
 	if name == "" {
 		name = DisplayName
 	}
-	return &Source{r: spec.Reader, name: name, limit: spec.Limit()}, nil
+	target := Target
+	if spec.TargetID != "" {
+		target.ID = spec.TargetID
+	}
+	return &Source{r: spec.Reader, name: name, limit: spec.Limit(), target: target}, nil
 }
 
 // Name returns the display name.
 func (s *Source) Name() string { return s.name }
 
-// Target returns the stdin target.
-func (s *Source) Target() model.Target { return Target }
+// Target returns the stdin target, with the spec's TargetID when set.
+func (s *Source) Target() model.Target { return s.target }
 
 type result struct {
 	data     []byte
@@ -89,7 +94,7 @@ func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn
 		return nil
 	}
 	ok := emit(candidate.Chunk{
-		Location: model.Location{Target: Target, Kind: model.LocationStdin, Path: s.name},
+		Location: model.Location{Target: s.target, Kind: model.LocationStdin, Path: s.name},
 		Data:     res.data,
 	})
 	if !ok {

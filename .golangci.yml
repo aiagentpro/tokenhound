@@ -73,6 +73,7 @@ linters:
             - "!**/internal/enrich/**"
             - "!**/internal/grade/**"
             - "!**/internal/fixplan/**"
+            - "!**/internal/agenthook/**"
           deny:
             - pkg: github.com/aiagentpro/tokenhound/internal/source
               desc: "[AD-1] only internal/engine imports stage packages"
@@ -90,6 +91,33 @@ linters:
               desc: "[AD-1] only internal/engine imports stage packages"
             - pkg: github.com/aiagentpro/tokenhound/internal/fixplan
               desc: "[AD-1] only internal/engine imports stage packages"
+        # AD-1: internal/agenthook resolves the Claude Code surface paths (to detect an
+        # install) with internal/source/surface; every other stage stays out of reach.
+        # In lax mode the longest match wins, so the surface allow beats the source deny.
+        agenthook-imports-only-surface:
+          list-mode: lax
+          files: ["**/internal/agenthook/**"]
+          allow:
+            - github.com/aiagentpro/tokenhound/internal/source/surface
+          deny:
+            - pkg: github.com/aiagentpro/tokenhound/internal/engine
+              desc: "[AD-1] agenthook imports no stage but internal/source/surface"
+            - pkg: github.com/aiagentpro/tokenhound/internal/source
+              desc: "[AD-1] agenthook imports no stage but internal/source/surface"
+            - pkg: github.com/aiagentpro/tokenhound/internal/decode
+              desc: "[AD-1] agenthook imports no stage but internal/source/surface"
+            - pkg: github.com/aiagentpro/tokenhound/internal/detect
+              desc: "[AD-1] agenthook imports no stage but internal/source/surface"
+            - pkg: github.com/aiagentpro/tokenhound/internal/suppress
+              desc: "[AD-1] agenthook imports no stage but internal/source/surface"
+            - pkg: github.com/aiagentpro/tokenhound/internal/verify
+              desc: "[AD-1] agenthook imports no stage but internal/source/surface"
+            - pkg: github.com/aiagentpro/tokenhound/internal/enrich
+              desc: "[AD-1] agenthook imports no stage but internal/source/surface"
+            - pkg: github.com/aiagentpro/tokenhound/internal/grade
+              desc: "[AD-1] agenthook imports no stage but internal/source/surface"
+            - pkg: github.com/aiagentpro/tokenhound/internal/fixplan
+              desc: "[AD-1] agenthook imports no stage but internal/source/surface"
         # AD-1: stages never import each other, nor the engine.
         stage-source:
           files: ["**/internal/source/**"]
@@ -254,6 +282,7 @@ linters:
             - "**/internal/cli/**"
             - "**/internal/candidate/**"
             - "**/internal/hook/**"
+            - "**/internal/githook/**"
             - "**/internal/mcpserver/**"
             - "**/internal/secret/**"
             - "**/internal/warnx/**"
@@ -374,6 +403,10 @@ linters:
         linters: [forbidigo]
         text: "AD-7 "
       - path: ^(internal/gitx|internal/browser|tools)/
+        linters: [forbidigo]
+        text: "AD-14 exec"
+      # The Action black-box tests run the bash scripts and a built binary.
+      - path: ^tests/action/
         linters: [forbidigo]
         text: "AD-14 exec"
       - path: ^internal/warnx/

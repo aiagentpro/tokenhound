@@ -1,0 +1,2 @@
+Husky manages this repo's git hooks. Add this line to .husky/pre-push:
+tokenhound scan --pre-push

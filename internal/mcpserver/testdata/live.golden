@@ -1,0 +1,356 @@
+=== scan (error: false)
+--- text
+1 live key, $28,800 a day at risk, grade F
+1. LIVE OpenAI sk-pro...TEST (56), $28,800 a day, app.env:1, id th_676a05fa4d1c9bb1
+Next: call fix_plan with an id for the steps to contain a key.
+--- structured
+{
+  "baselined": 0,
+  "dead": 0,
+  "dollars_at_risk_per_day": 28800,
+  "findings": [
+    {
+      "confidence": "high",
+      "dollars_per_day": 28800,
+      "first_location": "app.env:1",
+      "id": "th_676a05fa4d1c9bb1",
+      "provider": "openai",
+      "redacted": "sk-pro...TEST (56)",
+      "status": "live"
+    }
+  ],
+  "grade": "F",
+  "grade_reasons": [
+    "live_over_threshold: In repo repo: 1 live key, $28,800.00 a day at risk, at or over the $500.00 threshold."
+  ],
+  "headline": "1 live key, $28,800 a day at risk, grade F",
+  "live": 1,
+  "partial": false,
+  "suppressed": 0,
+  "unverified": 0,
+  "warnings": []
+}
+=== verify_status (error: false)
+--- text
+1 live key, $28,800 a day at risk, grade F
+1. th_676a05fa4d1c9bb1 live
+--- structured
+{
+  "findings": [
+    {
+      "id": "th_676a05fa4d1c9bb1",
+      "status": "live",
+      "status_reason": "",
+      "verified": true
+    }
+  ]
+}
+=== fix_plan (error: false)
+--- text
+LIVE  OpenAI  sk-pro...TEST (56)  $28,800/day
+How: 2,000,000 tokens/min x $10 per 1,000,000 tokens x 1,440 = $28,800/day (tier-2, assumed tier)
+
+1. Revoke the key
+   Revoke the key now, before anything else. TokenHound never revokes keys itself.
+   https://platform.openai.com/api-keys
+
+2. Replace the key everywhere it is used
+   Create a new key and update every location below.
+   Store it in OPENAI_API_KEY.
+   - app.env:1
+
+3. Check usage for abuse
+   Look for usage you do not recognize since the key was first exposed.
+   https://platform.openai.com/usage
+
+4. Replace the raw key with a ScopeKeeper credential
+   Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.
+   https://github.com/aiagentpro/scopekeeper
+--- structured
+{
+  "id": "th_676a05fa4d1c9bb1",
+  "provider": "openai",
+  "redacted": "sk-pro...TEST (56)",
+  "status": "live",
+  "steps": [
+    {
+      "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+      "kind": "revoke",
+      "n": 1,
+      "title": "Revoke the key",
+      "url": "https://platform.openai.com/api-keys"
+    },
+    {
+      "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+      "kind": "replace",
+      "locations": [
+        "app.env:1"
+      ],
+      "n": 2,
+      "title": "Replace the key everywhere it is used"
+    },
+    {
+      "detail": "Look for usage you do not recognize since the key was first exposed.",
+      "kind": "check_usage",
+      "n": 3,
+      "title": "Check usage for abuse",
+      "url": "https://platform.openai.com/usage"
+    },
+    {
+      "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+      "kind": "scopekeeper",
+      "n": 4,
+      "title": "Replace the raw key with a ScopeKeeper credential",
+      "url": "https://github.com/aiagentpro/scopekeeper"
+    }
+  ]
+}
+=== report json (error: false)
+--- text
+{
+  "meta": {
+    "schema_version": 1,
+    "tool_version": "1.2.3",
+    "registry_snapshot": "2026.11.17",
+    "generated_at": "1970-01-01T00:00:00Z",
+    "duration_ms": 0,
+    "files_scanned": 2,
+    "verification": "on"
+  },
+  "targets": [
+    {
+      "kind": "repo",
+      "id": "repo",
+      "visibility": "unknown"
+    }
+  ],
+  "providers": {
+    "generic": {
+      "name": "Generic"
+    },
+    "openai": {
+      "name": "OpenAI",
+      "revoke_url": "https://platform.openai.com/api-keys",
+      "rotate_doc": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
+      "verify_host": "api.openai.com",
+      "verify_note": "read-only GET call to api.openai.com (models)",
+      "env_var": "OPENAI_API_KEY"
+    }
+  },
+  "detectors": {
+    "generic.high-entropy": {
+      "provider": "generic",
+      "name": "high-entropy"
+    },
+    "openai.project-key": {
+      "provider": "openai",
+      "name": "project-key"
+    }
+  },
+  "findings": [
+    {
+      "id": "th_676a05fa4d1c9bb1",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "app.env",
+          "line": 1,
+          "column": 16
+        }
+      ],
+      "suppressed": false,
+      "status": "live",
+      "verified": true,
+      "verify_evidence": {
+        "org": "org-live"
+      },
+      "tier": "tier-2",
+      "org": "org-live",
+      "dollars_at_risk_per_day": 28800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 2000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 10.00,
+        "price_unit_size": 1000000,
+        "model": "gpt-5",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.openai.com/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "app.env",
+                "line": 1,
+                "column": 16
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.openai.com/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    }
+  ],
+  "warnings": [],
+  "grades": [
+    {
+      "target": {
+        "kind": "repo",
+        "id": "repo",
+        "visibility": "unknown"
+      },
+      "grade": "F",
+      "reasons": [
+        "live_over_threshold: 1 live key, $28,800.00 a day at risk, at or over the $500.00 threshold."
+      ]
+    }
+  ],
+  "grade": "F",
+  "grade_reasons": [
+    "live_over_threshold: In repo repo: 1 live key, $28,800.00 a day at risk, at or over the $500.00 threshold."
+  ]
+}
+--- structured
+{
+  "bytes": 4208,
+  "format": "json",
+  "mime_type": "application/json"
+}
+=== report sarif (error: false)
+--- text
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "TokenHound",
+          "version": "1.2.3",
+          "informationUri": "https://github.com/aiagentpro/tokenhound",
+          "rules": [
+            {
+              "id": "openai.project-key",
+              "name": "project-key",
+              "shortDescription": {
+                "text": "OpenAI key (project-key)"
+              },
+              "helpUri": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
+              "help": {
+                "text": "Revoke: https://platform.openai.com/api-keys\nRotate: https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety"
+              }
+            }
+          ]
+        }
+      },
+      "automationDetails": {
+        "id": "tokenhound/repo/repo/"
+      },
+      "results": [
+        {
+          "ruleId": "openai.project-key",
+          "ruleIndex": 0,
+          "level": "error",
+          "message": {
+            "text": "Live OpenAI key ($28,800/day at risk): sk-pro...TEST (56)"
+          },
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {
+                  "uri": "app.env",
+                  "uriBaseId": "%SRCROOT%"
+                },
+                "region": {
+                  "startLine": 1,
+                  "startColumn": 16
+                }
+              }
+            }
+          ],
+          "partialFingerprints": {
+            "tokenhound/v1": "th_676a05fa4d1c9bb1"
+          },
+          "properties": {
+            "finding_id": "th_676a05fa4d1c9bb1",
+            "status": "live",
+            "confidence": "high",
+            "dollars_at_risk_per_day": 28800.00
+          }
+        }
+      ]
+    }
+  ]
+}
+--- structured
+{
+  "bytes": 1901,
+  "format": "sarif",
+  "mime_type": "application/sarif+json"
+}
+=== report badge (error: false)
+--- text
+<svg xmlns="http://www.w3.org/2000/svg" width="134" height="20" role="img" aria-label="tokenhound: F &#183; 1 live"><title>1 live key, $28,800 a day at risk, grade F</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="134" height="20" rx="4" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="75" height="20" fill="#555"/><rect x="75" width="59" height="20" fill="#E5484D"/><rect width="134" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110"><text aria-hidden="true" x="375" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="650">tokenhound</text><text x="375" y="140" transform="scale(.1)" fill="#fff" textLength="650">tokenhound</text><text aria-hidden="true" x="1045" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="490">F &#183; 1 live</text><text x="1045" y="140" transform="scale(.1)" fill="#fff" textLength="490">F &#183; 1 live</text></g></svg>
+--- structured
+{
+  "bytes": 1168,
+  "format": "badge",
+  "mime_type": "image/svg+xml"
+}
+=== report card (error: false)
+--- image image/png
+--- text
+1 live key, $28,800 a day at risk, grade F
+--- structured
+{
+  "bytes": 52431,
+  "format": "card",
+  "mime_type": "image/png"
+}

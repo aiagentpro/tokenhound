@@ -1,0 +1,2 @@
+Removed .git/hooks/pre-push: tokenhound no longer runs before each push.
+Restored .git/hooks/pre-push from .git/hooks/pre-push.tokenhound-chained: your hook runs as before.

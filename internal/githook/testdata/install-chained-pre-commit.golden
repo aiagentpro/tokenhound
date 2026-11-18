@@ -1,0 +1,3 @@
+Moved .git/hooks/pre-commit to .git/hooks/pre-commit.tokenhound-chained: it still runs first.
+Wrote .git/hooks/pre-commit: runs your hook, then tokenhound scan --staged.
+Undo: tokenhound hook uninstall --pre-commit

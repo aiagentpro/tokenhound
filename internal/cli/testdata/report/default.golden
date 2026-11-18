@@ -38,7 +38,8 @@ TokenHound 1.2.3  registry 2026.11.17  scanned fixture-repo (1 file) in 0.0s
       "revoke_url": "https://platform.openai.com/api-keys",
       "rotate_doc": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
       "verify_host": "api.openai.com",
-      "verify_note": "read-only GET call to api.openai.com (models)"
+      "verify_note": "read-only GET call to api.openai.com (models)",
+      "env_var": "OPENAI_API_KEY"
     }
   },
   "detectors": {

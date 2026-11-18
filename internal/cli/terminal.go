@@ -15,12 +15,13 @@ import (
 // invocation's arguments, except for a Report read with report --from. The reporter itself reads no environment.
 func (a *app) termOpts(w io.Writer) report.TerminalOptions {
 	o := report.TerminalOptions{
-		Width:      report.DefaultWidth,
-		All:        a.scan.all,
-		Quiet:      a.flags.quiet,
-		Plain:      a.flags.plain || a.githubActions(),
-		NotScanned: a.notScanned,
-		NewOnly:    a.opts.FailOn.NewOnly,
+		Width:       report.DefaultWidth,
+		All:         a.scan.all,
+		Quiet:       a.flags.quiet,
+		Plain:       a.flags.plain || a.githubActions(),
+		NotScanned:  a.notScanned,
+		NewOnly:     a.opts.FailOn.NewOnly,
+		SessionKeys: a.pendingSession,
 	}
 	if !a.fromSaved {
 		o.Rerun = rerunCommand(a.args)

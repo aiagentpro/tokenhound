@@ -1,0 +1,17 @@
+# pre-commit framework hooks (https://pre-commit.com). The hooks hold no logic: each
+# runs one fixed TokenHound command. See docs/hooks/pre-commit.md.
+- id: tokenhound
+  name: TokenHound (staged changes)
+  description: Block commits that add a leaked AI key.
+  entry: tokenhound scan --staged
+  language: golang
+  pass_filenames: false
+  stages: [pre-commit]
+- id: tokenhound-pre-push
+  name: TokenHound (pushed commits)
+  description: Block pushes of commits that add a leaked AI key.
+  entry: tokenhound scan --pre-push
+  language: golang
+  pass_filenames: false
+  always_run: true
+  stages: [pre-push]

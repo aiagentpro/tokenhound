@@ -1,0 +1,430 @@
+[
+  {
+    "annotations": {
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Return the numbered steps to contain one finding of the last scan (revoke, replace, purge, check usage), with plain-text commands. TokenHound never revokes a key itself. Call scan instead of opening files to look for keys; results never contain a full key.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "finding id from the last scan (th_ plus 16 hex characters)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "name": "fix_plan",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "description": "finding id",
+          "type": "string"
+        },
+        "provider": {
+          "description": "provider id",
+          "type": "string"
+        },
+        "redacted": {
+          "description": "redacted form of the key",
+          "type": "string"
+        },
+        "status": {
+          "description": "verification status",
+          "type": "string"
+        },
+        "steps": {
+          "description": "the steps to contain the key, in order",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "command": {
+                "description": "plain-text command to run",
+                "type": "string"
+              },
+              "detail": {
+                "description": "plain-text detail; lines separated by newlines",
+                "type": "string"
+              },
+              "kind": {
+                "description": "revoke, replace, purge, check_usage or scopekeeper",
+                "type": "string"
+              },
+              "locations": {
+                "description": "path:line of each place the step applies to",
+                "items": {
+                  "type": "string"
+                },
+                "type": [
+                  "null",
+                  "array"
+                ]
+              },
+              "n": {
+                "description": "1-based step number",
+                "type": "integer"
+              },
+              "title": {
+                "description": "what to do",
+                "type": "string"
+              },
+              "url": {
+                "description": "provider page for the step",
+                "type": "string"
+              }
+            },
+            "required": [
+              "n",
+              "kind",
+              "title"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "provider",
+        "status",
+        "redacted",
+        "steps"
+      ],
+      "type": "object"
+    },
+    "title": "Fix plan for a finding"
+  },
+  {
+    "annotations": {
+      "idempotentHint": false,
+      "openWorldHint": false,
+      "readOnlyHint": true
+    },
+    "description": "Render the last scan of this session as json, sarif, badge (SVG) or card (PNG share card with its alt text). Nothing is written to disk. Call scan instead of opening files to look for keys; results never contain a full key.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "format": {
+          "description": "json, sarif, badge (SVG) or card (PNG image)",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format"
+      ],
+      "type": "object"
+    },
+    "name": "report",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "bytes": {
+          "description": "size of the rendered output in bytes",
+          "type": "integer"
+        },
+        "format": {
+          "description": "the rendered format",
+          "type": "string"
+        },
+        "mime_type": {
+          "description": "media type of the rendered output",
+          "type": "string"
+        }
+      },
+      "required": [
+        "format",
+        "mime_type",
+        "bytes"
+      ],
+      "type": "object"
+    },
+    "title": "Render the last scan"
+  },
+  {
+    "annotations": {
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Scan a directory or file inside the client's roots (default: the first root) for leaked AI keys, verify them read-only and price the exposure. Returns the headline, the grade and one row per finding with its redacted key, dollars a day, first location and id. Call scan instead of opening files to look for keys; results never contain a full key.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "agents": {
+          "description": "also scan this machine's coding agent files and the agent files under path",
+          "type": "boolean"
+        },
+        "history": {
+          "description": "also scan the added lines of every commit of the git repository at path",
+          "type": "boolean"
+        },
+        "image": {
+          "description": "container image to scan (not available in this version)",
+          "type": "string"
+        },
+        "new_only": {
+          "description": "list only findings that are not in the baseline file",
+          "type": "boolean"
+        },
+        "path": {
+          "description": "directory or file to scan; it must be inside a client root (or the server's working directory when the client declares no roots). A relative path resolves against the first root. Default: the first root.",
+          "type": "string"
+        },
+        "since": {
+          "description": "limit history to commits after this commit, branch or tag (implies history)",
+          "type": "string"
+        },
+        "staged": {
+          "description": "also scan the staged changes of the git repository at path",
+          "type": "boolean"
+        },
+        "verify": {
+          "description": "false scans offline (no verification calls); true never overrides a server started with --no-verify",
+          "type": [
+            "null",
+            "boolean"
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "name": "scan",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "baselined": {
+          "description": "unsuppressed findings already in the baseline file",
+          "type": "integer"
+        },
+        "dead": {
+          "description": "unsuppressed dead keys",
+          "type": "integer"
+        },
+        "dollars_at_risk_per_day": {
+          "description": "summed dollars at risk per day of the live keys",
+          "type": "number"
+        },
+        "findings": {
+          "description": "unsuppressed findings in report order, live first",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "confidence": {
+                "description": "high, medium or low",
+                "type": "string"
+              },
+              "dollars_per_day": {
+                "description": "dollars at risk per day (potential dollars for an unverified key, 0 for a dead one)",
+                "type": "number"
+              },
+              "first_location": {
+                "description": "path:line of the first place the key was seen",
+                "type": "string"
+              },
+              "id": {
+                "description": "finding id, th_ plus 16 hex characters; pass it to fix_plan",
+                "type": "string"
+              },
+              "new_vs_baseline": {
+                "description": "false when the finding is in the baseline file; absent without a baseline",
+                "type": [
+                  "null",
+                  "boolean"
+                ]
+              },
+              "provider": {
+                "description": "provider id",
+                "type": "string"
+              },
+              "redacted": {
+                "description": "redacted form of the key; the full key is never returned",
+                "type": "string"
+              },
+              "status": {
+                "description": "live, dead, unknown, rate-limited or not-verified",
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "provider",
+              "status",
+              "confidence",
+              "redacted",
+              "dollars_per_day",
+              "first_location"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "grade": {
+          "description": "exposure grade A to F",
+          "type": "string"
+        },
+        "grade_reasons": {
+          "description": "why the grade was given",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "headline": {
+          "description": "the summary sentence, as tokenhound scan --quiet prints it",
+          "type": "string"
+        },
+        "live": {
+          "description": "unsuppressed live keys",
+          "type": "integer"
+        },
+        "partial": {
+          "description": "true when the scan stopped at its timeout and results are incomplete",
+          "type": "boolean"
+        },
+        "suppressed": {
+          "description": "suppressed findings (ignore file, inline allow, test key)",
+          "type": "integer"
+        },
+        "unverified": {
+          "description": "unsuppressed keys not verified, unknown or rate-limited",
+          "type": "integer"
+        },
+        "warnings": {
+          "description": "non-fatal problems of the scan",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "code": {
+                "description": "documented warning code, for example timeout",
+                "type": "string"
+              },
+              "detail_code": {
+                "description": "detail code",
+                "type": "string"
+              },
+              "location": {
+                "description": "where the warning applies",
+                "type": "string"
+              }
+            },
+            "required": [
+              "code",
+              "location",
+              "detail_code"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "headline",
+        "grade",
+        "grade_reasons",
+        "live",
+        "dead",
+        "unverified",
+        "suppressed",
+        "baselined",
+        "dollars_at_risk_per_day",
+        "partial",
+        "findings",
+        "warnings"
+      ],
+      "type": "object"
+    },
+    "title": "Scan for leaked AI keys"
+  },
+  {
+    "annotations": {
+      "idempotentHint": false,
+      "openWorldHint": true,
+      "readOnlyHint": true
+    },
+    "description": "Return the verification status of findings from the last scan in this session (all unsuppressed findings when ids is empty). refresh: true runs the last scan again first. Call scan instead of opening files to look for keys; results never contain a full key.",
+    "inputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "ids": {
+          "description": "finding ids from the last scan; empty means every unsuppressed finding",
+          "items": {
+            "type": "string"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        },
+        "refresh": {
+          "description": "run the last scan again first and keep its results",
+          "type": "boolean"
+        }
+      },
+      "type": "object"
+    },
+    "name": "verify_status",
+    "outputSchema": {
+      "additionalProperties": false,
+      "properties": {
+        "findings": {
+          "description": "one entry per requested finding",
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "description": "finding id",
+                "type": "string"
+              },
+              "status": {
+                "description": "live, dead, unknown, rate-limited or not-verified",
+                "type": "string"
+              },
+              "status_reason": {
+                "description": "why the status was given, for example http_401 or verification_off",
+                "type": "string"
+              },
+              "verified": {
+                "description": "true when a verification call answered",
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "status",
+              "status_reason",
+              "verified"
+            ],
+            "type": "object"
+          },
+          "type": [
+            "null",
+            "array"
+          ]
+        }
+      },
+      "required": [
+        "findings"
+      ],
+      "type": "object"
+    },
+    "title": "Verification status of findings"
+  }
+]

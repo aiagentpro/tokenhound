@@ -428,23 +428,23 @@ func TestSARIFLocations(t *testing.T) {
 		}
 	}
 	// Line 0 has no region; a column without a line is dropped.
-	l := sarifLoc(tokenhound.Location{Target: repo, Kind: tokenhound.LocationFile, Path: "a", Column: 5})
+	l := sarifLoc(tokenhound.Location{Target: repo, Kind: tokenhound.LocationFile, Path: "a", Column: 5}, "")
 	if l.PhysicalLocation == nil || l.PhysicalLocation.Region != nil || l.LogicalLocations != nil {
 		t.Errorf("line 0 = %+v", l)
 	}
-	l = sarifLoc(tokenhound.Location{Target: repo, Kind: tokenhound.LocationStaged, Path: "a", Line: 3})
+	l = sarifLoc(tokenhound.Location{Target: repo, Kind: tokenhound.LocationStaged, Path: "a", Line: 3}, "")
 	if r := l.PhysicalLocation.Region; r == nil || r.StartLine != 3 || r.StartColumn != 0 || l.Properties != nil {
 		t.Errorf("staged = %+v", l)
 	}
 	// A stdin location keeps its source name; "-" and "" fall back to "stdin".
 	for path, want := range map[string]string{"build.log": "build.log", "-": "stdin", "": "stdin"} {
-		l := sarifLoc(tokenhound.Location{Target: stdin, Kind: tokenhound.LocationStdin, Path: path})
+		l := sarifLoc(tokenhound.Location{Target: stdin, Kind: tokenhound.LocationStdin, Path: path}, "")
 		if len(l.LogicalLocations) != 1 || l.LogicalLocations[0].Name != want || l.LogicalLocations[0].Kind != "resource" {
 			t.Errorf("stdin %q = %+v, want name %q", path, l, want)
 		}
 	}
 	for _, k := range []tokenhound.LocationKind{tokenhound.LocationSurface, tokenhound.LocationImage, tokenhound.LocationStdin, "future"} {
-		l := sarifLoc(tokenhound.Location{Kind: k, Path: "p", Line: 3})
+		l := sarifLoc(tokenhound.Location{Kind: k, Path: "p", Line: 3}, "")
 		if l.PhysicalLocation != nil || len(l.LogicalLocations) != 1 {
 			t.Errorf("%s = %+v", k, l)
 		}

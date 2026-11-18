@@ -34,6 +34,15 @@ type HistoryReporter interface {
 	History() (ran bool, commits int)
 }
 
+// PathPrefixReporter is implemented by a source whose Location paths are relative to
+// its root. The engine copies the first reporting source's prefix into
+// Meta.PathPrefix, so reporters that need repository paths (gha, SARIF) can join it.
+type PathPrefixReporter interface {
+	// PathPrefix returns the slash path of the source root relative to the top level
+	// of the enclosing git work tree: "" at the top level or outside git.
+	PathPrefix() string
+}
+
 // SurfaceReporter is implemented by a source that looks for agent surfaces. The engine
 // reads it after the sources finish and merges the statuses of every source into
 // Report.SurfacesChecked.
@@ -51,6 +60,8 @@ type Spec struct {
 	Name string
 	// Reader is the stream to read (stdin adapter).
 	Reader io.Reader
+	// TargetID is the target id of a stream (stdin adapter); empty means "stdin".
+	TargetID string
 	// FS replaces the operating system file system rooted at Path (tests only).
 	FS fs.FS
 	// MaxBytes is the largest file or stream read; larger ones are skipped with a
@@ -63,6 +74,11 @@ type Spec struct {
 	Home string
 	// Root is the scan root of a project surface scan; empty means Path.
 	Root string
+	// SurfaceID is the registry surface whose parse format and fields read Files
+	// (files scope).
+	SurfaceID string
+	// Files are the files a files-scope surface scan reads, and nothing else.
+	Files []string
 	// MaxWalkEntries is the entry budget of one surface file walk (0: the default).
 	MaxWalkEntries int
 	// GOOS and Getenv replace runtime.GOOS and os.Getenv when resolving surface paths
@@ -81,6 +97,12 @@ type Spec struct {
 	// Since limits the git-history adapter to commits reachable from HEAD but not
 	// from this ref; empty means the whole history. It is validated by the adapter.
 	Since string
+	// Until is the tip commit of the git-history adapter (empty: HEAD, or every ref
+	// when Since is empty and ExcludeRemotes is false). It is validated by the adapter.
+	Until string
+	// ExcludeRemotes makes the git-history adapter leave out commits reachable from
+	// refs/remotes/*.
+	ExcludeRemotes bool
 	// GitConfig is the proxy and CA configuration handed to git.
 	GitConfig gitx.Config
 }
@@ -91,6 +113,8 @@ const (
 	ScopeMachine = "machine"
 	// ScopeProject reads the project-tier files of agents below the scan root.
 	ScopeProject = "project"
+	// ScopeFiles reads exactly the listed files with one surface's parser.
+	ScopeFiles = "files"
 )
 
 // DefaultMaxBytes is the file size limit when Spec.MaxBytes is not set (10 MiB).

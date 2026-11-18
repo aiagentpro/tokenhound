@@ -1,0 +1,4 @@
+exit: 0
+--- stdout
+{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"deny","permissionDecisionReason":"Blocked: this file edit contains an unverified OpenAI key (sk-pro...TEST (56)) (+1 more). Use $OPENAI_API_KEY instead and keep the key in your shell env or a secret manager."}}
+--- stderr

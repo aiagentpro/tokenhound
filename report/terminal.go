@@ -34,6 +34,10 @@ type TerminalOptions struct {
 	// NewOnly says the run's fail_on leaves baselined findings out (--new-only); the
 	// notes then count the findings whose new_vs_baseline is false.
 	NewOnly bool
+	// SessionKeys is how many keys the last Claude Code session-end scans found that
+	// are still present; when positive the meta line adds "N new keys found after your
+	// last Claude Code session". It is CLI state, not part of the Report.
+	SessionKeys int
 	// Rerun is the command that reruns this scan with verification on, for example
 	// "tokenhound scan ./repo". The Next line names it when unverified findings are
 	// shown; when empty it names "tokenhound scan".
@@ -235,6 +239,9 @@ func metaParts(r *tokenhound.Report, o TerminalOptions) []string {
 	}
 	for _, n := range o.NotScanned {
 		parts = append(parts, ascii(n))
+	}
+	if o.SessionKeys > 0 {
+		parts = append(parts, plural(o.SessionKeys, "new key", "new keys")+" found after your last Claude Code session")
 	}
 	return parts
 }

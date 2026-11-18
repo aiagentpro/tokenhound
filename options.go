@@ -20,6 +20,10 @@ type VerifyOptions struct {
 	MaxConcurrency int
 	// Timeout bounds one verification call (default 10s).
 	Timeout time.Duration
+	// Deadline bounds all verification, measured from the start of the scan; 0
+	// means none. A finding whose verification has not finished by then is reported
+	// unknown with status_reason deadline instead of being dropped.
+	Deadline time.Duration
 }
 
 // FailOn is the policy that makes a run fail (exit code 1 in the CLI).
@@ -81,14 +85,21 @@ type HookOptions struct {
 	Mode string
 	// OnError is "warn-allow" (default) or "block".
 	OnError string
+	// SessionScan is hook.session_scan: the Claude Code SessionEnd hook scans the
+	// session's Claude Code files. The config package sets it true unless the user
+	// config turns it off; Scan does not read it.
+	SessionScan bool
 }
 
 // AlertsOptions configures alerts. The webhook URLs are read from the named
 // environment variables when an alert is sent.
 type AlertsOptions struct {
+	// SlackWebhookEnv names the environment variable holding the Slack webhook URL.
 	SlackWebhookEnv string
+	// TeamsWebhookEnv names the environment variable holding the Teams webhook URL.
 	TeamsWebhookEnv string
-	WebhookURLEnv   string
+	// WebhookURLEnv names the environment variable holding a generic webhook URL.
+	WebhookURLEnv string
 	// OnStatuses are the statuses that trigger an alert.
 	OnStatuses []Status
 	// Timeout bounds one alert call.

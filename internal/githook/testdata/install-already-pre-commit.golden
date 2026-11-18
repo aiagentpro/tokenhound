@@ -1,0 +1,1 @@
+Already installed: .git/hooks/pre-commit runs tokenhound scan --staged.

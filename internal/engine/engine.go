@@ -56,6 +56,8 @@ const (
 	ScopeMachine = source.ScopeMachine
 	// ScopeProject reads project-tier agent files below the scan root.
 	ScopeProject = source.ScopeProject
+	// ScopeFiles reads exactly SourceSpec.Files with one surface's parser.
+	ScopeFiles = source.ScopeFiles
 )
 
 // DefaultToolVersion is Meta.ToolVersion when Config.ToolVersion is empty.
@@ -70,18 +72,29 @@ type SourceSpec struct {
 	// Since limits a git-history source to commits reachable from HEAD but not from
 	// this ref (empty: the whole history).
 	Since string
+	// Until is the tip of a git-history source (empty: HEAD, or every ref when Since
+	// is empty and ExcludeRemotes is false).
+	Until string
+	// ExcludeRemotes leaves out commits reachable from refs/remotes/* (git-history).
+	ExcludeRemotes bool
 	// Name is the display name of a stream source ("-" when empty).
 	Name string
 	// Reader is the stream of a stream source.
 	Reader io.Reader
 	// FS replaces the operating system file system of an fs source (tests only).
 	FS fs.FS
-	// Scope is ScopeMachine or ScopeProject (surface source).
+	// Scope is ScopeMachine, ScopeProject or ScopeFiles (surface source).
 	Scope string
+	// SurfaceID is the registry surface whose parser reads Files (ScopeFiles).
+	SurfaceID string
+	// Files are the files of a ScopeFiles surface source.
+	Files []string
 	// Home is the home directory of a machine surface scan; empty means the OS home.
 	Home string
 	// Root is the scan root of a project surface scan; empty means Path.
 	Root string
+	// TargetID is the target id of a stream source; empty means "stdin".
+	TargetID string
 }
 
 // Adapters names the adapter of each stage. Empty fields select the defaults.
@@ -149,6 +162,11 @@ type Config struct {
 	VerifyMaxConcurrency int
 	// VerifyTimeout bounds one verify call (0: the verifier default, 10s).
 	VerifyTimeout time.Duration
+	// VerifyDeadline bounds all verification from the start of the scan (0: none);
+	// findings not verified by then are unknown with status_reason deadline.
+	VerifyDeadline time.Duration
+	// NoInlineAllow makes inline tokenhound:allow markers suppress nothing.
+	NoInlineAllow bool
 	// Network is the transport configuration of the verify client (proxy, CA bundle,
 	// and the DialAddrs test hook, which only tests set).
 	Network netx.Config
@@ -250,8 +268,10 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 		}
 		s, err := f(source.Spec{
 			Path: spec.Path, Name: spec.Name, Reader: spec.Reader, FS: spec.FS, MaxBytes: cfg.MaxFileBytes,
-			Scope: spec.Scope, Home: spec.Home, Root: spec.Root, Registry: r.reg,
-			IncludeIgnored: cfg.IncludeIgnored, Since: spec.Since, GitConfig: cfg.Git, Share: share,
+			Scope: spec.Scope, Home: spec.Home, Root: spec.Root, TargetID: spec.TargetID, Registry: r.reg,
+			SurfaceID: spec.SurfaceID, Files: spec.Files,
+			IncludeIgnored: cfg.IncludeIgnored, Since: spec.Since, Until: spec.Until,
+			ExcludeRemotes: spec.ExcludeRemotes, GitConfig: cfg.Git, Share: share,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("%w: source %d: %w", ErrSource, i, err)
@@ -264,6 +284,14 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 	}
 	go r.run(ctx)
 	return r, nil
+}
+
+// verifyDeadline is the absolute verification deadline, or the zero time for none.
+func (r *Run) verifyDeadline() time.Time {
+	if r.cfg.VerifyDeadline <= 0 {
+		return time.Time{}
+	}
+	return r.started.Add(r.cfg.VerifyDeadline)
 }
 
 // verifyDefault is the verify adapter used when Adapters.Verify is empty.
@@ -310,7 +338,10 @@ func (r *Run) buildStages() error {
 	}
 	if r.st.supp, err = lookup("suppress", pick(a.Suppress, defaults.Suppress), suppress.Lookup,
 		func(f suppress.Factory) (suppress.Suppressor, error) {
-			return f(suppress.Options{IncludeTestKeys: r.cfg.IncludeTestKeys, Rules: r.cfg.Ignore, Baseline: r.cfg.Baseline})
+			return f(suppress.Options{
+				IncludeTestKeys: r.cfg.IncludeTestKeys, Rules: r.cfg.Ignore, Baseline: r.cfg.Baseline,
+				NoInlineAllow: r.cfg.NoInlineAllow,
+			})
 		}); err != nil {
 		if errors.Is(err, suppress.ErrInvalidRule) {
 			return fmt.Errorf("%w: %w", ErrIgnoreRule, err)
@@ -326,6 +357,7 @@ func (r *Run) buildStages() error {
 			return f(verify.Options{
 				Registry: r.reg, Network: r.cfg.Network, AllowHosts: r.cfg.AllowHosts,
 				Timeout: r.cfg.VerifyTimeout, MaxConcurrency: r.cfg.VerifyMaxConcurrency,
+				Deadline: r.verifyDeadline(),
 			})
 		}); err != nil {
 		return err
@@ -708,6 +740,9 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 	addRegistryProvider := func(id string) {
 		if p, ok := r.reg.Provider(id); ok {
 			info := model.ProviderInfo{Name: p.Name, RevokeURL: p.RevokeURL, RotateDoc: p.RotateDoc}
+			if len(p.EnvVars) > 0 {
+				info.EnvVar = p.EnvVars[0]
+			}
 			if host, note, ok := verify.Describe(p); ok {
 				info.VerifyHost, info.VerifyNote = host, note
 			}
@@ -763,6 +798,7 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 		HistoryScanned:   historyRan,
 		CommitsScanned:   commits,
 		BinarySkipped:    r.binarySkipped(),
+		PathPrefix:       r.pathPrefix(),
 	}
 	if r.cfg.Deterministic {
 		rep.Meta.DurationMS = 0
@@ -789,6 +825,17 @@ func (r *Run) history() (ran bool, commits int) {
 		}
 	}
 	return ran, commits
+}
+
+// pathPrefix is the path prefix of the first source that reports one (the fs
+// source): the scan root relative to its git top level, "" when there is none.
+func (r *Run) pathPrefix() string {
+	for _, s := range r.sources {
+		if p, ok := s.(source.PathPrefixReporter); ok {
+			return p.PathPrefix()
+		}
+	}
+	return ""
 }
 
 // binarySkipped sums the files every source skipped as binary.

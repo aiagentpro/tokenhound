@@ -74,7 +74,7 @@ func TestLoadDefaults(t *testing.T) {
 		Grade:   tokenhound.GradeOptions{FThresholdUSDPerDay: 500},
 		Limits:  tokenhound.Limits{MaxFileBytes: 10 << 20, ArchiveMaxBytes: 256 << 20, ArchiveMaxDepth: 5, ArchiveMaxEntries: 10000, DecodeMaxDepth: 3},
 		Network: tokenhound.NetworkOptions{FromEnv: true},
-		Hook:    tokenhound.HookOptions{Mode: "block", OnError: "warn-allow"},
+		Hook:    tokenhound.HookOptions{Mode: "block", OnError: "warn-allow", SessionScan: true},
 	}
 	if !reflect.DeepEqual(opts, want) {
 		t.Errorf("options = %+v\nwant      %+v", opts, want)
@@ -142,7 +142,7 @@ baseline: ../escape.json
 	}
 	if !reflect.DeepEqual(opts.Network, tokenhound.NetworkOptions{FromEnv: true}) ||
 		!reflect.DeepEqual(opts.Alerts, tokenhound.AlertsOptions{}) ||
-		opts.Hook != (tokenhound.HookOptions{Mode: "block", OnError: "warn-allow"}) || opts.Ping {
+		opts.Hook != (tokenhound.HookOptions{Mode: "block", OnError: "warn-allow", SessionScan: true}) || opts.Ping {
 		t.Errorf("untrusted values reached Options: %+v", opts)
 	}
 	if !slices.Equal(opts.FailOn.Statuses, []tokenhound.Status{"live", "dead"}) || opts.FailOn.MinDollarsAtRisk != 0 ||
@@ -181,7 +181,7 @@ timeout: 30s
 		Grade:   tokenhound.GradeOptions{FThresholdUSDPerDay: 50},
 		Limits:  tokenhound.Limits{MaxFileBytes: 1, ArchiveMaxBytes: 2, ArchiveMaxDepth: 3, ArchiveMaxEntries: 4, DecodeMaxDepth: 5},
 		Network: tokenhound.NetworkOptions{HTTPSProxy: "https://proxy.example:8080", NoProxy: "n", CABundle: []byte("PEM"), AllowHosts: []string{"h.example"}, FromEnv: true},
-		Hook:    tokenhound.HookOptions{Mode: "warn", OnError: "block"},
+		Hook:    tokenhound.HookOptions{Mode: "warn", OnError: "block", SessionScan: true},
 		Alerts:  tokenhound.AlertsOptions{SlackWebhookEnv: "S", TeamsWebhookEnv: "T", WebhookURLEnv: "W", OnStatuses: []tokenhound.Status{"live"}, Timeout: 2 * time.Second},
 		Ping:    true,
 	}
@@ -378,5 +378,35 @@ func TestLoadBaseline(t *testing.T) {
 	in = setup(t, "version: 9\n", "", nil)
 	if _, err := config.BaselinePath(in); !errors.As(err, &ce) {
 		t.Errorf("bad config BaselinePath err = %v", err)
+	}
+}
+
+// TestLoadExplicitFiles: IgnoreFile and BaselineFile replace the head-ref files at the
+// root (the GitHub Action passes base-ref copies), and BaselinePath names BaselineFile.
+func TestLoadExplicitFiles(t *testing.T) {
+	const body = `{"schema_version": 1, "tool_version": "1", "registry_snapshot": "s", "findings": [` +
+		`{"id": "th_0123456789abcdef", "provider": "openai", "detector": "openai", "redacted": "sk-pro...a1b2 (51)"}]}`
+	in := setup(t, "", "", nil)
+	writeFile(t, filepath.Join(in.Root, ".tokenhound-ignore"), "id:th_0123456789abcdef\n")
+	writeFile(t, filepath.Join(in.Root, config.BaselineFile), body)
+	other := t.TempDir()
+	in.IgnoreFile = filepath.Join(other, "ignore")
+	in.BaselineFile = filepath.Join(other, "baseline.json")
+	writeFile(t, in.IgnoreFile, "")
+	writeFile(t, in.BaselineFile, `{"schema_version": 1, "tool_version": "1", "registry_snapshot": "s", "findings": []}`)
+	opts, err := config.Load(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(opts.Ignore) != 0 || opts.Baseline == nil || len(opts.Baseline.Findings) != 0 {
+		t.Errorf("ignore %+v baseline %+v", opts.Ignore, opts.Baseline)
+	}
+	if p, err := config.BaselinePath(in); err != nil || p != in.BaselineFile {
+		t.Errorf("BaselinePath = %q %v", p, err)
+	}
+	in.IgnoreFile = filepath.Join(other, "missing")
+	var ce *config.Error
+	if _, err := config.Load(in); !errors.As(err, &ce) {
+		t.Errorf("missing ignore file err = %v", err)
 	}
 }

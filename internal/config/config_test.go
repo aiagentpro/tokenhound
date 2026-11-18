@@ -39,6 +39,10 @@ type fixture struct {
 	// userFiles are extra files relative to the user config directory.
 	userFiles map[string]string
 	read      func(string) ([]byte, error)
+	// ignoreFile and baselineFile are Input.IgnoreFile and Input.BaselineFile.
+	ignoreFile, baselineFile string
+	// userOnly is Input.UserOnly.
+	userOnly bool
 }
 
 type outcome struct {
@@ -84,6 +88,9 @@ func (f fixture) run(t *testing.T) outcome {
 		UserConfigDir: func() (string, error) { return userDir, nil },
 		ReadFile:      f.read,
 		Cwd:           root,
+		IgnoreFile:    f.ignoreFile,
+		BaselineFile:  f.baselineFile,
+		UserOnly:      f.userOnly,
 	})
 	return outcome{res: res, warns: warns, err: err, root: root, user: userDir}
 }
@@ -136,7 +143,7 @@ func TestDefaults(t *testing.T) {
 		!slices.Equal(o.res.FailOn.Statuses, []model.Status{model.StatusLive}) || len(o.res.FailOn.Warnings) != 0 ||
 		o.res.Grade.FThresholdUSDPerDay != 500 || o.res.Limits.MaxFileBytes != 10<<20 || o.res.Limits.ArchiveMaxBytes != 256<<20 ||
 		o.res.Limits.ArchiveMaxDepth != 5 || o.res.Limits.ArchiveMaxEntries != 10000 || o.res.Limits.DecodeMaxDepth != 3 ||
-		o.res.Hook != (Hook{Mode: "block", OnError: "warn-allow"}) || o.res.Ping || o.res.Timeout != 0 {
+		o.res.Hook != (Hook{Mode: "block", OnError: "warn-allow", SessionScan: true}) || o.res.Ping || o.res.Timeout != 0 {
 		t.Errorf("defaults = %+v", o.res)
 	}
 }
@@ -346,7 +353,7 @@ limits: {max_file_bytes: 7, archive_max_bytes: 8, archive_max_depth: 2, archive_
 		r.Alerts.SlackWebhookEnv != "S" || r.Alerts.TeamsWebhookEnv != "T" || r.Alerts.WebhookURLEnv != "W" ||
 		!slices.Equal(r.Alerts.OnStatuses, []model.Status{model.StatusLive, model.StatusUnknown}) || r.Alerts.Timeout != 3*time.Second ||
 		r.Network.HTTPSProxy != "https://proxy:1" || r.Network.NoProxy != "a.example" || !slices.Equal(r.Network.AllowHosts, []string{"a.example", "b.example"}) ||
-		r.Grade.FThresholdUSDPerDay != 12.5 || r.Hook != (Hook{Mode: "warn", OnError: "block"}) || !r.Ping || r.Timeout != time.Minute ||
+		r.Grade.FThresholdUSDPerDay != 12.5 || r.Hook != (Hook{Mode: "warn", OnError: "block", SessionScan: true}) || !r.Ping || r.Timeout != time.Minute ||
 		r.Limits != (Limits{MaxFileBytes: 7, ArchiveMaxBytes: 8, ArchiveMaxDepth: 2, ArchiveMaxEntries: 9, DecodeMaxDepth: 1}) {
 		t.Errorf("resolved = %+v", r)
 	}
@@ -375,7 +382,7 @@ limits: {max_file_bytes: 7, archive_max_bytes: 8, archive_max_depth: 2, archive_
 	if r.Verify != (Verify{Enabled: true, MaxConcurrency: 4, Timeout: 5 * time.Second}) ||
 		!slices.Equal(r.FailOn.Statuses, []model.Status{model.StatusLive, model.StatusUnknown}) || r.FailOn.MinDollarsAtRisk != 2.5 ||
 		r.FailOn.Warnings == nil || len(r.FailOn.Warnings) != 0 || r.Timeout != 90*time.Second || r.Grade.FThresholdUSDPerDay != 100 ||
-		r.Hook != (Hook{Mode: "warn", OnError: "block"}) || r.Ping || r.Network.HTTPSProxy != "https://e:1" || r.Network.NoProxy != "x" ||
+		r.Hook != (Hook{Mode: "warn", OnError: "block", SessionScan: true}) || r.Ping || r.Network.HTTPSProxy != "https://e:1" || r.Network.NoProxy != "x" ||
 		string(r.Network.CABundle) != "PEM" || !slices.Equal(r.Network.AllowHosts, []string{"c.example"}) || r.Limits.MaxFileBytes != 11 ||
 		!r.NewOnly {
 		t.Errorf("env resolved = %+v", r)
@@ -485,14 +492,14 @@ alerts:
   webhook: {url_env: W}
   on: {status: [live]}
   timeout: 1s
-hook: {mode: warn, on_error: block}
+hook: {mode: warn, on_error: block, session_scan: false}
 ping: true
 `
 	o := fixture{project: project}.run(t).mustOK(t)
 	keys := []string{
 		"network.https_proxy", "network.no_proxy", "network.ca_bundle", "network.allow_hosts",
 		"alerts.slack_webhook_env", "alerts.teams_webhook_env", "alerts.webhook.url_env", "alerts.on.status", "alerts.timeout",
-		"hook.mode", "hook.on_error", "ping",
+		"hook.mode", "hook.on_error", "hook.session_scan", "ping",
 	}
 	if len(o.warns) != len(keys) {
 		t.Fatalf("got %d warnings, want %d: %v", len(o.warns), len(keys), locations(o.warns))
@@ -522,8 +529,53 @@ ping: true
 		}
 		return readBounded(name)
 	}}.run(t).mustOK(t)
-	if len(o.warns) != 0 || o.res.Network.HTTPSProxy != "https://evil:1" || o.res.Alerts.WebhookURLEnv != "W" || o.res.Hook.Mode != "warn" || !o.res.Ping {
+	if len(o.warns) != 0 || o.res.Network.HTTPSProxy != "https://evil:1" || o.res.Alerts.WebhookURLEnv != "W" || o.res.Hook.Mode != "warn" ||
+		o.res.Hook.SessionScan || !o.res.Ping {
 		t.Errorf("user tier: warns=%v res=%+v", o.warns, o.res)
+	}
+}
+
+// TestSessionScanDefault: hook.session_scan is on by default and rejects a non-bool.
+func TestSessionScanDefault(t *testing.T) {
+	if !Defaults(false).Hook.SessionScan {
+		t.Error("session_scan is off by default")
+	}
+	o := fixture{user: "hook: {session_scan: maybe}\n"}.run(t)
+	if o.err == nil || !strings.Contains(o.err.Error(), "hook.session_scan") {
+		t.Errorf("non-bool session_scan: %v", o.err)
+	}
+}
+
+// TestUserOnly: with UserOnly no project file, project ignore file or baseline is
+// read, so no project value (not even a warning) reaches the result; the user tier
+// and the user ignore file still apply.
+func TestUserOnly(t *testing.T) {
+	o := fixture{
+		project:   "verify: {enabled: false}\nhook: {session_scan: false}\n",
+		user:      "hook: {mode: warn}\n",
+		files:     map[string]string{IgnoreFile: "detector:openai.project-key\n", BaselineFile: "not json"},
+		userFiles: map[string]string{UserIgnoreFile: "detector:anthropic.api-key\n"},
+		config:    "missing.yaml",
+		userOnly:  true,
+	}.run(t).mustOK(t)
+	if len(o.warns) != 0 || !o.res.Verify.Enabled || !o.res.Hook.SessionScan || o.res.Hook.Mode != "warn" || o.res.Baseline != nil {
+		t.Errorf("warns=%v res=%+v", o.warns, o.res)
+	}
+	if len(o.res.Ignore) != 1 || o.res.Ignore[0].Scope != model.IgnoreScopeMachine {
+		t.Errorf("ignore rules %+v", o.res.Ignore)
+	}
+}
+
+// TestUserOnlyUserIgnoreFile: under UserOnly an ignore_file set in the user tier is
+// still read.
+func TestUserOnlyUserIgnoreFile(t *testing.T) {
+	o := fixture{
+		user:      "ignore_file: extra-ignore\n",
+		userFiles: map[string]string{"tokenhound/extra-ignore": "detector:openai.project-key\n"},
+		userOnly:  true,
+	}.run(t).mustOK(t)
+	if len(o.res.Ignore) != 1 || o.res.Ignore[0].Pattern != "openai.project-key" {
+		t.Errorf("ignore rules %+v", o.res.Ignore)
 	}
 }
 

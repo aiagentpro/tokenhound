@@ -5,9 +5,9 @@
 //
 // With no patterns it covers the core packages of Story 1.23: internal/engine,
 // internal/source/..., decode, detect, suppress, verify, enrich, grade, secret, netx,
-// registry, gitx, internal/config and the public config package. A package with no
-// test files or no coverage line counts as 0.0%. Exit code 2 means the tests failed or
-// the tool could not run.
+// registry, gitx, internal/config, the public config package and internal/hook. A
+// package with no test files or no coverage line counts as 0.0%. Exit code 2 means the
+// tests failed or the tool could not run.
 package main
 
 import (
@@ -28,7 +28,7 @@ var corePackages = []string{
 	"./internal/engine", "./internal/source/...", "./internal/decode", "./internal/detect",
 	"./internal/suppress", "./internal/verify", "./internal/enrich", "./internal/grade",
 	"./internal/secret", "./internal/netx", "./internal/registry", "./internal/gitx",
-	"./internal/config", "./config",
+	"./internal/config", "./config", "./internal/hook", "./internal/agenthook",
 }
 
 // Row is the coverage of one package.

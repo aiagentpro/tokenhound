@@ -3,6 +3,7 @@ package cli
 import (
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -33,10 +34,21 @@ func TestScanFormatGHA(t *testing.T) {
 	if lines[len(lines)-1] == "" {
 		lines = lines[:len(lines)-1]
 	}
-	if want := ghaLocations(t, js.stdout); want == 0 || len(lines) != want {
-		t.Fatalf("got %d gha lines, want %d:\n%s", len(lines), want, r.stdout)
+	// GitHub shows 10 annotations per level per step: the rest are counted in one
+	// closing notice.
+	locs := ghaLocations(t, js.stdout)
+	if locs <= 10 {
+		t.Fatalf("the fixture has %d locations; the cap needs more than 10", locs)
 	}
-	for _, l := range lines {
+	if len(lines) != 11 {
+		t.Fatalf("got %d gha lines, want 11:\n%s", len(lines), r.stdout)
+	}
+	summary := "::notice title=TokenHound::" + strconv.Itoa(locs-10) +
+		" more annotations not shown (GitHub shows 10 per level per step); see tokenhound.sarif or the code scanning results.\n"
+	if lines[10] != summary {
+		t.Errorf("last line = %q, want %q", lines[10], summary)
+	}
+	for _, l := range lines[:10] {
 		// Offline, every generated key is not verified with high confidence.
 		if !strings.HasPrefix(l, "::warning ") || !strings.HasSuffix(l, ".\n") || !strings.Contains(l, "title=Unverified ") {
 			t.Errorf("line %q", l)

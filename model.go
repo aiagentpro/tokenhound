@@ -65,9 +65,11 @@ type (
 	SurfaceStatus = model.SurfaceStatus
 	// Warning is a non-fatal problem: a documented code, a location and a detail code.
 	Warning = model.Warning
-	// EventKind is the kind of a scan progress event.
+	// EventKind is the kind of a scan progress event: EventFindingDetected,
+	// EventLocationAdded or EventStatusUpdated.
 	EventKind = model.EventKind
-	// Event is a scan progress event. It carries the redacted form of a key only.
+	// Event is a scan progress event sent on Results.Events. It is progress, never
+	// final, and carries the redacted form of a key only.
 	Event = model.Event
 	// USD is an amount in US dollars that marshals with exactly two decimals.
 	USD = model.USD
@@ -225,13 +227,17 @@ const (
 	VerificationOff = model.VerificationOff
 )
 
-// Event kinds.
+// Event kinds: the only three kinds Results.Events sends. Every event is progress,
+// never final; the final result is the Report that Results.Wait returns.
 const (
-	// EventFindingDetected is sent the first time a credential is seen.
+	// EventFindingDetected is sent the first time a credential is seen. It is
+	// progress, never final: the finding may still be suppressed or merged.
 	EventFindingDetected = model.EventFindingDetected
-	// EventLocationAdded is sent for every later sighting of a known credential.
+	// EventLocationAdded is sent for every later sighting of a known credential. It
+	// is progress, never final.
 	EventLocationAdded = model.EventLocationAdded
-	// EventStatusUpdated is sent when verification changes a finding's status.
+	// EventStatusUpdated is sent when verification changes a finding's status. It is
+	// progress, never final.
 	EventStatusUpdated = model.EventStatusUpdated
 )
 

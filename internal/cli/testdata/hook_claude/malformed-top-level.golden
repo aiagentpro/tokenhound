@@ -1,0 +1,6 @@
+exit: 2
+--- stdout
+--- stderr
+Cannot change ~/.claude/settings.json: the top level is not an object. Fix the file, then run again.
+--- file ~/.claude/settings.json
+[]

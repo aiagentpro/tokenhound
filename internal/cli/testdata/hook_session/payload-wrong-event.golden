@@ -1,0 +1,15 @@
+exit: 0
+--- stdout
+--- stderr
+TokenHound session scan warning: payload_invalid.
+--- file state/last-session-findings.json
+{
+  "schema_version": 1,
+  "session_id": "",
+  "scanned_at": "2026-11-18T09:30:00Z",
+  "findings": [],
+  "warnings": [
+    "payload_invalid"
+  ]
+}
+--- file state/claude-code-baseline.json (missing)

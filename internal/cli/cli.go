@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"golang.org/x/term"
 
 	tokenhound "github.com/aiagentpro/tokenhound"
+	"github.com/aiagentpro/tokenhound/internal/agenthook"
 	"github.com/aiagentpro/tokenhound/internal/browser"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 )
@@ -88,6 +90,17 @@ type deps struct {
 	// openURL opens a URL in the OS browser, for `fix --open` only. Tests inject a
 	// fake so no browser is launched.
 	openURL func(url string) error
+	// userHomeDir returns the home directory, for the Claude Code hook install
+	// (os.UserHomeDir when nil, so tests point HOME and USERPROFILE at a temp dir).
+	userHomeDir func() (string, error)
+	// executable returns the running binary with symlinks resolved, for the command
+	// a Claude Code hook runs (os.Executable plus filepath.EvalSymlinks when nil).
+	executable func() (string, error)
+	// lookPath returns every program called name on PATH, as absolute paths in PATH
+	// order (agenthook.FindOnPath over $PATH when nil).
+	lookPath func(name string) []string
+	// now is the clock of the session-end state file (time.Now when nil).
+	now func() time.Time
 }
 
 // defaultDeps returns the production dependencies.
@@ -106,7 +119,24 @@ func defaultDeps() deps {
 		termWidth:     terminalWidth,
 		scanProgress:  scanReportProgress,
 		openURL:       browser.Open,
+		userHomeDir:   os.UserHomeDir,
+		executable:    executablePath,
+		lookPath:      pathPrograms,
 	}
+}
+
+// executablePath is the running binary with symlinks resolved.
+func executablePath() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(exe)
+}
+
+// pathPrograms finds every program called name on $PATH.
+func pathPrograms(name string) []string {
+	return agenthook.FindOnPath(os.Getenv("PATH"), name)
 }
 
 // scanReport runs a scan with the public tokenhound API and waits for its Report.
@@ -185,6 +215,7 @@ func terminalWidth(w io.Writer) (int, bool) {
 type globals struct {
 	format        string
 	config        string
+	projectConfig string
 	noVerify      bool
 	deterministic bool
 	noColor       bool
@@ -205,6 +236,7 @@ type app struct {
 	format  string
 	formats []string
 	scan    scanFlags
+	hook    hookFlags
 	log     *slog.Logger
 	// opts is the resolved configuration of this run (set in preRun).
 	opts tokenhound.Options
@@ -222,6 +254,9 @@ type app struct {
 	// rerunning this invocation would verify nothing: the Next line then names a
 	// plain `tokenhound scan` instead.
 	fromSaved bool
+	// pendingSession is how many keys the last Claude Code session-end scans found
+	// that are still present, for the meta line of tokenhound and tokenhound agents.
+	pendingSession int
 }
 
 // NewRoot returns the root command with production dependencies.
@@ -266,7 +301,8 @@ func (a *app) root() *cobra.Command {
 
 	pf := root.PersistentFlags()
 	pf.StringVar(&a.flags.format, "format", formatTerminal, "output format ("+strings.Join(formats, ", ")+")")
-	pf.StringVar(&a.flags.config, "config", "", "path to a tokenhound.yaml config file")
+	pf.StringVar(&a.flags.config, flagConfig, "", "path to a tokenhound.yaml config file")
+	pf.StringVar(&a.flags.projectConfig, flagProjectConfig, "", "same as --config: the project config file, for example a copy from the base branch in CI")
 	pf.BoolVar(&a.flags.noVerify, "no-verify", false, "do not verify keys (offline)")
 	pf.BoolVar(&a.flags.deterministic, "deterministic", false, "zero durations and pin timestamps for byte-stable output")
 	pf.BoolVar(&a.flags.noColor, "no-color", false, "disable colour output")
@@ -278,8 +314,9 @@ func (a *app) root() *cobra.Command {
 	// The bare command takes the flags of scan, through the same helper.
 	a.addScanFlags(root.Flags(), true)
 	a.addNewOnlyFlag(root.Flags())
+	a.addProjectFileFlags(root.Flags())
 
-	root.AddCommand(a.scanCmd(), a.fixCmd(), a.baselineCmd(), a.agentsCmd(), a.reportCmd(), a.versionCmd(), a.providersCmd())
+	root.AddCommand(a.scanCmd(), a.fixCmd(), a.baselineCmd(), a.agentsCmd(), a.reportCmd(), a.versionCmd(), a.providersCmd(), a.hookCmd(), a.mcpCmd())
 	return root
 }
 

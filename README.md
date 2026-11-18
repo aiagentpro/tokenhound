@@ -211,9 +211,15 @@ Every command resolves its configuration once, from these layers (highest first)
    `~/.config/tokenhound/config.yaml` on Linux);
 4. the project file `tokenhound.yaml` at the scan root (`scan <dir>`, a scanned
    file's directory, or the working directory for `scan -` and other commands);
-   `--config <file>` (relative to the working directory) replaces it, and relative
-   paths inside it resolve against the scan root;
+   `--config <file>` (relative to the working directory; also spelled
+   `--project-config`) replaces it, and relative paths inside it resolve against the
+   scan root;
 5. defaults.
+
+On `scan`, `report` and the bare command, `--ignore-file <file>` and
+`--baseline <file>` (relative to the working directory) replace the project ignore
+file and the baseline file. CI passes the base branch copies of all three files this
+way (the GitHub Action does), so a pull request cannot silence its own leak.
 
 Each set value replaces the one below it; lists replace whole. The exceptions are
 the gate keys of the project file (see trust tiers below): a project `fail_on` is
@@ -347,6 +353,7 @@ make leak-test        # no output ever shows more of a key than its redacted for
 make self-scan        # scan this repository; fails on any unsuppressed finding
 make cover            # per-package coverage
 make cover-core       # fails if a core package is below COVER_MIN (default 85) percent
+make cover-library    # fails if the public Go library is below COVER_MIN (default 85) percent
 make snapshot         # local cross-builds into dist/, nothing is published
 ```
 

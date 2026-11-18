@@ -1,6 +1,6 @@
 # Dependabot (Story 4.12): weekly, one grouped pull request per ecosystem, into dev.
-# The docker entry is added with Story 4.7, when the Dockerfile exists: Dependabot
-# fails on an ecosystem with no manifest.
+# The docker entry (Story 4.7) keeps the Chainguard base image digest in
+# dist/docker/Dockerfile current.
 version: 2
 updates:
   - package-ecosystem: gomod
@@ -45,6 +45,18 @@ updates:
       interval: weekly
     groups:
       pip:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
+  # dist/docker/Dockerfile pins the Chainguard git base image by digest.
+  - package-ecosystem: docker
+    directory: /dist/docker
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      docker:
         patterns: ["*"]
     commit-message:
       prefix: chore

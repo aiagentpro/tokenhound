@@ -105,9 +105,12 @@ full walk, and a single file path is always read as given.
 Every call passes `-c core.fsmonitor=false`, `-c core.hooksPath=<null device>`,
 `-c core.quotePath=false`, and for `log` and `diff` also `--no-ext-diff`,
 `--no-textconv` and `--no-color`. The environment is built from a short allowlist (`PATH`,
-`HOME`, `SYSTEMROOT`, `TMPDIR`, `TEMP`, `USERPROFILE`, `LANG`, `LC_ALL`) plus
-`GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0` and `GIT_PAGER=cat`, so `GIT_DIR`,
-`GIT_EXTERNAL_DIFF` and similar variables are not inherited. A repository's own config
+`HOME`, `SYSTEMROOT`, `TMPDIR`, `TEMP`, `USERPROFILE`, `LANG`, `LC_ALL` and, only when
+it is set, `GIT_CONFIG_GLOBAL`) plus `GIT_CONFIG_NOSYSTEM=1`, `GIT_TERMINAL_PROMPT=0`
+and `GIT_PAGER=cat`, so `GIT_DIR`, `GIT_EXTERNAL_DIFF` and similar variables are not
+inherited. `GIT_CONFIG_GLOBAL` lets the container image trust mounted repositories
+(`safe.directory`) even when the runtime overrides `HOME`; the overrides above win
+over anything a global config sets. A repository's own config
 (fsmonitor, `diff.external`, textconv, hooks) therefore never runs a program. Git is
 started with argument slices, never a shell, and only `internal/gitx` may do so (lint
 rule AD-14).

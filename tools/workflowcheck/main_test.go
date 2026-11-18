@@ -4,8 +4,11 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/goccy/go-yaml/parser"
 )
 
 const sha = "3d3c42e5aac5ba805825da76410c181273ba90b1"
@@ -326,6 +329,48 @@ func TestCheckTapTokens(t *testing.T) {
 	}
 }
 
+// TestCheckPackagesWrite: packages: write (push to ghcr.io) only in the docker-publish
+// job of release.yml.
+func TestCheckPackagesWrite(t *testing.T) {
+	docker := goodWorkflow + `  docker-publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+    steps:
+      - run: docker push
+`
+	inBuild := strings.Replace(goodWorkflow, "      id-token: write\n", "      id-token: write\n      packages: write\n", 1)
+	cases := []struct {
+		name, file, yml string
+		want            []string
+	}{
+		{"docker-publish in release.yml", ".github/workflows/release.yml", docker, nil},
+		{"packages read anywhere", "ci.yml", strings.Replace(goodWorkflow, "      id-token: write\n", "      packages: read\n", 1), nil},
+		{"another job of release.yml", "release.yml", inBuild,
+			[]string{`release.yml:11: job "build": packages: write is allowed only in the docker-publish job of release.yml`}},
+		{"docker-publish in another workflow", "ci.yml", docker,
+			[]string{`ci.yml:22: job "docker-publish": packages: write is allowed only in the docker-publish job`}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check(tc.file, []byte(tc.yml))
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			if len(probs) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(probs), probs, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(probs[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, probs[i].String(), w)
+				}
+			}
+		})
+	}
+}
+
 func TestCheckEmpty(t *testing.T) {
 	for _, yml := range []string{"", "\n\n", "# only a comment\n", "---\n# comment\n"} {
 		probs, err := check("w.yml", []byte(yml))
@@ -418,7 +463,7 @@ func TestTagSignatureGate(t *testing.T) {
 		{"goreleaser needs reverted", strings.Replace(src, gate, "    needs: release-please\n", 1),
 			[]string{`job "goreleaser": does not depend on tag-signature`}},
 		{"tag-signature job renamed", strings.ReplaceAll(src, "tag-signature", "tag-check"),
-			[]string{`job "tag-check": does not depend on tag-signature`, `job "goreleaser"`, `job "npm-publish"`, `job "pypi-publish"`, `job "tap-gate"`, `job "tap-publish"`}},
+			[]string{`job "tag-check": does not depend on tag-signature`, `job "goreleaser"`, `job "npm-publish"`, `job "pypi-publish"`, `job "tap-gate"`, `job "tap-publish"`, `job "docker-publish"`, `job "mcp-registry"`}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -444,5 +489,50 @@ func TestTagSignatureGate(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestDependabotDocker: Dependabot watches dist/docker (Story 4.7), whose Dockerfile
+// pins every base image by digest, so a base image update arrives as a reviewed pull
+// request and never through a moving tag.
+func TestDependabotDocker(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "dependabot.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := parser.ParseBytes(data, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	updates, _ := lookup(f.Docs[0].Body, "updates")
+	var dirs []string
+	for _, u := range items(updates) {
+		eco, _ := lookup(u, "package-ecosystem")
+		dir, _ := lookup(u, "directory")
+		e, _ := scalar(eco)
+		d, _ := scalar(dir)
+		if e == "docker" {
+			dirs = append(dirs, d)
+		}
+	}
+	if len(dirs) != 1 || dirs[0] != "/dist/docker" {
+		t.Fatalf("dependabot docker entries = %v, want one for /dist/docker", dirs)
+	}
+	df, err := os.ReadFile(filepath.Join("..", "..", "dist", "docker", "Dockerfile"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var froms int
+	for _, line := range strings.Split(string(df), "\n") {
+		if !strings.HasPrefix(strings.ToUpper(strings.TrimSpace(line)), "FROM ") {
+			continue
+		}
+		froms++
+		if !regexp.MustCompile(`^FROM cgr\.dev/chainguard/git(:[a-z0-9.-]+)?@sha256:[0-9a-f]{64}(\s|$)`).MatchString(strings.TrimSpace(line)) {
+			t.Errorf("dist/docker/Dockerfile: %q is not the Chainguard git image pinned by digest", line)
+		}
+	}
+	if froms != 1 {
+		t.Errorf("dist/docker/Dockerfile has %d FROM lines, want 1", froms)
 	}
 }

@@ -204,5 +204,11 @@ JSON-RPC.
 
 ## Registry
 
-`server.json` at the repository root is the manifest for the MCP registry
-(`io.github.aiagentpro/tokenhound`, npm package `tokenhound`, stdio, argument `mcp`).
+`server.json` at the repository root is the manifest for the official MCP registry
+(`io.github.aiagentpro/tokenhound`): npm `tokenhound`, PyPI `tokenhound` and the OCI
+image `ghcr.io/aiagentpro/tokenhound`, each over stdio with the argument `mcp`. It is
+a template; the release renders its versions from the tag with `tools/serverjson`
+and publishes it after the three packages (see `docs/releasing.md`, MCP registry).
+With Docker, an MCP client runs `docker run --rm -i ghcr.io/aiagentpro/tokenhound:X.Y.Z mcp`;
+mount the repositories to scan with `-v`, since the server only sees what is inside
+the container.

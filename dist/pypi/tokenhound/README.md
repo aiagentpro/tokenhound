@@ -24,3 +24,8 @@ release workflow with PyPI trusted publishing and PEP 740 attestations, visible 
 each file's page on pypi.org.
 
 Documentation, source and issues: https://github.com/aiagentpro/tokenhound
+
+TokenHound is listed in the official MCP registry; the next line is the ownership
+marker the registry checks.
+
+mcp-name: io.github.aiagentpro/tokenhound

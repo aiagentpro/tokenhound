@@ -18,6 +18,9 @@
 //   - HOMEBREW_TAP_TOKEN and SCOOP_BUCKET_TOKEN appear only inside the tap-publish job
 //     of release.yml, that job asks for no id-token, and no workflow uses
 //     toJSON(secrets) or `secrets: inherit` (Story 4.4);
+//   - `packages: write` (or a job's `write-all`) appears only in the docker-publish job
+//     of release.yml, the one job that pushes the container image to ghcr.io
+//     (Story 4.7);
 //   - in release.yml (the release chain, with a release-please job) every job except release-please, changelog and tag-signature
 //     depends on tag-signature, directly or through its needs chain, so nothing is
 //     built or published before the release tag's signature is checked (Story 4.12).
@@ -70,6 +73,9 @@ const (
 	tapWorkflow = "release.yml"
 	tapJob      = "tap-publish"
 )
+
+// Only this job of release.yml may ask for packages: write (push to ghcr.io).
+const dockerJob = "docker-publish"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -189,6 +195,13 @@ func check(name string, data []byte) ([]problem, error) {
 			if p, ok := lookup(job.Value, "permissions"); ok {
 				if s, isScalar := scalar(p); isScalar && s == "write-all" {
 					add(p, "job %q: permissions write-all is too broad; list the scopes it needs", jobName)
+				}
+			}
+			if p, ok := lookup(job.Value, "permissions"); ok && (jobName != dockerJob || path.Base(name) != tapWorkflow) {
+				if v, ok := lookup(p, "packages"); ok {
+					if s, _ := scalar(v); s == "write" {
+						add(v, "job %q: packages: write is allowed only in the %s job of %s", jobName, dockerJob, tapWorkflow)
+					}
 				}
 			}
 			if jobName == tapJob && path.Base(name) == tapWorkflow {

@@ -17,7 +17,7 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci cross build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan fuzz cover cover-core cover-library snapshot tools release-tools
+.PHONY: help ci cross build test lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan fuzz cover cover-core cover-library snapshot tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -25,7 +25,7 @@ help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-14s %s\n", $$1, $$2 }'
 
 ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
-	$(MAKE) build lint lint-selftest dash-lint cross test registry-test registry-ids leak-test self-scan cover-core cover-library
+	$(MAKE) build lint lint-selftest dash-lint cross test registry-test registry-ids leak-test skill-lint self-scan cover-core cover-library
 	$(GO) mod tidy -diff
 	$(GO) mod verify
 
@@ -59,6 +59,9 @@ registry-ids: ## Fail if a released provider or detector id was removed or renam
 
 leak-test: ## Fail if any reporter or debug log prints more of a key than its redacted form
 	$(GO) test -count=1 -run '^TestLeak' ./internal/cli/ ./internal/engine/ ./internal/mcpserver/ ./internal/netx/ ./tools/testkeys/leakcheck/ ./tests/action/
+
+skill-lint: ## Check the agent skill's commands, flags and MCP tools against the binary
+	$(GO) test -count=1 -run '^TestSkill' ./internal/cli/
 
 self-scan: ## Scan this repository and fail on any unsuppressed finding
 	mkdir -p bin && $(GO) run ./cmd/tokenhound scan . --no-verify --format json -o bin/self-scan.json && $(GO) run ./tools/selfscan bin/self-scan.json

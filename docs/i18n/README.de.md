@@ -42,10 +42,17 @@
 Dies ist eine Community-Übersetzung; maßgeblich ist das [englische README](../../README.md).
 
 Coding-Agenten kopieren API-Schlüssel in Konfigurationsdateien, `.env`-Dateien, Notebooks, die Shell-Historie
-und Sitzungsprotokolle. TokenHound findet darunter die Schlüssel von KI-Anbietern, prüft mit schreibgeschützten Aufrufen,
-welche noch aktiv sind, bewertet jeden einzelnen in **Dollar Risiko pro Tag** und
-vergibt für jedes Repository und jeden Rechner eine **Note von A bis F**. Anschließend zeigt es dir genau,
-wie du jeden Schlüssel behebst, und seine Hooks verhindern, dass neue geschrieben oder committet werden.
+und Sitzungsprotokolle. TokenHound ist ein lokaler Scanner, der genau dafür gebaut ist:
+
+- **Finden**: die Schlüssel von KI-Anbietern, die deine Agenten verteilt haben, in den Dateien aller Agenten
+  auf diesem Rechner und in der vollständigen Git-Historie deiner Repositorys.
+- **Belegen**: welche Schlüssel noch aktiv sind, mit genau einem schreibgeschützten Aufruf pro Schlüssel, was
+  jeder einzelne in **Dollar pro Tag** riskiert, und eine **Note von A bis F** für jedes Repository und
+  jeden Rechner.
+- **Verhindern**: neue Leaks. Hooks blockieren Schlüssel, bevor Claude Code sie schreibt oder ausführt oder
+  Git sie committet, und die GitHub Action lässt Pull Requests fehlschlagen, die einen hinzufügen.
+
+Zu jedem Fund gibt es einen Schritt-für-Schritt-Behebungsplan.
 
 ```text
 $ npx tokenhound
@@ -60,6 +67,23 @@ $ npx tokenhound
   Next:  tokenhound fix th_676a05fa4d1c9bb1
 ```
 <sub>Beispielausgabe mit synthetischen Testschlüsseln. Schlüssel werden grundsätzlich nur geschwärzt angezeigt.</sub>
+
+## Warum nicht einfach den Agenten fragen?
+
+„Prüf dieses Repo auf geleakte API-Schlüssel“ ist ein vernünftiger Prompt, aber für diese Aufgabe taugt er nicht:
+
+| | Den Agenten fragen | TokenHound |
+| --- | --- | --- |
+| **Die Schlüssel selbst** | Der Agent muss jeden Schlüssel lesen, den er prüft, also landet jeder in seinem Kontext, seinem Protokoll und den Logs des Modellanbieters. Die Suche nach einem Leak erzeugt einen neuen. | Schwärzt jeden Schlüssel schon beim Lesen. Kein Schlüssel erreicht jemals ein Modell. |
+| **Wo gesucht wird** | Im Projekt, in dem er gerade arbeitet, mit `grep`. | In Konfiguration, Protokollen und Shell-Historie aller Coding-Agenten auf dem Rechner, dazu in Repositorys samt vollständiger Git-Historie, inklusive Dekodierung von Base64, URL-Kodierung, JSON-Escapes und Notebooks. |
+| **Aktiv oder inaktiv** | Muss den Schlüssel selbst per `curl` aufrufen, wodurch er erneut geloggt wird, und einen sicheren Endpunkt raten. | Ein schreibgeschützter Aufruf pro Schlüssel an einen geprüften Endpunkt aus der [Registry](../../registry/), für die 14 Anbieter, die das unterstützen. |
+| **Was auf dem Spiel steht** | Nicht feststellbar. | Dollar Risiko pro Tag und eine Note von A bis F. |
+| **Zweimal dieselbe Antwort** | Schwankt von Lauf zu Lauf; „sieht sauber aus“ beweist nichts. | Deterministisch, mit Precision und Recall, veröffentlicht in einem [offenen Benchmark](../benchmark.md). |
+| **Neue Leaks** | Werden nur entdeckt, wenn jemand daran denkt, zu fragen. | Hooks blockieren Schlüssel, bevor sie geschrieben, ausgeführt oder committet werden; die Action prüft jeden Pull Request. |
+| **Kosten** | Tokens und Minuten für jeden Scan. | Sekunden, kostenlos und mit `--no-verify` komplett offline. |
+
+Du kannst deinen Agenten trotzdem nutzen: Mit dem [MCP-Server und Agent-Skill](#mcp-server-and-agent-skill)
+führt er TokenHound aus und bekommt geschwärzte Ergebnisse statt roher Schlüssel zurück.
 
 ## Schnellstart
 
@@ -119,13 +143,6 @@ Die vollständige Pfadliste pro Betriebssystem: `tokenhound providers --surfaces
 
 TokenHound konzentriert sich auf Schlüssel von KI-Anbietern. Behalte deinen allgemeinen Secret-Scanner für
 alles andere; beide arbeiten Seite an Seite.
-
-### Warum nicht einfach den Agenten fragen?
-
-Um einen Schlüssel zu finden, muss ein Agent ihn lesen, wodurch der Schlüssel in seinen Kontext, sein
-Protokoll und die Logs des Modellanbieters gelangt. TokenHound läuft lokal und
-deterministisch, schwärzt jeden Schlüssel schon beim Lesen und arbeitet als CI-Gate und als
-Hook, was ein Agent nicht leisten kann.
 
 ### Warum die Verifizierung sicher bleibt
 

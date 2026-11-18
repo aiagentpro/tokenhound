@@ -92,8 +92,8 @@ func TestHookInstallErrors(t *testing.T) {
 		{"not a repo", plain, "", []string{"hook", "install", "--pre-commit"}, "Not in a git repo: no git hook installed.\n"},
 		{"not a repo uninstall", plain, "", []string{"hook", "uninstall", "--pre-push"}, "Not in a git repo: no git hook installed.\n"},
 		{"no git", plain, "empty", []string{"hook", "install", "--pre-commit"}, "git not found: install git to install a git hook\n"},
-		{"no target", plain, "", []string{"hook", "install"}, "Error: choose a hook: --pre-commit, --pre-push or both\nUsage: tokenhound hook install --pre-commit|--pre-push [flags]\n"},
-		{"extra arg", plain, "", []string{"hook", "uninstall", "x"}, "Error: unknown command \"x\" for \"tokenhound hook uninstall\"\nUsage: tokenhound hook uninstall --pre-commit|--pre-push [flags]\n"},
+		{"no target", plain, "", []string{"hook", "install"}, "Error: choose a hook: --pre-commit, --pre-push or --claude-code\nUsage: tokenhound hook install --pre-commit|--pre-push|--claude-code [flags]\n"},
+		{"extra arg", plain, "", []string{"hook", "uninstall", "x"}, "Error: unknown command \"x\" for \"tokenhound hook uninstall\"\nUsage: tokenhound hook uninstall --pre-commit|--pre-push|--claude-code [flags]\n"},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

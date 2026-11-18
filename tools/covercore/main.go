@@ -28,7 +28,7 @@ var corePackages = []string{
 	"./internal/engine", "./internal/source/...", "./internal/decode", "./internal/detect",
 	"./internal/suppress", "./internal/verify", "./internal/enrich", "./internal/grade",
 	"./internal/secret", "./internal/netx", "./internal/registry", "./internal/gitx",
-	"./internal/config", "./config", "./internal/hook",
+	"./internal/config", "./config", "./internal/hook", "./internal/agenthook",
 }
 
 // Row is the coverage of one package.

@@ -1,0 +1,20 @@
+exit: 0
+--- stdout
+Already installed: .claude/settings.json (project settings in this repo) runs tokenhound hook run --agent claude-code before each tool call.
+--- stderr
+--- file .claude/settings.json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tokenhound hook run --agent claude-code"
+          }
+        ]
+      }
+    ]
+  }
+}

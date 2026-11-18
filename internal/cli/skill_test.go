@@ -25,11 +25,6 @@ const skillPath = "../../skills/tokenhound/SKILL.md"
 // skillDescriptionMax is the Agent Skills limit on the description length.
 const skillDescriptionMax = 1024
 
-// pendingCommands are skill commands whose verb ships in a later story. Each is
-// skipped only while the command tree lacks it; once it exists it is checked like
-// every other command. "hook install" arrives with Story 3.4.
-var pendingCommands = []string{"hook install"}
-
 // skillToolSpan is the shape of an MCP tool name in a code span.
 var skillToolSpan = regexp.MustCompile(`^[a-z][a-z_]*$`)
 
@@ -156,13 +151,7 @@ func checkCommand(root *cobra.Command, c skillCommand) []string {
 	cmd, rest, err := root.Find(verbs)
 	resolved := err == nil && (cmd != root || len(verbs) == 0) && (len(rest) == 0 || !cmd.HasSubCommands())
 	if !resolved {
-		joined := strings.Join(verbs, " ")
-		for _, p := range pendingCommands {
-			if joined == p || strings.HasPrefix(joined, p+" ") {
-				return nil // pending: the verb ships in a later story
-			}
-		}
-		return []string{lineProblem(c.line, "unknown command: tokenhound "+joined)}
+		return []string{lineProblem(c.line, "unknown command: tokenhound "+strings.Join(verbs, " "))}
 	}
 	var problems []string
 	for _, a := range args {
@@ -415,31 +404,23 @@ func TestSkillLintFailures(t *testing.T) {
 	}
 }
 
-// TestSkillPendingCommand shows a pending command is skipped while its verb is
-// missing and checked once present.
-func TestSkillPendingCommand(t *testing.T) {
+// TestSkillHookCommands: the skill's hook install command is checked like every
+// other command (no verb is pending any more), so a bad flag or an unknown hook
+// subcommand fails.
+func TestSkillHookCommands(t *testing.T) {
 	root := newApp(io.Discard, io.Discard, scanDeps(t)).root()
-	c := skillCommand{line: 1, text: "tokenhound hook install --claude-code"}
-	install, _, err := root.Find([]string{"hook", "install"})
-	if err == nil && install.Name() == "install" {
-		// The verb has landed: the command is checked, and a bad flag fails.
-		if p := checkCommand(root, c); len(p) != 0 {
-			t.Errorf("hook install: %q", p)
+	for text, ok := range map[string]bool{
+		"tokenhound hook install --claude-code":             true,
+		"tokenhound hook install --claude-code --project":   true,
+		"tokenhound hook uninstall --claude-code":           true,
+		"tokenhound hook install --claude-cod":              false,
+		"tokenhound hook uninstal":                          false,
+		"tokenhound hook run --agnt claude-code":            false,
+		"tokenhound hook uninstall --claude-code --command": false,
+	} {
+		p := checkCommand(root, skillCommand{line: 1, text: text})
+		if (len(p) == 0) != ok {
+			t.Errorf("%q: problems %q, want ok=%v", text, p, ok)
 		}
-		if p := checkCommand(root, skillCommand{line: 1, text: "tokenhound hook install --claude-cod"}); len(p) == 0 {
-			t.Error("a bad hook install flag passed")
-		}
-		return
-	}
-	if p := checkCommand(root, c); len(p) != 0 {
-		t.Errorf("pending command not skipped: %q", p)
-	}
-	// Only the pending verb is skipped, not every hook subcommand.
-	if p := checkCommand(root, skillCommand{line: 1, text: "tokenhound hook uninstal"}); len(p) == 0 {
-		t.Error("an unknown hook subcommand passed")
-	}
-	// An existing hook verb is still checked.
-	if p := checkCommand(root, skillCommand{line: 1, text: "tokenhound hook run --agnt claude-code"}); len(p) == 0 {
-		t.Error("a bad hook run flag passed")
 	}
 }

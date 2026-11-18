@@ -1,0 +1,6 @@
+exit: 2
+--- stdout
+--- stderr
+Cannot change ~/.claude/settings.json: hooks.PreToolUse is not a list. Fix the file, then run again.
+--- file ~/.claude/settings.json
+{"hooks": {"PreToolUse": "x"}}

@@ -301,6 +301,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks its commands, flags and MCP tools against the binary and bans dashes,
   non-ASCII and key material; `make leak-test` runs its CLI commands on a fixture
   (`TestLeakSkillTranscript`).
+- `tokenhound hook install|uninstall --claude-code` adds TokenHound's PreToolUse hook
+  (matcher `Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*`, command
+  `<tokenhound> hook run --agent claude-code`) to `~/.claude/settings.json`, or with
+  `--project` to the repository's `.claude/settings.json`. Settings are edited through
+  an order-preserving JSON tree: every other key, hook and literal keeps its bytes,
+  indent and line endings, the write is atomic and symlink-aware, a repeat install
+  changes nothing, a stale TokenHound command is updated in place, and uninstall
+  removes only TokenHound's hooks so the file returns to its pre-install bytes. The
+  hook runs the absolute path of the running binary, or `tokenhound` from PATH when the
+  binary sits in an npx, uvx, pipx or `go run` cache; `--command` overrides. A settings
+  file that is not valid JSON, or no Claude Code on the machine (unless `--force`),
+  exits 2 without changing anything. See `docs/hooks/claude-code.md`. `hook run` gains
+  a hidden `--include-test-keys` for end-to-end tests with generated keys.
 
 ### Changed
 

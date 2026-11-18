@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+Removed the TokenHound PreToolUse hook from ~/.claude/settings.json.
+--- stderr
+--- file ~/.claude/settings.json
+{}

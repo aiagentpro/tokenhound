@@ -1,0 +1,6 @@
+exit: 2
+--- stdout
+--- stderr
+Error: --command needs --claude-code
+Usage: tokenhound hook install --pre-commit|--pre-push|--claude-code [flags]
+--- file ~/.claude/settings.json (missing)

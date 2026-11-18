@@ -1,0 +1,21 @@
+exit: 0
+--- stdout
+Wrote .claude/settings.json (project settings in this repo): added the PreToolUse hook that checks Bash, Write, Edit, MultiEdit, NotebookEdit and MCP calls for AI keys.
+Undo: tokenhound hook uninstall --claude-code --project
+--- stderr
+--- file .claude/settings.json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|Write|Edit|MultiEdit|NotebookEdit|mcp__.*",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "/usr/local/bin/tokenhound hook run --agent claude-code"
+          }
+        ]
+      }
+    ]
+  }
+}

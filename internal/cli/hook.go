@@ -23,6 +23,9 @@ type hookFlags struct {
 	agent   string
 	mode    string
 	onError string
+	// includeTestKeys keeps findings from generated test keys (hidden, as on scan),
+	// so end-to-end tests can drive the installed hook with AD-16 keys.
+	includeTestKeys bool
 }
 
 func (a *app) hookCmd() *cobra.Command {
@@ -60,6 +63,8 @@ func (a *app) hookRunCmd() *cobra.Command {
 	f.StringVar(&a.hook.agent, "agent", "", "the agent whose hook protocol to speak (claude-code)")
 	f.StringVar(&a.hook.mode, "mode", "", "block (default) or warn")
 	f.StringVar(&a.hook.onError, "on-error", "", "on an internal failure: warn-allow (default) or block")
+	f.BoolVar(&a.hook.includeTestKeys, "include-test-keys", false, "keep findings from generated test keys unsuppressed")
+	_ = f.MarkHidden("include-test-keys") // a test seam; the flag exists, so this cannot fail
 	return cmd
 }
 
@@ -117,6 +122,7 @@ func (a *app) hookConfig(cmd *cobra.Command) hook.Config {
 	}
 	version, _, _ := a.deps.buildInfo()
 	opts.ToolVersion = version
+	opts.IncludeTestKeys = a.hook.includeTestKeys
 	cfg := hook.Config{Mode: opts.Hook.Mode, OnError: opts.Hook.OnError, Options: opts}
 	if modeSet {
 		cfg.Mode = a.hook.mode

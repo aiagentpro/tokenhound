@@ -4,6 +4,9 @@
 agent for AI keys before it runs. It reads the agent's hook payload on standard input,
 scans only the proposed content and answers in the agent's hook protocol.
 
+Install it in Claude Code with `tokenhound hook install --claude-code` and remove it
+with `tokenhound hook uninstall --claude-code`; see `claude-code.md`.
+
 ## What is scanned
 
 Only the content the call would run or write:

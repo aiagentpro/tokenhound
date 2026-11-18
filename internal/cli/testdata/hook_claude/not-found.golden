@@ -1,0 +1,5 @@
+exit: 2
+--- stdout
+--- stderr
+Claude Code not found: no hook installed.
+--- file ~/.claude/settings.json (missing)

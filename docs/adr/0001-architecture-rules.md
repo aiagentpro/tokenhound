@@ -19,9 +19,12 @@ grade and fixplan. Each stage talks to the next only through shared model types,
 only `internal/engine` connects the stages and decides their order.
 
 - Stages never import each other, and never import the engine.
-- Only `internal/engine` imports stage packages.
+- Only `internal/engine` imports stage packages. One exception: `internal/agenthook`
+  imports `internal/source/surface` (and no other stage) to resolve the Claude Code
+  surface paths when it checks that Claude Code is installed.
 
-Enforced by depguard rules `only-engine-imports-stages` and `stage-<name>`.
+Enforced by depguard rules `only-engine-imports-stages`, `agenthook-imports-only-surface`
+and `stage-<name>`.
 
 ### AD-3: Key material is opaque, and error text stays out of output
 

@@ -1,0 +1,10 @@
+exit: 2
+--- stdout
+--- stderr
+Cannot change ~/.claude/settings.json: not valid JSON (line 3, column 5). Fix the file, then run again.
+--- file ~/.claude/settings.json
+{
+  "env": {
+    x
+  }
+}

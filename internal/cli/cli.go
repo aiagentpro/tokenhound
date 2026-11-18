@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"path/filepath"
 	"runtime"
 	"runtime/debug"
 	"slices"
@@ -16,6 +17,7 @@ import (
 	"golang.org/x/term"
 
 	tokenhound "github.com/aiagentpro/tokenhound"
+	"github.com/aiagentpro/tokenhound/internal/agenthook"
 	"github.com/aiagentpro/tokenhound/internal/browser"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 )
@@ -88,6 +90,15 @@ type deps struct {
 	// openURL opens a URL in the OS browser, for `fix --open` only. Tests inject a
 	// fake so no browser is launched.
 	openURL func(url string) error
+	// userHomeDir returns the home directory, for the Claude Code hook install
+	// (os.UserHomeDir when nil, so tests point HOME and USERPROFILE at a temp dir).
+	userHomeDir func() (string, error)
+	// executable returns the running binary with symlinks resolved, for the command
+	// a Claude Code hook runs (os.Executable plus filepath.EvalSymlinks when nil).
+	executable func() (string, error)
+	// lookPath returns every program called name on PATH, as absolute paths in PATH
+	// order (agenthook.FindOnPath over $PATH when nil).
+	lookPath func(name string) []string
 }
 
 // defaultDeps returns the production dependencies.
@@ -106,7 +117,24 @@ func defaultDeps() deps {
 		termWidth:     terminalWidth,
 		scanProgress:  scanReportProgress,
 		openURL:       browser.Open,
+		userHomeDir:   os.UserHomeDir,
+		executable:    executablePath,
+		lookPath:      pathPrograms,
 	}
+}
+
+// executablePath is the running binary with symlinks resolved.
+func executablePath() (string, error) {
+	exe, err := os.Executable()
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(exe)
+}
+
+// pathPrograms finds every program called name on $PATH.
+func pathPrograms(name string) []string {
+	return agenthook.FindOnPath(os.Getenv("PATH"), name)
 }
 
 // scanReport runs a scan with the public tokenhound API and waits for its Report.

@@ -11,7 +11,8 @@ Claude Code changes its hook protocol.
 
 1. Use a scratch project directory with git initialised and Claude Code installed.
    Note the version: `claude --version`.
-2. Add the hook to `.claude/settings.json`:
+2. Add the hook to `.claude/settings.json` (`tokenhound hook install --claude-code
+   --project --command tokenhound` writes this hook):
 
    ```json
    {

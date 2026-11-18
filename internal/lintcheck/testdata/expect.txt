@@ -13,6 +13,7 @@ internal/enrich/exec.go 2 [AD-14 exec]
 
 # depguard: AD-1, only the engine imports stages
 internal/cli/imports_stage.go 1 list 'only-engine-imports-stages'
+internal/agenthook/imports_stage.go 1 list 'agenthook-imports-only-surface'
 # depguard: AD-1, stages never import each other or the engine
 internal/source/lintbad/imports.go 1 list 'stage-source'
 internal/decode/lintbad/imports.go 1 list 'stage-decode'

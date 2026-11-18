@@ -417,6 +417,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `make release-check`), and its
   self-test proves a benchmark binary fails it; `make test-benchmark` and the CI
   `test` job run `go test -tags benchmark ./...`. See `docs/benchmark.md`.
+- Published benchmark results in the README: `docs/benchmark/results.json` holds the
+  newest published `agent-leak-benchmark` summary (seed 20261113, TokenHound,
+  gitleaks and TruffleHog with default and tuned configs, GitHub secret scanning
+  "not run yet"), and the block between `<!-- benchmark:start -->` and
+  `<!-- benchmark:end -->` is generated from it with precision, recall and "AI keys
+  in agent files found" per tool, linking the method and full results.
+  `make bench-sync BENCH_SUMMARY=<summary.json or benchmark repo>` updates both
+  (`tools/benchsync`); `make bench-check`, part of `make ci` and the CI
+  `workflow lint` job, fails when the block drifts from the data.
 
 ### Changed
 

@@ -21,7 +21,7 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci cross build test test-benchmark no-benchmark-tag no-benchmark-tag-selftest lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan threat-model-check fuzz cover cover-core cover-library snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test tools release-tools
+.PHONY: help ci bench-sync bench-check cross build test test-benchmark no-benchmark-tag no-benchmark-tag-selftest lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan threat-model-check fuzz cover cover-core cover-library snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -29,12 +29,19 @@ help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-18s %s\n", $$1, $$2 }'
 
 ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
-	$(MAKE) build lint lint-selftest dash-lint cross test test-benchmark no-benchmark-tag-selftest registry-test registry-ids leak-test skill-lint self-scan threat-model-check cover-core cover-library workflow-check go-install-check npm-test pypi-test
+	$(MAKE) build lint lint-selftest dash-lint cross test test-benchmark no-benchmark-tag-selftest registry-test registry-ids leak-test skill-lint self-scan threat-model-check bench-check cover-core cover-library workflow-check go-install-check npm-test pypi-test
 	@if command -v $(GORELEASER) >/dev/null 2>&1; then $(MAKE) release-check; else echo "release-check skipped: goreleaser not found (make release-tools)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(NODE) >/dev/null 2>&1; then $(MAKE) npm-install-test; else echo "npm-install-test skipped: needs goreleaser and node (release-check leaves dist/ for it)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(PYTHON) >/dev/null 2>&1 && command -v uvx >/dev/null 2>&1; then $(MAKE) pypi-install-test; else echo "pypi-install-test skipped: needs goreleaser, python3 and uvx (release-check leaves dist/ for it)"; fi
 	$(GO) mod tidy -diff
 	$(GO) mod verify
+
+bench-sync: ## Pull the published benchmark summary (BENCH_SUMMARY=<summary.json or benchmark repo>) into docs/benchmark/results.json and regenerate the README block
+	@test -n "$(BENCH_SUMMARY)" || { echo "set BENCH_SUMMARY to a published summary.json or the agent-leak-benchmark repo"; exit 2; }
+	$(GO) run ./tools/benchsync -summary "$(BENCH_SUMMARY)"
+
+bench-check: ## Fail if the README benchmark block differs from what docs/benchmark/results.json generates
+	$(GO) run ./tools/benchsync -check
 
 cross: ## Vet and compile tests for Linux and Windows from this machine
 	GOOS=linux $(GO) vet ./...

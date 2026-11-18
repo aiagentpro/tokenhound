@@ -9,6 +9,38 @@ file, and no request reaches the network.
 Release binaries never contain this code. CI proves that on every release and snapshot
 binary (see [Keeping it out of releases](#keeping-it-out-of-releases)).
 
+## Published results
+
+The benchmark repository publishes each full run as `results/<YYYY-MM-DD>/summary.json`
+with a generated `RESULTS.md` and the full
+[method](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md):
+TokenHound, gitleaks and TruffleHog (each competitor with its default and a tuned
+config), per category precision and recall, the seed, the corpus hash and the tool
+versions. The corpus is generated from TokenHound's own registry patterns, which
+favours TokenHound's recall; the method says so and lists every competitor format gap.
+
+This repository keeps a copy of the newest published summary in
+[`docs/benchmark/results.json`](benchmark/results.json), byte for byte. It is the only
+source of benchmark numbers in the README and launch material.
+
+```sh
+make bench-sync BENCH_SUMMARY=../agent-leak-benchmark   # or a path to a published summary.json
+make bench-check                                        # the drift check (part of make ci)
+```
+
+- `make bench-sync` (`go run ./tools/benchsync -summary <path>`) accepts a published
+  `summary.json`, the benchmark repository (its newest `results/<date>/summary.json`)
+  or its `results/` directory. It writes `docs/benchmark/results.json` and regenerates
+  only the README block between `<!-- benchmark:start -->` and `<!-- benchmark:end -->`:
+  tools as rows (gitleaks and TruffleHog with their default and tuned configs, and
+  GitHub secret scanning as "not run yet"), precision, recall and "AI keys in agent
+  files found" as columns, and links to the method and the full results. A summary
+  that is not a published schema version 2 summary, or a README without exactly one
+  pair of markers, exits 2 and changes nothing.
+- `make bench-check` (`go run ./tools/benchsync -check`, in `make ci` and the CI
+  `workflow lint` job) fails, naming `README.md`, when the block differs from what
+  `results.json` generates. Edit the data, never the block.
+
 ## Build and run
 
 ```sh

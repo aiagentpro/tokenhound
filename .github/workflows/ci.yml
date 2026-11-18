@@ -243,6 +243,8 @@ jobs:
         run: sh scripts/no-benchmark-tag-selftest.sh
       - name: Every test, job, lint rule and file the threat model cites exists
         run: go run ./tools/threatmodelcheck
+      - name: README benchmark block matches docs/benchmark/results.json (bench-check)
+        run: go run ./tools/benchsync -check
 
   snapshot:
     name: goreleaser snapshot

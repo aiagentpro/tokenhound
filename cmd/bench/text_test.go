@@ -1,6 +1,7 @@
 package main
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -48,5 +49,39 @@ func TestRepoTextIsASCII(t *testing.T) {
 				break
 			}
 		}
+	}
+}
+
+// TestNoTemplateIsIgnored: no template file is ignored by any git ignore rule,
+// including the developer's own global excludes (agent files such as
+// .claude/settings.local.json often are). An ignored template is never committed,
+// so a clean clone would generate a different corpus and could not reproduce the
+// published results. It runs git with the caller's config on purpose.
+func TestNoTemplateIsIgnored(t *testing.T) {
+	root, _ := filepath.Abs(filepath.Join("..", ".."))
+	var tpls []string
+	err := filepath.WalkDir(filepath.Join(root, "templates"), func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, _ := filepath.Rel(root, p)
+		tpls = append(tpls, filepath.ToSlash(rel))
+		return nil
+	})
+	if err != nil || len(tpls) == 0 {
+		t.Fatalf("no templates: %v", err)
+	}
+	cmd := exec.Command("git", "-C", root, "check-ignore", "--stdin", "-z")
+	cmd.Stdin = strings.NewReader(strings.Join(tpls, "\x00") + "\x00")
+	out, err := cmd.Output()
+	var ee *exec.ExitError
+	switch {
+	case err == nil:
+		t.Fatalf("ignored templates (add them to the !/templates/** rule in .gitignore): %s",
+			strings.ReplaceAll(strings.TrimRight(string(out), "\x00"), "\x00", ", "))
+	case errors.As(err, &ee) && ee.ExitCode() == 1:
+		// exit 1: none of the paths is ignored
+	default:
+		t.Skip("not a git work tree")
 	}
 }

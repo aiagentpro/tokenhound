@@ -3,3 +3,8 @@
 /build/
 *.test
 *.out
+
+# Templates mirror agent files that global gitignores often exclude (for example
+# .claude/settings.local.json). Every template must be committed, or a clean clone
+# generates a different corpus and cannot reproduce the published results.
+!/templates/**

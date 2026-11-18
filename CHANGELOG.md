@@ -273,6 +273,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   snippets for Claude Code, Codex, Cursor, Claude Desktop and VS Code are in
   `docs/mcp.md`; `server.json` is the MCP registry manifest. `make leak-test` covers
   every tool output, progress notification and the debug log (`TestLeakMCP`).
+- Agent skill `skills/tokenhound/SKILL.md` (Agent Skills format): tells a coding agent
+  to call the TokenHound MCP tools (else `tokenhound` on PATH, else `npx tokenhound`,
+  always with `--format json`) instead of opening secret files, report findings by
+  headline and status with redacted keys only, walk each live key through its fix plan,
+  ask before any `git filter-repo`, never revoke, and re-scan to confirm the key is
+  dead. Install for Claude Code, Codex and Cursor in `docs/skill.md`. `make skill-lint`
+  checks its commands, flags and MCP tools against the binary and bans dashes,
+  non-ASCII and key material; `make leak-test` runs its CLI commands on a fixture
+  (`TestLeakSkillTranscript`).
 
 ### Changed
 

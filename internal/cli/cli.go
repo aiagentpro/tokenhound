@@ -280,7 +280,7 @@ func (a *app) root() *cobra.Command {
 	a.addScanFlags(root.Flags(), true)
 	a.addNewOnlyFlag(root.Flags())
 
-	root.AddCommand(a.scanCmd(), a.fixCmd(), a.baselineCmd(), a.agentsCmd(), a.reportCmd(), a.versionCmd(), a.providersCmd(), a.hookCmd())
+	root.AddCommand(a.scanCmd(), a.fixCmd(), a.baselineCmd(), a.agentsCmd(), a.reportCmd(), a.versionCmd(), a.providersCmd(), a.hookCmd(), a.mcpCmd())
 	return root
 }
 

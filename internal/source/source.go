@@ -92,6 +92,12 @@ type Spec struct {
 	// Since limits the git-history adapter to commits reachable from HEAD but not
 	// from this ref; empty means the whole history. It is validated by the adapter.
 	Since string
+	// Until is the tip commit of the git-history adapter (empty: HEAD, or every ref
+	// when Since is empty and ExcludeRemotes is false). It is validated by the adapter.
+	Until string
+	// ExcludeRemotes makes the git-history adapter leave out commits reachable from
+	// refs/remotes/*.
+	ExcludeRemotes bool
 	// GitConfig is the proxy and CA configuration handed to git.
 	GitConfig gitx.Config
 }

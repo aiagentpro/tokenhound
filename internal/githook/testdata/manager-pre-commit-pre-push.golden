@@ -1,0 +1,6 @@
+pre-commit manages this repo's git hooks. Add this to .pre-commit-config.yaml:
+repos:
+  - repo: https://github.com/aiagentpro/tokenhound
+    rev: v1.0.0
+    hooks:
+      - id: tokenhound-pre-push

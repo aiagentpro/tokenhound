@@ -170,3 +170,28 @@ func mustLookup(t *testing.T, name string) source.Factory {
 	}
 	return f
 }
+
+func TestHistoryUntilAndRemotes(t *testing.T) {
+	r := gitxtest.New(t)
+	r.Write("a.env", "a\n")
+	c1 := r.Commit("one", "A", day0)
+	r.Write("b.env", "b\n")
+	c2 := r.Commit("two", "A", day0.Add(time.Hour))
+	r.Write("c.env", "c\n")
+	r.Commit("three", "A", day0.Add(2*time.Hour))
+	r.Git("update-ref", "refs/remotes/origin/main", c1)
+
+	_, res := scan(t, History, source.Spec{Path: r.Dir, Since: c1, Until: c2[:12]})
+	if len(res.chunks) != 1 || res.chunks[0].Location.Commit != c2 {
+		t.Errorf("since..until chunks = %+v", res.chunks)
+	}
+	_, res = scan(t, History, source.Spec{Path: r.Dir, Until: c2, ExcludeRemotes: true})
+	if len(res.chunks) != 1 || res.chunks[0].Location.Commit != c2 {
+		t.Errorf("until minus remotes chunks = %+v", res.chunks)
+	}
+	for _, bad := range []string{"-x", "nonexistent", "a..b"} {
+		if _, err := mustLookup(t, History)(source.Spec{Path: r.Dir, Until: bad}); !errors.Is(err, ErrBadRef) {
+			t.Errorf("Until %q: err = %v, want ErrBadRef", bad, err)
+		}
+	}
+}

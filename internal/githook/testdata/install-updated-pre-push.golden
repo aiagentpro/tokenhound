@@ -1,0 +1,2 @@
+Updated .git/hooks/pre-push: runs tokenhound scan --pre-push before each push.
+Undo: tokenhound hook uninstall --pre-push

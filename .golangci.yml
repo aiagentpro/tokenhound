@@ -254,6 +254,7 @@ linters:
             - "**/internal/cli/**"
             - "**/internal/candidate/**"
             - "**/internal/hook/**"
+            - "**/internal/githook/**"
             - "**/internal/mcpserver/**"
             - "**/internal/secret/**"
             - "**/internal/warnx/**"

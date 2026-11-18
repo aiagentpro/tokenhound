@@ -1,0 +1,123 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"io"
+
+	"github.com/spf13/cobra"
+
+	"github.com/aiagentpro/tokenhound/internal/githook"
+	"github.com/aiagentpro/tokenhound/internal/gitx"
+)
+
+// gitHookCmds returns `hook install` and `hook uninstall` for the git pre-commit and
+// pre-push hooks. Their flags are bound to locals, so the app holds no hook state.
+func (a *app) gitHookCmds() []*cobra.Command {
+	return []*cobra.Command{a.gitHookCmd(true), a.gitHookCmd(false)}
+}
+
+func (a *app) gitHookCmd(install bool) *cobra.Command {
+	var preCommit, prePush bool
+	cmd := &cobra.Command{
+		Use:   "install --pre-commit|--pre-push",
+		Short: "Install the git pre-commit or pre-push hook",
+		Long: "Install the git pre-commit hook (runs tokenhound scan --staged before each\n" +
+			"commit) or the pre-push hook (runs tokenhound scan --pre-push before each push).\n\n" +
+			"The hook is written to the repository's hooks directory only when no hook\n" +
+			"manager owns the hooks. With Husky, lefthook, the pre-commit framework or any\n" +
+			"core.hooksPath, nothing is written: the snippet to add to the manager's file is\n" +
+			"printed instead. An existing hook is moved to <hook>.tokenhound-chained and runs\n" +
+			"first; uninstall puts it back. Running install again changes nothing.\n\n" +
+			"Bypass the hook once with git commit --no-verify or git push --no-verify.\n\n" +
+			"Exit codes: 0 installed, already installed or a snippet printed; 2 usage error,\n" +
+			"not a git repository, git not found or a file that cannot be written.",
+		Args: noArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			return a.runGitHook(cmd.Context(), install, preCommit, prePush)
+		},
+	}
+	if !install {
+		cmd.Use = "uninstall --pre-commit|--pre-push"
+		cmd.Short = "Remove the git pre-commit or pre-push hook TokenHound installed"
+		cmd.Long = "Remove the git pre-commit or pre-push hook TokenHound installed, and put back a\n" +
+			"hook it chained (byte for byte, with its mode). A hook TokenHound did not write is\n" +
+			"never touched.\n\n" +
+			"Exit codes: 0 removed or not installed; 2 usage error, not a git repository,\n" +
+			"git not found or a file that cannot be changed."
+	}
+	f := cmd.Flags()
+	f.BoolVar(&preCommit, "pre-commit", false, "the git pre-commit hook (tokenhound scan --staged)")
+	f.BoolVar(&prePush, "pre-push", false, "the git pre-push hook (tokenhound scan --pre-push)")
+	return cmd
+}
+
+// runGitHook installs or uninstalls each selected target, in order.
+func (a *app) runGitHook(ctx context.Context, install, preCommit, prePush bool) error {
+	var targets []githook.Target
+	if preCommit {
+		targets = append(targets, githook.PreCommit)
+	}
+	if prePush {
+		targets = append(targets, githook.PrePush)
+	}
+	if len(targets) == 0 {
+		return usageErrorf("choose a hook: --pre-commit, --pre-push or both")
+	}
+	repo, err := a.hookRepo(ctx)
+	if err != nil {
+		return err
+	}
+	for _, t := range targets {
+		var res githook.Result
+		if install {
+			res, err = githook.Install(repo, t)
+		} else {
+			res, err = githook.Uninstall(repo, t)
+		}
+		var taken *githook.ChainedTakenError
+		switch {
+		case errors.As(err, &taken):
+			return a.hookExit(githook.ChainedTakenLine(taken))
+		case err != nil:
+			return &fatalError{msg: "could not change the " + string(t) + " hook in the git hooks directory"}
+		}
+		lines := githook.UninstallLines(res)
+		if install {
+			lines = githook.InstallLines(res)
+		}
+		writeLines(a.stdout, lines)
+	}
+	return nil
+}
+
+// hookRepo reads the layout of the repository around the working directory.
+func (a *app) hookRepo(ctx context.Context) (githook.Repo, error) {
+	cwd, err := a.getwd()
+	if err != nil {
+		return githook.Repo{}, &fatalError{msg: "the working directory cannot be determined"}
+	}
+	info, err := gitx.New(gitx.Config{}).HookInfo(ctx, cwd)
+	switch {
+	case errors.Is(err, gitx.ErrNotFound):
+		return githook.Repo{}, a.hookExit(githook.NoGitLine)
+	case errors.Is(err, gitx.ErrNotRepo):
+		return githook.Repo{}, a.hookExit(githook.NotRepoLine)
+	case err != nil:
+		return githook.Repo{}, &fatalError{msg: "git could not read this repository's hooks directory"}
+	}
+	return githook.Repo{TopLevel: info.TopLevel, CommonDir: info.CommonDir, HooksPath: info.HooksPath}, nil
+}
+
+// hookExit prints line to stderr as it is and ends the run with exit 2.
+func (a *app) hookExit(line string) error {
+	writeLine(a.stderr, line)
+	return &exitError{code: ExitUsage}
+}
+
+// writeLines writes each line to w. Write errors on stdout end in no other output.
+func writeLines(w io.Writer, lines []string) {
+	for _, l := range lines {
+		writeLine(w, l)
+	}
+}

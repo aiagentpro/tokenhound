@@ -40,8 +40,8 @@ var (
 	// ErrNotGitRepo: the repository of a History or Staged source is not inside a git
 	// work tree.
 	ErrNotGitRepo = errors.New("tokenhound: not a git repository")
-	// ErrInvalidRef: HistoryOptions.Since is not an acceptable ref or does not resolve
-	// to a commit.
+	// ErrInvalidRef: HistoryOptions.Since or HistoryOptions.Until is not an acceptable
+	// ref or does not resolve to a commit.
 	ErrInvalidRef = errors.New("tokenhound: invalid ref")
 	// ErrInvalidIgnoreRule: an Options.Ignore rule is invalid. The error names the
 	// rule's index, never its value.
@@ -121,6 +121,8 @@ type Source struct {
 	path    string
 	name    string
 	since   string
+	until   string
+	remotes bool
 	scope   string
 	r       io.Reader
 	// target is the target id of a Reader source ("" means "stdin").
@@ -140,19 +142,31 @@ func Staged(repo string) Source { return Source{adapter: engine.SourceGitStaged,
 
 // HistoryOptions configures History.
 type HistoryOptions struct {
-	// Since limits the scan to commits reachable from HEAD but not from this ref (a
-	// hex commit id, branch or tag). Empty scans every commit of every ref. An
-	// invalid or unresolvable ref makes Scan return ErrInvalidRef.
+	// Since limits the scan to commits reachable from Until (HEAD when empty) but not
+	// from this ref (a hex commit id, branch or tag). Empty scans every commit of
+	// every ref, unless Until or ExcludeRemotes is set. An invalid or unresolvable ref
+	// makes Scan return ErrInvalidRef.
 	Since string
+	// Until is the tip commit the scan ends at (a hex commit id, branch or tag).
+	// Empty means HEAD, or every ref when Since is empty and ExcludeRemotes is false.
+	// With an empty Since it scans every ancestor of Until. An invalid or
+	// unresolvable ref makes Scan return ErrInvalidRef.
+	Until string
+	// ExcludeRemotes also leaves out every commit reachable from a remote-tracking
+	// ref (refs/remotes/*). With an empty Since it scans the commits of Until (HEAD
+	// when empty) that no remote-tracking ref has, instead of every ref: the commits
+	// a push of a new branch would add.
+	ExcludeRemotes bool
 }
 
 // History scans the added lines of every commit of the git repository at repo (git log
-// -p --all, or the range after opts.Since), with locations of kind commit that carry
+// -p --all, or the range opts.Since, opts.Until and opts.ExcludeRemotes select), with locations of kind commit that carry
 // the commit, author name and UTC date. The target is the one Path(repo) reports. Scan
 // returns ErrGitNotFound without git and ErrNotGitRepo outside a work tree. Findings
 // get first_seen and age_days from their earliest commit.
 func History(repo string, opts HistoryOptions) Source {
-	return Source{adapter: engine.SourceGitHistory, path: repo, since: opts.Since}
+	return Source{adapter: engine.SourceGitHistory, path: repo, since: opts.Since, until: opts.Until,
+		remotes: opts.ExcludeRemotes}
 }
 
 // Since scans the added lines of the commits reachable from HEAD but not from ref in
@@ -231,7 +245,8 @@ func (s Source) spec() (engine.SourceSpec, bool) {
 	default:
 		return engine.SourceSpec{}, false
 	}
-	return engine.SourceSpec{Adapter: s.adapter, Path: s.path, Name: s.name, Since: s.since, Reader: s.r,
+	return engine.SourceSpec{Adapter: s.adapter, Path: s.path, Name: s.name, Since: s.since, Until: s.until,
+		ExcludeRemotes: s.remotes, Reader: s.r,
 		Scope: s.scope, Root: s.path, TargetID: s.target}, true
 }
 

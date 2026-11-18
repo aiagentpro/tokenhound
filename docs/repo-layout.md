@@ -16,6 +16,7 @@ Where things live, and where new code goes. Follow this for every change.
 | `tests/` | Black-box tests that use only the public API (`tests/api`), the Action scripts (`tests/action`), plus future end-to-end suites. |
 | `testdata/` | Fixtures and goldens live inside the package that uses them, never at the root. |
 | `.github/` | Workflows, templates, Dependabot. |
+| `.pre-commit-hooks.yaml` | The pre-commit framework manifest (`tokenhound`, `tokenhound-pre-push`); fixed commands only, no logic. |
 
 Rules: no new Go files at the root unless they extend the public API; build output goes
 to `bin/`; generated files (coverage, dist) are never committed; planning documents

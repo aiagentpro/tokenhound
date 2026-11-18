@@ -28,13 +28,14 @@ type hookFlags struct {
 func (a *app) hookCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   hookVerb,
-		Short: "Run TokenHound as a coding agent hook",
+		Short: "Run or install TokenHound as a git or coding agent hook",
 		Args:  noArgs,
 		// The hook speaks the agent's protocol: it resolves config itself, so a bad
 		// config becomes a protocol answer instead of exit 2.
 		PersistentPreRunE: func(*cobra.Command, []string) error { return nil },
 	}
 	cmd.AddCommand(a.hookRunCmd())
+	cmd.AddCommand(a.gitHookCmds()...)
 	return cmd
 }
 

@@ -70,6 +70,11 @@ type SourceSpec struct {
 	// Since limits a git-history source to commits reachable from HEAD but not from
 	// this ref (empty: the whole history).
 	Since string
+	// Until is the tip of a git-history source (empty: HEAD, or every ref when Since
+	// is empty and ExcludeRemotes is false).
+	Until string
+	// ExcludeRemotes leaves out commits reachable from refs/remotes/* (git-history).
+	ExcludeRemotes bool
 	// Name is the display name of a stream source ("-" when empty).
 	Name string
 	// Reader is the stream of a stream source.
@@ -258,7 +263,8 @@ func Start(ctx context.Context, cfg Config) (*Run, error) {
 		s, err := f(source.Spec{
 			Path: spec.Path, Name: spec.Name, Reader: spec.Reader, FS: spec.FS, MaxBytes: cfg.MaxFileBytes,
 			Scope: spec.Scope, Home: spec.Home, Root: spec.Root, TargetID: spec.TargetID, Registry: r.reg,
-			IncludeIgnored: cfg.IncludeIgnored, Since: spec.Since, GitConfig: cfg.Git, Share: share,
+			IncludeIgnored: cfg.IncludeIgnored, Since: spec.Since, Until: spec.Until,
+			ExcludeRemotes: spec.ExcludeRemotes, GitConfig: cfg.Git, Share: share,
 		})
 		if err != nil {
 			return nil, fmt.Errorf("%w: source %d: %w", ErrSource, i, err)

@@ -100,6 +100,9 @@ func agentsTable(checked []tokenhound.SurfaceStatus, names map[string]string) st
 // git repository, the repository's agent files and working tree (history only with
 // --history). Outside a repository it scans the surfaces only and says so.
 func (a *app) runBare(cmd *cobra.Command) error {
+	if a.scan.prePush {
+		return usageErrorf("--pre-push applies to tokenhound scan, not the bare command")
+	}
 	history := a.scan.history || a.scan.since != ""
 	if cmd.Flags().Changed("since") && a.scan.since == "" {
 		return usageErrorf("--since needs a commit, branch or tag")

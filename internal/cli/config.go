@@ -21,6 +21,10 @@ const (
 	flagNoVerify         = "no-verify"
 	flagNewOnly          = "new-only"
 	flagFrom             = "from"
+	flagConfig           = "config"
+	flagProjectConfig    = "project-config"
+	flagIgnoreFile       = "ignore-file"
+	flagBaseline         = "baseline"
 )
 
 // loadConfig resolves the config once for this run into a.opts and logs its
@@ -29,14 +33,34 @@ const (
 // scan and the bare command read the baseline file; the baseline verb resolves
 // where to write it instead.
 func (a *app) loadConfig(cmd *cobra.Command, args []string) error {
+	fl := cmd.Flags()
+	cfgFile := a.flags.config
+	if fl.Changed(flagProjectConfig) {
+		if fl.Changed(flagConfig) {
+			return usageErrorf("--%s and --%s name the same file; give one", flagConfig, flagProjectConfig)
+		}
+		cfgFile = a.flags.projectConfig
+	}
 	in := config.Input{
 		Root:          configRoot(cmd, args),
-		ConfigFile:    a.flags.config,
+		ConfigFile:    cfgFile,
 		LookupEnv:     a.deps.lookupEnv,
 		UserConfigDir: a.deps.userConfigDir,
 		SkipBaseline:  !readsBaseline(cmd),
 	}
-	fl := cmd.Flags()
+	for _, pf := range []struct {
+		name string
+		val  *string
+		dst  *string
+	}{{flagIgnoreFile, &a.scan.ignoreFile, &in.IgnoreFile}, {flagBaseline, &a.scan.baselineFile, &in.BaselineFile}} {
+		if fl.Lookup(pf.name) == nil || !fl.Changed(pf.name) {
+			continue
+		}
+		if strings.TrimSpace(*pf.val) == "" {
+			return usageErrorf("--%s needs a file", pf.name)
+		}
+		*pf.dst = *pf.val
+	}
 	// --no-verify sets the flag layer only when true: --no-verify=false is a no-op,
 	// so it never overrides a lower layer that turned verification off.
 	if fl.Changed(flagNoVerify) && a.flags.noVerify {

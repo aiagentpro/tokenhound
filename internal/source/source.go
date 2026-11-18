@@ -34,6 +34,15 @@ type HistoryReporter interface {
 	History() (ran bool, commits int)
 }
 
+// PathPrefixReporter is implemented by a source whose Location paths are relative to
+// its root. The engine copies the first reporting source's prefix into
+// Meta.PathPrefix, so reporters that need repository paths (gha, SARIF) can join it.
+type PathPrefixReporter interface {
+	// PathPrefix returns the slash path of the source root relative to the top level
+	// of the enclosing git work tree: "" at the top level or outside git.
+	PathPrefix() string
+}
+
 // SurfaceReporter is implemented by a source that looks for agent surfaces. The engine
 // reads it after the sources finish and merges the statuses of every source into
 // Report.SurfacesChecked.

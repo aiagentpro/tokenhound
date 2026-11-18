@@ -370,3 +370,50 @@ func TestCorruptNotebookWithNULIsNotSniffed(t *testing.T) {
 		t.Errorf("BinarySkipped = %d, want 0", n)
 	}
 }
+
+// TestPathPrefix: the root relative to the nearest ancestor with a .git entry (a
+// directory or a worktree file), "" at that top level, outside git and for a
+// Spec.FS tree.
+func TestPathPrefix(t *testing.T) {
+	top := t.TempDir()
+	mk := func(p string) string {
+		t.Helper()
+		d := filepath.Join(top, filepath.FromSlash(p))
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	mk(".git")
+	sub := mk("sub/dir")
+	wt := mk("wt/inner")
+	if err := os.WriteFile(filepath.Join(top, "wt", ".git"), []byte("gitdir: ../.git/worktrees/wt\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(sub, "a.env"), []byte("x\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outside := t.TempDir()
+	for _, tc := range []struct{ path, want string }{
+		{top, ""},
+		{sub, "sub/dir"},
+		{filepath.Join(sub, "a.env"), "sub/dir"},
+		{wt, "inner"},
+		{outside, ""},
+	} {
+		src, err := New(source.Spec{Path: tc.path})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := src.(*Source).PathPrefix(); got != tc.want {
+			t.Errorf("PathPrefix(%s) = %q, want %q", tc.path, got, tc.want)
+		}
+	}
+	src, err := New(source.Spec{Path: "x", FS: fstest.MapFS{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := src.(*Source).PathPrefix(); got != "" {
+		t.Errorf("Spec.FS prefix = %q", got)
+	}
+}

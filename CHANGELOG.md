@@ -249,8 +249,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registered format, the terminal modes, `report --from`, `fix`, the baseline file and
   the debug log over the full generated corpus with the shared `tools/testkeys/leakcheck`
   checker (raw, JSON-escaped, URL-encoded and base64 forms).
+- The GitHub Action (`aiagentpro/tokenhound-action`, staged in `action/`): a composite
+  action with bash, jq and gh scripts that downloads the pinned release, verifies
+  `checksums.txt` with `cosign verify-blob` against the release workflow identity and
+  the archive's sha256 before running it, scans `--since <base sha>` with the base
+  branch `tokenhound.yaml`, ignore file and baseline, prints annotations, uploads SARIF
+  (category `tokenhound`, SHA-pinned `upload-sarif`), keeps one PR comment up to date
+  by its hidden marker (new findings, the binary's quiet headline, the baselined count
+  and a note when a config file changed in the PR) and falls back to the job summary
+  with one warning for fork PRs or missing permissions. Outputs `grade`, `live-count`,
+  `new-count`, `dollars-at-risk-per-day` and `report-dir`. Black-box tests in
+  `tests/action` (part of `make leak-test`).
+- `--project-config <file>` (same as `--config`; both is a usage error), and on `scan`,
+  `report` and the bare command `--ignore-file <file>` and `--baseline <file>`, which
+  replace the project ignore file and the baseline file. Library:
+  `config.Input.IgnoreFile` and `config.Input.BaselineFile`.
+- `meta.path_prefix` in the Report (additive to schema v1): the scan root relative to
+  its git top level. `gha` `file=` and SARIF artifact URIs of file locations join it,
+  so a scan of a subdirectory annotates repository paths, also through
+  `report --from`.
 
 ### Changed
+
+- The `gha` format writes at most 10 annotations per level (GitHub's per-step limit)
+  in Report order; when it leaves lines out, it ends with one
+  `::notice title=TokenHound::<N> more annotations not shown ...` notice. Every
+  finding stays in SARIF and JSON.
 
 - The terminal summary follows the EXPERIENCE.md layout: meta line, blank line, the
   headline, rows and `Why`/`Next` sections indented two spaces and separated by blank

@@ -57,7 +57,8 @@
         "verification": {"enum": ["on", "off"], "description": "on when keys were verified with read-only calls, off for an offline run (--no-verify). Absent when unknown."},
         "history_scanned": {"type": "boolean", "description": "True when git history was scanned. Omitted when false."},
         "commits_scanned": {"type": "integer", "minimum": 0, "description": "Commits of the scanned git history. Omitted when 0."},
-        "binary_skipped": {"type": "integer", "minimum": 0, "description": "Files skipped as binary because a NUL byte appears in their first 8 KiB. They are not warnings and are not counted in files_scanned. Omitted when 0."}
+        "binary_skipped": {"type": "integer", "minimum": 0, "description": "Files skipped as binary because a NUL byte appears in their first 8 KiB. They are not warnings and are not counted in files_scanned. Omitted when 0."},
+        "path_prefix": {"type": "string", "pattern": "^[^/]", "description": "Slash path of the scan root relative to the top level of its git work tree (sub/dir for a scan of sub/dir). File location paths are relative to the scan root; reporters that need repository paths (gha, SARIF) join this prefix. Omitted at the top level, outside git or without a path source."}
       }
     },
     "target": {

@@ -185,6 +185,7 @@ func terminalWidth(w io.Writer) (int, bool) {
 type globals struct {
 	format        string
 	config        string
+	projectConfig string
 	noVerify      bool
 	deterministic bool
 	noColor       bool
@@ -266,7 +267,8 @@ func (a *app) root() *cobra.Command {
 
 	pf := root.PersistentFlags()
 	pf.StringVar(&a.flags.format, "format", formatTerminal, "output format ("+strings.Join(formats, ", ")+")")
-	pf.StringVar(&a.flags.config, "config", "", "path to a tokenhound.yaml config file")
+	pf.StringVar(&a.flags.config, flagConfig, "", "path to a tokenhound.yaml config file")
+	pf.StringVar(&a.flags.projectConfig, flagProjectConfig, "", "same as --config: the project config file, for example a copy from the base branch in CI")
 	pf.BoolVar(&a.flags.noVerify, "no-verify", false, "do not verify keys (offline)")
 	pf.BoolVar(&a.flags.deterministic, "deterministic", false, "zero durations and pin timestamps for byte-stable output")
 	pf.BoolVar(&a.flags.noColor, "no-color", false, "disable colour output")
@@ -278,6 +280,7 @@ func (a *app) root() *cobra.Command {
 	// The bare command takes the flags of scan, through the same helper.
 	a.addScanFlags(root.Flags(), true)
 	a.addNewOnlyFlag(root.Flags())
+	a.addProjectFileFlags(root.Flags())
 
 	root.AddCommand(a.scanCmd(), a.fixCmd(), a.baselineCmd(), a.agentsCmd(), a.reportCmd(), a.versionCmd(), a.providersCmd())
 	return root

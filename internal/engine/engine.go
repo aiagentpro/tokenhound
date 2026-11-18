@@ -763,6 +763,7 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 		HistoryScanned:   historyRan,
 		CommitsScanned:   commits,
 		BinarySkipped:    r.binarySkipped(),
+		PathPrefix:       r.pathPrefix(),
 	}
 	if r.cfg.Deterministic {
 		rep.Meta.DurationMS = 0
@@ -789,6 +790,17 @@ func (r *Run) history() (ran bool, commits int) {
 		}
 	}
 	return ran, commits
+}
+
+// pathPrefix is the path prefix of the first source that reports one (the fs
+// source): the scan root relative to its git top level, "" when there is none.
+func (r *Run) pathPrefix() string {
+	for _, s := range r.sources {
+		if p, ok := s.(source.PathPrefixReporter); ok {
+			return p.PathPrefix()
+		}
+	}
+	return ""
 }
 
 // binarySkipped sums the files every source skipped as binary.

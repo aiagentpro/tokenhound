@@ -380,3 +380,33 @@ func TestLoadBaseline(t *testing.T) {
 		t.Errorf("bad config BaselinePath err = %v", err)
 	}
 }
+
+// TestLoadExplicitFiles: IgnoreFile and BaselineFile replace the head-ref files at the
+// root (the GitHub Action passes base-ref copies), and BaselinePath names BaselineFile.
+func TestLoadExplicitFiles(t *testing.T) {
+	const body = `{"schema_version": 1, "tool_version": "1", "registry_snapshot": "s", "findings": [` +
+		`{"id": "th_0123456789abcdef", "provider": "openai", "detector": "openai", "redacted": "sk-pro...a1b2 (51)"}]}`
+	in := setup(t, "", "", nil)
+	writeFile(t, filepath.Join(in.Root, ".tokenhound-ignore"), "id:th_0123456789abcdef\n")
+	writeFile(t, filepath.Join(in.Root, config.BaselineFile), body)
+	other := t.TempDir()
+	in.IgnoreFile = filepath.Join(other, "ignore")
+	in.BaselineFile = filepath.Join(other, "baseline.json")
+	writeFile(t, in.IgnoreFile, "")
+	writeFile(t, in.BaselineFile, `{"schema_version": 1, "tool_version": "1", "registry_snapshot": "s", "findings": []}`)
+	opts, err := config.Load(in)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(opts.Ignore) != 0 || opts.Baseline == nil || len(opts.Baseline.Findings) != 0 {
+		t.Errorf("ignore %+v baseline %+v", opts.Ignore, opts.Baseline)
+	}
+	if p, err := config.BaselinePath(in); err != nil || p != in.BaselineFile {
+		t.Errorf("BaselinePath = %q %v", p, err)
+	}
+	in.IgnoreFile = filepath.Join(other, "missing")
+	var ce *config.Error
+	if _, err := config.Load(in); !errors.As(err, &ce) {
+		t.Errorf("missing ignore file err = %v", err)
+	}
+}

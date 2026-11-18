@@ -12,7 +12,8 @@ Where things live, and where new code goes. Follow this for every change.
 | `docs/` | Documentation, `adr/` decisions and `schema/` JSON schemas. |
 | `tools/` | Go programs used for development and CI (linters, gates, test-key generator). |
 | `scripts/` | Shell scripts only (`lint-selftest.sh`, `fuzz.sh`). |
-| `tests/` | Black-box tests that use only the public API (`tests/api`), plus future end-to-end suites. |
+| `action/` | The GitHub Action (`aiagentpro/tokenhound-action`): `action.yml`, bash scripts in `scripts/`, README, LICENSE and its own self-test workflow. Staged here and copied to the root of the Action repository; outside the Go build, and its nested `.github/` never runs in this repository. |
+| `tests/` | Black-box tests that use only the public API (`tests/api`), the Action scripts (`tests/action`), plus future end-to-end suites. |
 | `testdata/` | Fixtures and goldens live inside the package that uses them, never at the root. |
 | `.github/` | Workflows, templates, Dependabot. |
 

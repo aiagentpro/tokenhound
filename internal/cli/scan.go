@@ -33,6 +33,8 @@ type scanFlags struct {
 	all              bool
 	newOnly          bool
 	cardLabel        string
+	ignoreFile       string
+	baselineFile     string
 }
 
 func (a *app) scanCmd() *cobra.Command {
@@ -47,13 +49,15 @@ func (a *app) scanCmd() *cobra.Command {
 			"staged changes. The path is the repository (default .).\n\n" +
 			"Config comes from flags, then TOKENHOUND_* environment variables, then the user\n" +
 			"file <user config dir>/tokenhound/config.yaml, then tokenhound.yaml at the scan\n" +
-			"root (or --config; paths in it resolve against the scan root), then defaults.\n" +
+			"root (or --config, also spelled --project-config; paths in it resolve against\n" +
+			"the scan root), then defaults.\n" +
 			"A project fail_on is unioned on top of every layer including flags: it can only\n" +
 			"add statuses or warning codes, or lower the minimum.\n\n" +
 			"A baseline file (.tokenhound-baseline.json at the scan root, or the baseline\n" +
 			"config path; see `tokenhound baseline`) marks each finding new_vs_baseline.\n" +
 			"--new-only leaves baselined findings out of fail_on; without a baseline file\n" +
-			"every finding counts and a baseline_missing warning is added.\n\n" +
+			"every finding counts and a baseline_missing warning is added. --ignore-file and\n" +
+			"--baseline replace the ignore and baseline files (CI passes base branch copies).\n\n" +
 			"Exit codes: 0 nothing matched fail_on (default: live keys; with CI=true also a\n" +
 			"timeout warning), 1 something did, 2 usage, config or fatal error.",
 		Args:        maxOnePath,
@@ -68,8 +72,17 @@ func (a *app) scanCmd() *cobra.Command {
 	}
 	a.addScanFlags(cmd.Flags(), true)
 	a.addNewOnlyFlag(cmd.Flags())
+	a.addProjectFileFlags(cmd.Flags())
 	a.addCardLabelFlag(cmd.Flags())
 	return cmd
+}
+
+// addProjectFileFlags registers --ignore-file and --baseline, which scan, report and
+// the bare command take: they replace the project ignore file and the baseline file
+// (CI passes the base branch copies, so a pull request cannot silence its own leak).
+func (a *app) addProjectFileFlags(f *pflag.FlagSet) {
+	f.StringVar(&a.scan.ignoreFile, flagIgnoreFile, "", "use this ignore file instead of ignore_file or .tokenhound-ignore (must exist)")
+	f.StringVar(&a.scan.baselineFile, flagBaseline, "", "use this baseline file instead of baseline or .tokenhound-baseline.json")
 }
 
 // addCardLabelFlag registers --card-label, which scan and report take.

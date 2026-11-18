@@ -35,7 +35,7 @@ build, tag or upload step. Nobody pushes tags by hand.
    `-trimpath` and commit-time stamps, one archive and one SPDX JSON SBOM per target,
    and `checksums.txt`, which it signs with cosign v3.1.4 keyless (bundle
    `checksums.txt.sigstore.json`).
-8. The job checks that the binary reports the tag version, then self-scans `dist/`
+8. The job checks that the binary reports the tag version, then self-scans `bin/release/`
    with the freshly built binary. Any finding fails the job before anything is
    uploaded; the log names finding ids only, never key material. It then verifies the
    cosign bundle with the same `cosign verify-blob` command shown below.
@@ -50,13 +50,13 @@ build, tag or upload step. Nobody pushes tags by hand.
 11. Once the release is published, the `npm-publish` job (also gated on
     `release_created`) downloads the archives, `checksums.txt` and its bundle from the
     release with `gh release download`, verifies the bundle with the same
-    `cosign verify-blob` identity, and runs `packaging/npm/build.mjs`, which checks
+    `cosign verify-blob` identity, and runs `dist/npm/build.mjs`, which checks
     every archive's sha256 against `checksums.txt` before packaging the binary inside
-    it. `packaging/npm/publish.mjs` then publishes the six platform packages and the
+    it. `dist/npm/publish.mjs` then publishes the six platform packages and the
     main package last with `npm publish --provenance --access public` (see
     [npm](#npm)).
 12. In parallel, the `pypi-publish` job (also gated on `release_created`) downloads
-    and verifies the same assets the same way, runs `packaging/pypi/build_wheels.py`
+    and verifies the same assets the same way, runs `dist/pypi/build_wheels.py`
     (same sha256 check against `checksums.txt`, `SOURCE_DATE_EPOCH` set to the tag's
     commit time, wheel version derived from the tag: `X.Y.Z`, or `X.Y.ZrcN`, `bN`,
     `aN` for `-rc.N`, `-beta.N`, `-alpha.N`), runs the pinned `twine check --strict`
@@ -194,7 +194,7 @@ built it.
 
 `make npm-test` runs the launcher, build and publish tests (`node --test`, Node 18
 or later; skipped when node is missing). `make snapshot` followed by
-`make npm-install-test` builds the seven packages from `dist/`, packs them, installs
+`make npm-install-test` builds the seven packages from `bin/release/`, packs them, installs
 this machine's platform tarball plus the main tarball into a temporary project and
 runs `npx --no-install tokenhound version` and a stdin scan. CI runs both on every
 OS. Nothing is ever published from a pull request or a local machine.
@@ -268,7 +268,7 @@ project's file pages on pypi.org also show each wheel's provenance.
 
 `make pypi-test` runs the builder and launcher tests (`python3 -m unittest`,
 Python 3.9 or later; skipped when python3 is missing). `make snapshot` followed by
-`make pypi-install-test` (needs uv) builds the eight wheels from `dist/` twice and
+`make pypi-install-test` (needs uv) builds the eight wheels from `bin/release/` twice and
 compares the bytes, runs pinned `twine check --strict` and `check-wheel-contents`,
 installs this machine's wheel into a fresh venv and runs `tokenhound version`,
 `python -m tokenhound version`, a stdin scan, `uvx --from <wheel> tokenhound version`
@@ -288,12 +288,12 @@ go install github.com/aiagentpro/tokenhound/cmd/tokenhound@vX.Y.Z
 ```
 
 - **Cask** (`homebrew_casks` in `.goreleaser.yaml`, `skip_upload: true`): GoReleaser
-  renders `dist/homebrew/Casks/tokenhound.rb` with the darwin (and linux) arm64 and
+  renders `bin/release/homebrew/Casks/tokenhound.rb` with the darwin (and linux) arm64 and
   amd64 release URLs, their sha256 from `checksums.txt`, `binary "tokenhound"` and
   one macOS `postflight_steps` step that runs `xattr -dr com.apple.quarantine` on the
   staged binary, because the binary is not notarized. Nothing else.
-- **Scoop manifest**: `go run ./tools/scoopmanifest -checksums dist/checksums.txt
-  -version X.Y.Z -o tokenhound.json` renders `packaging/scoop/tokenhound.json.tmpl`
+- **Scoop manifest**: `go run ./tools/scoopmanifest -checksums bin/release/checksums.txt
+  -version X.Y.Z -o tokenhound.json` renders `dist/scoop/tokenhound.json.tmpl`
   with the windows amd64 (`64bit`) and arm64 URLs and hashes and `bin:
   tokenhound.exe`. A windows archive missing from `checksums.txt` fails it by name.
 - **Checks**: `go run ./tools/channelcheck dist` asserts the cask's version, URLs,
@@ -393,7 +393,7 @@ Pull request CI and `make ci` run these on every change:
 - `self-scan`: `tokenhound scan . --history --no-verify` over the working tree and
   every commit (full clone); any finding outside the generated test keys fails it.
 - `goreleaser check` and a snapshot build with SBOMs (`make snapshot`), whose
-  `dist/` is self-scanned like a release.
+  `bin/release/` is self-scanned like a release.
 - `reproducible build`: two independent jobs build the same commit with
   `goreleaser release --snapshot --clean --skip=publish,sign,sbom` and a third
   compares the sha256 of all six binaries, naming any target that differs

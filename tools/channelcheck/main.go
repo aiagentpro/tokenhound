@@ -1,19 +1,19 @@
 // Command channelcheck checks the Homebrew cask and the Scoop manifest of a GoReleaser
-// dist/ directory against its checksums.txt (Story 4.4).
+// bin/release/ directory against its checksums.txt (Story 4.4).
 //
-// Cask (dist/homebrew/Casks/tokenhound.rb): the version equals the build version;
+// Cask (bin/release/homebrew/Casks/tokenhound.rb): the version equals the build version;
 // darwin arm64 and amd64 (and linux, when present) each have a release URL to their
 // archive and the sha256 listed in checksums.txt; the binary is "tokenhound"; the only
 // hook is a macOS postflight step that removes the quarantine attribute from the
 // staged binary. Any other line (another hook, caveats, a dependency, Ruby code) fails.
 //
-// Scoop: the manifest rendered from packaging/scoop/tokenhound.json.tmpl (or the file
+// Scoop: the manifest rendered from dist/scoop/tokenhound.json.tmpl (or the file
 // given by -scoop) has the version, the windows amd64 ("64bit") and arm64 URLs and
 // hashes from checksums.txt and bin "tokenhound.exe", and no other data.
 //
-// Usage: go run ./tools/channelcheck [-version X.Y.Z] [-template file] [-scoop file] [dist]
+// Usage: go run ./tools/channelcheck [-version X.Y.Z] [-template file] [-scoop file] [dir]
 //
-// The version defaults to dist/metadata.json. -template and -scoop cannot be combined.
+// The version defaults to bin/release/metadata.json. -template and -scoop cannot be combined.
 // Each problem is printed as "file:line: message". Exit codes: 0 pass, 1 at least one
 // problem (a malformed checksums.txt included), 2 usage or unreadable input.
 package main
@@ -32,7 +32,7 @@ import (
 )
 
 const (
-	defaultTemplate = "packaging/scoop/tokenhound.json.tmpl"
+	defaultTemplate = "dist/scoop/tokenhound.json.tmpl"
 	caskPath        = "homebrew/Casks/tokenhound.rb"
 	binaryLine      = `binary "tokenhound"`
 	// quarantineLine is the one hook step the cask may hold (Homebrew install steps).
@@ -54,7 +54,7 @@ func (p problem) String() string { return fmt.Sprintf("%s:%d: %s", p.file, p.lin
 func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("channelcheck", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	version := fs.String("version", "", "expected version X.Y.Z (default: dist/metadata.json)")
+	version := fs.String("version", "", "expected version X.Y.Z (default: bin/release/metadata.json)")
 	tmplPath := fs.String("template", defaultTemplate, "Scoop manifest template to render")
 	scoopPath := fs.String("scoop", "", "check this rendered Scoop manifest instead of rendering one")
 	if err := fs.Parse(args); err != nil {
@@ -71,10 +71,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		return 2
 	}
 	if fs.NArg() > 1 {
-		_, _ = fmt.Fprintln(stderr, "usage: channelcheck [-version X.Y.Z] [-template file] [-scoop file] [dist]")
+		_, _ = fmt.Fprintln(stderr, "usage: channelcheck [-version X.Y.Z] [-template file] [-scoop file] [dir]")
 		return 2
 	}
-	dist := "dist"
+	dist := "bin/release"
 	if fs.NArg() == 1 {
 		dist = fs.Arg(0)
 	}

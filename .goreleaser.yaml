@@ -1,10 +1,14 @@
 # GoReleaser v2.20.2. Release builds run from .github/workflows/release.yml with
-# `goreleaser release --clean --skip=publish`; the workflow self-scans dist/ and then
+# `goreleaser release --clean --skip=publish`; the workflow self-scans bin/release/ and then
 # uploads the assets to the release that release-please created (see docs/releasing.md).
 # Local snapshot: goreleaser release --snapshot --clean --skip=publish,sign
 version: 2
 
 project_name: tokenhound
+
+# Build output goes to bin/release/ (gitignored). The repo's dist/ folder holds the
+# distribution channels (npm, PyPI, Scoop, the GitHub Action), see docs/repo-layout.md.
+dist: bin/release
 
 builds:
   - id: tokenhound
@@ -82,7 +86,7 @@ release:
     name: tokenhound
   mode: keep-existing
 
-# Homebrew cask (Story 4.4). GoReleaser only renders it (dist/homebrew/Casks/tokenhound.rb);
+# Homebrew cask (Story 4.4). GoReleaser only renders it (bin/release/homebrew/Casks/tokenhound.rb);
 # the tap-publish job in release.yml commits it to aiagentpro/homebrew-tap with its own
 # repo-scoped token, and skips backports. The cask holds the download URLs, sha256s,
 # the binary name and one post-install hook that removes the macOS quarantine

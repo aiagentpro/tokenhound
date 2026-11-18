@@ -85,7 +85,7 @@ func fixture() (checksums, cask string) {
 	return sb.String(), cask
 }
 
-// writeDist writes a dist/ directory and returns its path.
+// writeDist writes a GoReleaser output directory and returns its path.
 func writeDist(t *testing.T, checksums, cask string) string {
 	t.Helper()
 	dir := t.TempDir()
@@ -105,7 +105,7 @@ func write(t *testing.T, name, content string) {
 	}
 }
 
-var repoTemplate = filepath.Join("..", "..", "packaging", "scoop", "tokenhound.json.tmpl")
+var repoTemplate = filepath.Join("..", "..", "dist", "scoop", "tokenhound.json.tmpl")
 
 func runCheck(t *testing.T, args ...string) (int, string, string) {
 	t.Helper()

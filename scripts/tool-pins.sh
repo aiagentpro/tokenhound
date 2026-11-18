@@ -2,12 +2,12 @@
 # Prints one pinned release-tool version (Story 4.12). Dependabot updates the pin
 # files; release.yml, npm-bootstrap.yml and scripts/pypi-e2e.sh read them only here.
 #
-#   tool-pins.sh npm                    devDependencies.npm of packaging/npm/package.json:
+#   tool-pins.sh npm                    devDependencies.npm of dist/npm/package.json:
 #                                       must be an exact X.Y.Z, 11.5.1 or later (trusted
 #                                       publishing needs it); needs node
 #   tool-pins.sh twine                  the version from the one line `twine==X.Y.Z`
 #   tool-pins.sh check-wheel-contents   or `check-wheel-contents==X.Y.Z` of
-#                                       packaging/pypi/requirements-tools.txt
+#                                       dist/pypi/requirements-tools.txt
 #
 # In the requirements file CRLF line endings, trailing whitespace, blank lines and
 # `#` comment lines are tolerated; any other line naming the tool (another specifier,
@@ -20,8 +20,8 @@
 set -eu
 
 root=$(cd "$(dirname "$0")/.." && pwd)
-npm_json=${TOOL_PINS_NPM_JSON:-$root/packaging/npm/package.json}
-reqs=${TOOL_PINS_REQUIREMENTS:-$root/packaging/pypi/requirements-tools.txt}
+npm_json=${TOOL_PINS_NPM_JSON:-$root/dist/npm/package.json}
+reqs=${TOOL_PINS_REQUIREMENTS:-$root/dist/pypi/requirements-tools.txt}
 
 usage() {
 	echo "usage: tool-pins.sh npm | twine | check-wheel-contents" >&2

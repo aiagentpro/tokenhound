@@ -420,6 +420,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The distribution channel sources moved from `packaging/` to `dist/` (npm, PyPI, Scoop,
+  the GitHub Action). GoReleaser now writes its build output to `bin/release/`.
 - The public Go packages moved under `pkg/`: the library is now imported as
   `github.com/aiagentpro/tokenhound/pkg/tokenhound` (still package `tokenhound`), and
   `model`, `report` and `config` as `pkg/model`, `pkg/report` and `pkg/config`. No Go

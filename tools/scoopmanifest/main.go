@@ -1,12 +1,12 @@
 // Command scoopmanifest renders the Scoop manifest tokenhound.json from the template
-// in packaging/scoop and a release's signed checksums.txt (Story 4.4). The manifest
+// in dist/scoop and a release's signed checksums.txt (Story 4.4). The manifest
 // holds the version, description, homepage, license, the windows amd64 ("64bit") and
 // arm64 download URLs and sha256 hashes, and the binary path; nothing else.
 //
 // Usage:
 //
-//	go run ./tools/scoopmanifest -checksums dist/checksums.txt -version X.Y.Z \
-//	  [-template packaging/scoop/tokenhound.json.tmpl] [-o tokenhound.json]
+//	go run ./tools/scoopmanifest -checksums bin/release/checksums.txt -version X.Y.Z \
+//	  [-template dist/scoop/tokenhound.json.tmpl] [-o tokenhound.json]
 //
 // Without -o the manifest goes to stdout. Exit codes: 0 rendered, 1 bad version, a
 // malformed checksums.txt or a windows archive missing from it (named), or a template
@@ -23,7 +23,7 @@ import (
 )
 
 // DefaultTemplate is the Scoop manifest template, relative to the repository root.
-const DefaultTemplate = "packaging/scoop/tokenhound.json.tmpl"
+const DefaultTemplate = "dist/scoop/tokenhound.json.tmpl"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))

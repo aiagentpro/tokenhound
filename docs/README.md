@@ -17,7 +17,7 @@ Start with the [README](../README.md). Everything else:
 - [Hooks](hooks/): [Claude Code](hooks/claude-code.md), [git](hooks/git.md),
   [pre-commit](hooks/pre-commit.md), [husky](hooks/husky.md),
   [lefthook](hooks/lefthook.md) and the [agent hook policy](hooks/policy.md)
-- [GitHub Action](../packaging/github-action/README.md)
+- [GitHub Action](../dist/github-action/README.md)
 - [MCP server](mcp.md)
 - [Agent skill](skill.md)
 - [Go library](library.md)

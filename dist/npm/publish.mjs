@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Publish the packages written by build.mjs, or bootstrap the package names.
 //
-//   node packaging/npm/publish.mjs --out <dir> [--dry-run]
-//   node packaging/npm/publish.mjs bootstrap --work <dir> [--dry-run]
+//   node dist/npm/publish.mjs --out <dir> [--dry-run]
+//   node dist/npm/publish.mjs bootstrap --work <dir> [--dry-run]
 //
 // Publish: the six platform packages first, the main package last, each with
 // `npm publish --provenance --access public`. A version already on npm is skipped, so
@@ -175,7 +175,7 @@ export function placeholderPackage(name) {
     repository: {
       type: 'git',
       url: 'git+https://github.com/aiagentpro/tokenhound.git',
-      directory: 'packaging/npm',
+      directory: 'dist/npm',
     },
     license: 'Apache-2.0',
     files: ['README.md'],

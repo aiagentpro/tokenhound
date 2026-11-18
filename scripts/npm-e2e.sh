@@ -3,7 +3,7 @@
 #
 #   sh scripts/npm-e2e.sh [dist-dir]       (make npm-install-test)
 #
-# Builds the seven npm packages from a GoReleaser dist/ (default: dist, from
+# Builds the seven npm packages from a GoReleaser bin/release/ (default: bin/release, from
 # `make snapshot` or `goreleaser release --snapshot --clean --skip=publish,sign`),
 # packs them, checks the main package has no lifecycle scripts, then installs this
 # host's platform tarball plus the main tarball into a temporary project and runs
@@ -14,7 +14,7 @@
 # Exit codes: 0 pass, 1 a check failed, 2 usage error or missing tools.
 set -eu
 
-dist=${1:-dist}
+dist=${1:-bin/release}
 root=$(pwd)
 out="$root/bin/npm"
 tgz="$root/bin/npm-tgz"
@@ -33,7 +33,7 @@ platform=$(node -p "process.platform + '-' + process.arch")
 echo "npm-e2e: version $version on $platform"
 
 rm -rf "$out"
-node packaging/npm/build.mjs --dist "$dist" --version "$version" --out "$out"
+node dist/npm/build.mjs --dist "$dist" --version "$version" --out "$out"
 
 rm -rf "$tgz"
 mkdir -p "$tgz"

@@ -183,7 +183,7 @@ jobs:
 ```
 
 Em produção, fixe as duas actions pelo SHA do commit. Entradas e saídas:
-[packaging/github-action](../../packaging/github-action/README.md). Outros sistemas de CI executam
+[dist/github-action](../../dist/github-action/README.md). Outros sistemas de CI executam
 `tokenhound scan --format sarif` ou `--format json` e usam o código de saída.
 
 <a id="hooks"></a>

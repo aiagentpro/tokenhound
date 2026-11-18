@@ -170,7 +170,7 @@ func buildSARIF(r *tokenhound.Report) sarifLog {
 			var locs []sarifLocation
 			for _, l := range f.Locations {
 				if targetKey(l.Target) == targetKey(st.target) {
-					locs = append(locs, sarifLoc(l))
+					locs = append(locs, sarifLoc(l, r.Meta.PathPrefix))
 				}
 			}
 			if len(locs) > 0 {
@@ -320,12 +320,19 @@ func annotationTitle(r *tokenhound.Report, f tokenhound.Finding) string {
 }
 
 // sarifLoc maps a Location: file-like kinds to a %SRCROOT%-relative artifact
-// location, line-less kinds to a logical location.
-func sarifLoc(l tokenhound.Location) sarifLocation {
+// location (file and notebook paths joined to prefix, Meta.PathPrefix), line-less
+// kinds to a logical location.
+func sarifLoc(l tokenhound.Location, prefix string) sarifLocation {
 	switch l.Kind {
 	case tokenhound.LocationFile, tokenhound.LocationStaged, tokenhound.LocationCommit,
 		tokenhound.LocationArchive, tokenhound.LocationNotebook:
-		phys := &sarifPhysical{ArtifactLocation: sarifArtifact{URI: uriPath(l.Path), URIBaseID: sarifSrcRoot}}
+		p := l.Path
+		if l.Kind == tokenhound.LocationFile || l.Kind == tokenhound.LocationNotebook {
+			// The fs source's paths are relative to the scan root; staged and commit
+			// paths are already repository paths.
+			p = joinPrefix(prefix, p)
+		}
+		phys := &sarifPhysical{ArtifactLocation: sarifArtifact{URI: uriPath(p), URIBaseID: sarifSrcRoot}}
 		if l.Line > 0 {
 			phys.Region = &sarifRegion{StartLine: l.Line}
 			if l.Column > 0 {

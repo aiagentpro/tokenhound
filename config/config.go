@@ -37,6 +37,18 @@ type Input struct {
 	// baseline_missing warning is added. The baseline verb sets it, because the
 	// baseline it writes must never depend on the one it replaces.
 	SkipBaseline bool
+	// IgnoreFile replaces the project ignore file (the ignore_file key of every tier,
+	// or <Root>/.tokenhound-ignore) when set (--ignore-file). Its content is project
+	// tier, like ConfigFile (project-scope rules, patterns relative to Root), but the
+	// path is the caller's choice, so it may sit outside Root. A relative path resolves
+	// against the working directory. A missing file is an error.
+	IgnoreFile string
+	// BaselineFile replaces the baseline file (the baseline key of every tier, or
+	// <Root>/.tokenhound-baseline.json) when set (--baseline). A relative path resolves
+	// against the working directory and the path may sit outside Root. A missing file
+	// is no baseline (with new_only on, a baseline_missing warning), as for the
+	// default file.
+	BaselineFile string
 }
 
 // Flags are command line overrides. A nil field is not set; string fields hold the
@@ -135,6 +147,8 @@ func Load(in Input) (tokenhound.Options, error) {
 		LookupEnv:     in.LookupEnv,
 		UserConfigDir: in.UserConfigDir,
 		SkipBaseline:  in.SkipBaseline,
+		IgnoreFile:    in.IgnoreFile,
+		BaselineFile:  in.BaselineFile,
 	})
 	if err != nil {
 		return tokenhound.Options{}, publicError(err)
@@ -163,6 +177,7 @@ func BaselinePath(in Input) (string, error) {
 		UserConfigDir: in.UserConfigDir,
 		Cwd:           cwd,
 		SkipBaseline:  true,
+		BaselineFile:  in.BaselineFile,
 	})
 	if err != nil {
 		return "", publicError(err)

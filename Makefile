@@ -58,7 +58,7 @@ registry-ids: ## Fail if a released provider or detector id was removed or renam
 	$(GO) run ./tools/registryids
 
 leak-test: ## Fail if any reporter or debug log prints more of a key than its redacted form
-	$(GO) test -count=1 -run '^TestLeak' ./internal/cli/ ./internal/engine/ ./internal/mcpserver/ ./internal/netx/ ./tools/testkeys/leakcheck/
+	$(GO) test -count=1 -run '^TestLeak' ./internal/cli/ ./internal/engine/ ./internal/mcpserver/ ./internal/netx/ ./tools/testkeys/leakcheck/ ./tests/action/
 
 self-scan: ## Scan this repository and fail on any unsuppressed finding
 	mkdir -p bin && $(GO) run ./cmd/tokenhound scan . --no-verify --format json -o bin/self-scan.json && $(GO) run ./tools/selfscan bin/self-scan.json

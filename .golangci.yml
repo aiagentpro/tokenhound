@@ -376,6 +376,10 @@ linters:
       - path: ^(internal/gitx|internal/browser|tools)/
         linters: [forbidigo]
         text: "AD-14 exec"
+      # The Action black-box tests run the bash scripts and a built binary.
+      - path: ^tests/action/
+        linters: [forbidigo]
+        text: "AD-14 exec"
       - path: ^internal/warnx/
         linters: [forbidigo]
         text: "AD-3 errtext"

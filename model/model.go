@@ -485,6 +485,11 @@ type Meta struct {
 	// BinarySkipped counts the files skipped because a NUL byte appears in their first
 	// 8 KiB. They are not warnings and do not count in FilesScanned.
 	BinarySkipped int `json:"binary_skipped,omitempty"`
+	// PathPrefix is the slash path of the scan root relative to the top level of its
+	// git work tree ("sub/dir" for `scan sub/dir`), so file Location paths, which are
+	// relative to the scan root, can be turned into repository paths. Empty (omitted)
+	// at the top level, outside git or without a path source.
+	PathPrefix string `json:"path_prefix,omitempty"`
 }
 
 // Verification values of Meta.Verification.

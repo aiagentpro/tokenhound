@@ -1,0 +1,11 @@
+::error file=f01.env,line=1,title=Live OpenAI key ($1/day at risk)::sk-pro...a1b2 (164).
+::error file=f02.env,line=1,title=Live OpenAI key ($1/day at risk)::sk-pro...a1b2 (164).
+::error file=f03.env,line=1,title=Live OpenAI key ($1/day at risk)::sk-pro...a1b2 (164).
+::error file=f04.env,line=1,title=Live OpenAI key ($1/day at risk)::sk-pro...a1b2 (164).
+::error file=f05.env,line=1,title=Live OpenAI key ($1/day at risk)::sk-pro...a1b2 (164).
+::error file=f06.env,line=1,title=Live OpenAI key ($1/day at risk)::sk-pro...a1b2 (164).
+::error file=f07.env,line=1,title=Live OpenAI key ($1/day at risk)::sk-pro...a1b2 (164).
+::error file=f08.env,line=1,title=Live OpenAI key ($1/day at risk)::sk-pro...a1b2 (164).
+::error file=f09.env,line=1,title=Live OpenAI key ($1/day at risk)::sk-pro...a1b2 (164).
+::error file=f10.env,line=1,title=Live OpenAI key ($1/day at risk)::sk-pro...a1b2 (164).
+::notice title=TokenHound::15 more annotations not shown (GitHub shows 10 per level per step); see tokenhound.sarif or the code scanning results.

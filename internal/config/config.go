@@ -171,6 +171,17 @@ type Input struct {
 	// baseline_missing warning): for the baseline verb, which must never read the
 	// baseline it replaces (AD-25), and for verbs that do not compare findings.
 	SkipBaseline bool
+	// IgnoreFile replaces the project ignore file (ignore_file from every tier, or
+	// <root>/.tokenhound-ignore) when set (--ignore-file). Like ConfigFile its content
+	// is project tier (its rules have project scope and patterns relative to Root),
+	// but the caller names the path, so it is not held inside Root. A relative path
+	// is relative to Cwd. A missing file is an issue.
+	IgnoreFile string
+	// BaselineFile replaces the baseline file (baseline from every tier, or
+	// <root>/.tokenhound-baseline.json) when set (--baseline). A relative path is
+	// relative to Cwd and the path is not held inside Root. A missing file is no
+	// baseline (with new_only, a baseline_missing warning).
+	BaselineFile string
 }
 
 // Resolved is the effective configuration.
@@ -389,6 +400,13 @@ func Resolve(in Input) (Resolved, []model.Warning, error) {
 	}
 	r.tighten(&res, projectFailOn)
 	r.applyGated(&res, projectGated)
+	// Explicit files named by the caller replace the configured paths of every tier.
+	if in.IgnoreFile != "" {
+		res.Paths["ignore_file"] = Path{Path: absJoin(r.cwd, in.IgnoreFile), Tier: TierFlag}
+	}
+	if in.BaselineFile != "" {
+		res.Paths["baseline"] = Path{Path: absJoin(r.cwd, in.BaselineFile), Tier: TierFlag}
+	}
 	if ca != nil {
 		r.readCABundle(&res, *ca)
 	}

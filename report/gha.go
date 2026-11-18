@@ -22,7 +22,10 @@ type GHAOptions struct {
 
 // GHA writes r to w as GitHub Actions workflow commands: one line per location of
 // every non-suppressed finding, in Report finding order then location order (a
-// finding without locations gets one line without file and line). The level is
+// finding without locations gets one line without file and line), at most 10 per
+// level (GitHub's per-step limit); when lines are left out, the ninth notice slot
+// onward is replaced by one closing notice that counts them. File locations are joined
+// to Meta.PathPrefix so file= is a repository path. The level is
 // ::error for a live key, ::warning for an unverified high-confidence key and
 // ::notice otherwise. File and staged locations carry file, line and col properties;
 // every other kind names the location in the message. Text is escaped per GitHub's
@@ -39,8 +42,17 @@ func GHA(w io.Writer, r *tokenhound.Report, opts GHAOptions) error {
 	return nil
 }
 
+// GitHub shows at most this many annotations of each level per step; the rest are
+// dropped silently, so the reporter caps them itself and says how many it left out.
+const ghaLevelCap = 10
+
+// ghaCmd is one rendered workflow command and its level.
+type ghaCmd struct {
+	level, text string
+}
+
 func renderGHA(r *tokenhound.Report, opts GHAOptions) string {
-	var b strings.Builder
+	var cmds []ghaCmd
 	for _, f := range r.Findings {
 		if f.Suppressed {
 			continue
@@ -48,23 +60,69 @@ func renderGHA(r *tokenhound.Report, opts GHAOptions) string {
 		level := ghaLevel(f, opts)
 		title := ghaTitle(r, f)
 		if len(f.Locations) == 0 {
-			ghaLine(&b, level, nil, title, ghaMessage(f, nil))
+			cmds = append(cmds, ghaCmd{level, ghaLine(level, nil, "", title, ghaMessage(f, nil))})
 			continue
 		}
 		for i := range f.Locations {
 			l := &f.Locations[i]
-			ghaLine(&b, level, l, title, ghaMessage(f, l))
+			cmds = append(cmds, ghaCmd{level, ghaLine(level, l, r.Meta.PathPrefix, title, ghaMessage(f, l))})
 		}
+	}
+	return capGHA(cmds)
+}
+
+// capGHA keeps Report order and writes at most ghaLevelCap commands per level. When
+// any command is left out, the notice level keeps one slot for a closing notice that
+// says how many were not shown (all of them stay in SARIF and JSON).
+func capGHA(cmds []ghaCmd) string {
+	count := map[string]int{}
+	for _, c := range cmds {
+		count[c.level]++
+	}
+	limit := map[string]int{"error": ghaLevelCap, "warning": ghaLevelCap, "notice": ghaLevelCap}
+	over := false
+	for lvl, n := range count {
+		if n > limit[lvl] {
+			over = true
+		}
+	}
+	if over {
+		limit["notice"] = ghaLevelCap - 1
+	}
+	var b strings.Builder
+	shown := map[string]int{}
+	hidden := 0
+	for _, c := range cmds {
+		if shown[c.level] >= limit[c.level] {
+			hidden++
+			continue
+		}
+		shown[c.level]++
+		b.WriteString(c.text)
+	}
+	if hidden > 0 {
+		noun := "annotations"
+		if hidden == 1 {
+			noun = "annotation"
+		}
+		b.WriteString("::notice title=TokenHound::" + strconv.Itoa(hidden) + " more " + noun +
+			" not shown (GitHub shows 10 per level per step); see tokenhound.sarif or the code scanning results.\n")
 	}
 	return b.String()
 }
 
-// ghaLine writes one workflow command. l carries file, line and col only for file
-// and staged locations.
-func ghaLine(b *strings.Builder, level string, l *tokenhound.Location, title, msg string) {
+// ghaLine renders one workflow command. l carries file, line and col only for file
+// and staged locations; a file location's path is joined to prefix (Meta.PathPrefix)
+// so it is a repository path, while staged paths already are.
+func ghaLine(level string, l *tokenhound.Location, prefix, title, msg string) string {
+	var b strings.Builder
 	b.WriteString("::" + level + " ")
 	if l != nil && ghaFileKind(l.Kind) {
-		b.WriteString("file=" + ghaProperty(l.Path) + ",")
+		p := l.Path
+		if l.Kind == tokenhound.LocationFile {
+			p = joinPrefix(prefix, p)
+		}
+		b.WriteString("file=" + ghaProperty(p) + ",")
 		if l.Line > 0 {
 			b.WriteString("line=" + strconv.Itoa(l.Line) + ",")
 			if l.Column > 0 {
@@ -73,6 +131,16 @@ func ghaLine(b *strings.Builder, level string, l *tokenhound.Location, title, ms
 		}
 	}
 	b.WriteString("title=" + ghaProperty(title) + "::" + ghaData(msg) + "\n")
+	return b.String()
+}
+
+// joinPrefix joins the scan root's repository prefix and a root-relative slash path.
+func joinPrefix(prefix, p string) string {
+	prefix = strings.Trim(prefix, "/")
+	if prefix == "" || p == "" {
+		return p
+	}
+	return prefix + "/" + p
 }
 
 func ghaFileKind(k tokenhound.LocationKind) bool {

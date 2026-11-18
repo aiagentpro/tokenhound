@@ -52,6 +52,8 @@ type Source struct {
 	git            *gitx.Git
 	// binary counts the files skipped because of a NUL byte in their first 8 KiB.
 	binary atomic.Int64
+	// prefix is the slash path of the root relative to the enclosing git top level.
+	prefix string
 }
 
 // New returns the fs source for spec.Path. With spec.FS set, that file system is the
@@ -92,6 +94,7 @@ func New(spec source.Spec) (source.Source, error) {
 		}
 		s.fsys = os.DirFS(root)
 		s.dir = root
+		s.prefix = gitPrefix(root)
 		read = func(p string) ([]byte, error) {
 			if !filepath.IsAbs(p) {
 				p = filepath.Join(root, filepath.FromSlash(p))
@@ -127,6 +130,32 @@ func RepoTarget(root string) (model.Target, error) {
 		return os.ReadFile(p)
 	}, abs), nil
 }
+
+// gitPrefix returns the slash path of dir relative to the top level of the git work
+// tree that holds it: the nearest directory at or above dir with a .git entry (a
+// directory, or a file for a worktree or submodule). It is "" when dir is that top
+// level or no ancestor has a .git entry. It runs no git command.
+func gitPrefix(dir string) string {
+	for top := dir; ; {
+		if _, err := os.Lstat(filepath.Join(top, ".git")); err == nil {
+			rel, err := filepath.Rel(top, dir)
+			if err != nil || rel == "." || !filepath.IsLocal(rel) {
+				return ""
+			}
+			return filepath.ToSlash(rel)
+		}
+		parent := filepath.Dir(top)
+		if parent == top {
+			return ""
+		}
+		top = parent
+	}
+}
+
+// PathPrefix returns the slash path of the root relative to the enclosing git top
+// level ("" at the top level, outside git or for a Spec.FS tree). Location paths are
+// relative to the root; joining the prefix gives the repository path.
+func (s *Source) PathPrefix() string { return s.prefix }
 
 // Name returns the path as given, with forward slashes.
 func (s *Source) Name() string { return s.name }

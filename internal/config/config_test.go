@@ -39,6 +39,8 @@ type fixture struct {
 	// userFiles are extra files relative to the user config directory.
 	userFiles map[string]string
 	read      func(string) ([]byte, error)
+	// ignoreFile and baselineFile are Input.IgnoreFile and Input.BaselineFile.
+	ignoreFile, baselineFile string
 }
 
 type outcome struct {
@@ -84,6 +86,8 @@ func (f fixture) run(t *testing.T) outcome {
 		UserConfigDir: func() (string, error) { return userDir, nil },
 		ReadFile:      f.read,
 		Cwd:           root,
+		IgnoreFile:    f.ignoreFile,
+		BaselineFile:  f.baselineFile,
 	})
 	return outcome{res: res, warns: warns, err: err, root: root, user: userDir}
 }

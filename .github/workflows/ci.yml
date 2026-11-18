@@ -66,6 +66,31 @@ jobs:
       - name: Test
         run: go test ${{ matrix.os == 'windows-11-arm' && '' || '-race' }} ./...
 
+  go-install:
+    name: go install (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event.repository.private && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","macos-latest","windows-latest","ubuntu-24.04-arm","windows-11-arm"]') }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Full history: the Go toolchain derives the module version from the VCS tags.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # Installing @vX.Y.Z through the module proxy needs a tag; it is a post-release
+      # check in RELEASING.md. This proves the same BuildInfo path from the PR commit.
+      - name: go install ./cmd/tokenhound and run version (no dev, none or unknown)
+        run: sh scripts/go-install-check.sh
+
   leak-test:
     name: leak test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -192,6 +217,8 @@ jobs:
         run: go run ./tools/workflowcheck
       - name: Reproducible-build compare self-test
         run: sh scripts/reproducible-build-selftest.sh
+      - name: Tap and bucket push and backport check self-test
+        run: sh scripts/tap-publish-selftest.sh
 
   snapshot:
     name: goreleaser snapshot
@@ -259,6 +286,22 @@ jobs:
             awk -v f="${f#dist/}" '$2 == f { found = 1 } END { exit !found }' dist/checksums.txt ||
               { echo "$f missing from checksums.txt" >&2; exit 1; }
           done
+      - name: Homebrew cask and Scoop manifest match checksums.txt for every target (Story 4.4)
+        run: go run ./tools/channelcheck dist
+      # Loads the rendered cask with Homebrew (preinstalled on ubuntu runners, not on
+      # PATH). `brew audit --cask --no-online` is skipped: brew has no --no-online
+      # option, and audit refuses casks from an untrusted local tap.
+      - name: brew style on the rendered cask
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_ANALYTICS: "1"
+        run: |
+          eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          brew tap-new --no-git local/tokenhound-check
+          tap=$(brew --repository local/tokenhound-check)
+          mkdir -p "$tap/Casks"
+          cp dist/homebrew/Casks/tokenhound.rb "$tap/Casks/"
+          brew style --cask local/tokenhound-check/tokenhound
       - name: Self-scan dist/ (AD-16)
         run: |
           mkdir -p bin

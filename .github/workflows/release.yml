@@ -9,7 +9,11 @@ name: Release
 # the release, which release-please creates as a draft. Once it is published, the
 # npm-publish job verifies the released archives against the signed checksums.txt and
 # publishes the npm packages with provenance through OIDC trusted publishing, and the
-# pypi-publish job does the same for the PyPI wheels (PEP 740 attestations, no token).
+# pypi-publish job does the same for the PyPI wheels (PEP 740 attestations, no token),
+# and the tap-publish job commits the Homebrew cask and the Scoop manifest to
+# aiagentpro/homebrew-tap and aiagentpro/scoop-bucket, each with its own token scoped
+# to that one repo in the protected tap-publish environment; the tap-gate job skips
+# backports and pre-releases so those channels never move backward.
 # Maintainer setup and verification: RELEASING.md.
 
 on:
@@ -156,6 +160,17 @@ jobs:
           --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main"
           --certificate-oidc-issuer https://token.actions.githubusercontent.com
           dist/checksums.txt
+      - name: Homebrew cask and Scoop manifest match the signed checksums (Story 4.4)
+        run: go run ./tools/channelcheck -version "${TAG#v}" dist
+      - name: Keep the cask and checksums for the tap-publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tap-files
+          path: |
+            dist/homebrew/Casks/tokenhound.rb
+            dist/checksums.txt
+          if-no-files-found: error
+          retention-days: 7
       - name: Release notes from CHANGELOG.md plus registry credits
         env:
           GH_TOKEN: ${{ github.token }}
@@ -303,3 +318,93 @@ jobs:
           packages-dir: bin/pypi/
           skip-existing: true
           attestations: true
+
+  tap-gate:
+    name: newest stable release line? (Homebrew and Scoop)
+    needs: [release-please, goreleaser]
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # read tags
+    outputs:
+      latest: ${{ steps.line.outputs.latest }}
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          # Every v* tag, for the backport check.
+          fetch-depth: 0
+          persist-credentials: false
+      # A backport or a pre-release prints false; a git failure fails this job.
+      - name: Tag is the highest stable v* tag
+        id: line
+        run: |
+          latest=$(sh scripts/tap-publish.sh latest "$TAG")
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+
+  tap-publish:
+    name: publish Homebrew cask and Scoop manifest
+    needs: [release-please, goreleaser, tap-gate]
+    if: ${{ needs.tap-gate.outputs.latest == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Protected environment holding HOMEBREW_TAP_TOKEN and SCOOP_BUCKET_TOKEN (RELEASING.md).
+    environment: tap-publish
+    # No id-token: this job holds the two tap tokens and signs nothing.
+    permissions:
+      contents: read # download the release assets
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+      - name: The cask from the goreleaser job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tap-files
+          path: dist
+      - name: Signed checksums from the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release download "$TAG" --dir release-assets
+          --pattern checksums.txt --pattern checksums.txt.sigstore.json
+      - name: Verify the cosign bundle; the build's checksums.txt is the signed one
+        run: |
+          cosign verify-blob --bundle release-assets/checksums.txt.sigstore.json \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            release-assets/checksums.txt
+          cmp release-assets/checksums.txt dist/checksums.txt
+      - name: Render the Scoop manifest and check both channels against checksums.txt
+        run: |
+          mkdir -p bin
+          go run ./tools/scoopmanifest -checksums release-assets/checksums.txt \
+            -version "${TAG#v}" -o bin/tokenhound.json
+          go run ./tools/channelcheck -version "${TAG#v}" -scoop bin/tokenhound.json dist
+      - name: Commit the cask to aiagentpro/homebrew-tap
+        env:
+          # Fine-grained token with contents write on aiagentpro/homebrew-tap only.
+          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: >-
+          sh scripts/tap-publish.sh push aiagentpro/homebrew-tap Casks/tokenhound.rb
+          dist/homebrew/Casks/tokenhound.rb "${TAG#v}"
+      - name: Commit the manifest to aiagentpro/scoop-bucket
+        env:
+          # Fine-grained token with contents write on aiagentpro/scoop-bucket only.
+          TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+        run: >-
+          sh scripts/tap-publish.sh push aiagentpro/scoop-bucket bucket/tokenhound.json
+          bin/tokenhound.json "${TAG#v}"

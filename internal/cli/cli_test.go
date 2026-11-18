@@ -575,7 +575,19 @@ func TestResolveBuild(t *testing.T) {
 		wantV, wantC, wantD string
 	}{
 		{"ldflags win", "1.0.0", "abc", "2026-01-01T00:00:00Z", info, true, "1.0.0", "abc", "2026-01-01T00:00:00Z"},
-		{"fallback to build info", defaultVersion, defaultCommit, defaultDate, info, true, "v0.1.0", "deadbeef", "2026-11-13T12:00:00Z"},
+		{"fallback to build info", defaultVersion, defaultCommit, defaultDate, info, true, "0.1.0", "deadbeef", "2026-11-13T12:00:00Z"},
+		{"go install tag strips one v", defaultVersion, defaultCommit, defaultDate,
+			&debug.BuildInfo{Main: debug.Module{Version: "v1.2.3"}}, true, "1.2.3", defaultCommit, defaultDate},
+		{"pseudo-version as-is without v", defaultVersion, defaultCommit, defaultDate,
+			&debug.BuildInfo{Main: debug.Module{Version: "v0.0.0-20261117120000-abcdef123456"}}, true,
+			"0.0.0-20261117120000-abcdef123456", defaultCommit, defaultDate},
+		{"vcs-stamped pseudo-version with dirty suffix", defaultVersion, defaultCommit, defaultDate,
+			&debug.BuildInfo{Main: debug.Module{Version: "v1.2.4-0.20261117120000-abcdef123456+dirty"}}, true,
+			"1.2.4-0.20261117120000-abcdef123456+dirty", defaultCommit, defaultDate},
+		{"only one leading v stripped", defaultVersion, defaultCommit, defaultDate,
+			&debug.BuildInfo{Main: debug.Module{Version: "vv1.0.0"}}, true, "v1.0.0", defaultCommit, defaultDate},
+		{"ldflags version kept with build info present", "1.2.3", defaultCommit, defaultDate,
+			&debug.BuildInfo{Main: debug.Module{Version: "v9.9.9"}}, true, "1.2.3", defaultCommit, defaultDate},
 		{"devel version kept as dev", defaultVersion, defaultCommit, defaultDate,
 			&debug.BuildInfo{Main: debug.Module{Version: "(devel)"}}, true, defaultVersion, defaultCommit, defaultDate},
 		{"no build info", defaultVersion, defaultCommit, defaultDate, nil, false, defaultVersion, defaultCommit, defaultDate},
@@ -595,7 +607,7 @@ func TestVersionGoInstallBuild(t *testing.T) {
 	v, _, _ := resolveBuild(defaultVersion, defaultCommit, defaultDate, &debug.BuildInfo{Main: debug.Module{Version: "v0.1.0"}}, true)
 	d := testDeps(fixedLoader(fixtureRegistry(t)))
 	d.buildInfo = func() (string, string, string) { return v, defaultCommit, defaultDate }
-	if r := runWith(t, d, "version"); !strings.HasPrefix(r.stdout, "tokenhound v0.1.0\n") {
+	if r := runWith(t, d, "version"); !strings.HasPrefix(r.stdout, "tokenhound 0.1.0\n") {
 		t.Errorf("stdout = %q", r.stdout)
 	}
 }

@@ -253,6 +253,79 @@ func TestRunPyPITokenFixture(t *testing.T) {
 	}
 }
 
+func TestCheckTapTokens(t *testing.T) {
+	tap := goodWorkflow + `  tap-publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - run: git push
+        env:
+          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+      - run: git push
+        env:
+          TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+`
+	afterTap := tap + `  later:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo ${{ secrets.SCOOP_BUCKET_TOKEN }}
+`
+	inBuild := strings.Replace(goodWorkflow, "      - run: echo hi\n",
+		"      - run: echo ${{ secrets.HOMEBREW_TAP_TOKEN }}\n", 1)
+	cases := []struct {
+		name, file, yml string
+		want            []string
+	}{
+		{"tap-publish in release.yml", ".github/workflows/release.yml", tap, nil},
+		{"token in another job of release.yml", "release.yml", inBuild,
+			[]string{"release.yml:15: HOMEBREW_TAP_TOKEN is referenced outside the tap-publish job of release.yml"}},
+		{"token in a job after tap-publish", "release.yml", afterTap,
+			[]string{"release.yml:32: SCOOP_BUCKET_TOKEN is referenced outside the tap-publish job"}},
+		{"tap-publish in another workflow", "ci.yml", tap,
+			[]string{"ci.yml:25: HOMEBREW_TAP_TOKEN is referenced", "ci.yml:28: SCOOP_BUCKET_TOKEN is referenced"}},
+		{"top-level env", "release.yml", goodWorkflow + "env:\n  T: ${{ secrets.homebrew_tap_token }}\n",
+			[]string{"release.yml:19: homebrew_tap_token is referenced outside"}},
+		{"tap-publish with id-token", "release.yml",
+			strings.Replace(tap, "    permissions:\n      contents: read\n    steps:\n      - run: git push",
+				"    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - run: git push", 1),
+			[]string{"release.yml:21: job \"tap-publish\": holds the tap and bucket tokens and must not ask for id-token"}},
+		{"top-level env after a final tap-publish job", "release.yml",
+			tap + "env:\n  T: ${{ secrets.SCOOP_BUCKET_TOKEN }}\n",
+			[]string{"release.yml:30: SCOOP_BUCKET_TOKEN is referenced outside the tap-publish job"}},
+		{"comment at column 0 inside tap-publish stays inside", "release.yml",
+			strings.Replace(tap, "      - run: git push\n        env:\n          TOKEN: ${{ secrets.SCOOP",
+				"# note\n      - run: git push\n        env:\n          TOKEN: ${{ secrets.SCOOP", 1), nil},
+		{"toJSON(secrets)", "ci.yml",
+			strings.Replace(goodWorkflow, "      - run: echo hi\n", "      - run: echo '${{ toJSON(secrets) }}'\n", 1),
+			[]string{"ci.yml:15: toJSON(secrets) passes every secret"}},
+		{"toJSON(secrets) inside tap-publish", "release.yml",
+			strings.Replace(tap, "          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}", "          ALL: ${{ toJson( secrets ) }}", 1),
+			[]string{"release.yml:25: toJson( secrets ) passes every secret"}},
+		{"secrets: inherit", "release.yml",
+			goodWorkflow + "  call:\n    uses: org/repo/.github/workflows/x.yml@" + sha + "\n    secrets: inherit\n",
+			[]string{"release.yml:20: secrets: inherit passes every secret"}},
+		{"near miss: HOMEBREW_TAP without TOKEN", "ci.yml",
+			strings.Replace(goodWorkflow, "      - run: echo hi\n", "      - run: echo $HOMEBREW_TAP\n", 1), nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check(tc.file, []byte(tc.yml))
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			if len(probs) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(probs), probs, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(probs[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, probs[i].String(), w)
+				}
+			}
+		})
+	}
+}
+
 func TestCheckEmpty(t *testing.T) {
 	for _, yml := range []string{"", "\n\n", "# only a comment\n", "---\n# comment\n"} {
 		probs, err := check("w.yml", []byte(yml))

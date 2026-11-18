@@ -213,9 +213,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Python tests on 3.9 and the default Python, `twine check`, `check-wheel-contents`
   and installs each OS's wheel; `make pypi-test` and `make pypi-install-test` run
   them locally.
+- Homebrew, Scoop and `go install` channels: GoReleaser renders the cask
+  `aiagentpro/tap/tokenhound` (download URLs, sha256, `binary "tokenhound"` and one
+  macOS post-install step that removes the quarantine attribute) and
+  `tools/scoopmanifest` renders `tokenhound.json` from `packaging/scoop`, both from
+  the signed `checksums.txt`. A separate `tap-publish` release job commits them to
+  `aiagentpro/homebrew-tap` and `aiagentpro/scoop-bucket`, each with its own
+  repo-scoped token in the protected `tap-publish` environment (`tools/workflowcheck`
+  confines both tokens to that job), and skips backports and pre-releases. `tools/channelcheck` checks both against a snapshot `dist/` in CI
+  and `make release-check`; a `go-install` CI job runs `go install ./cmd/tokenhound`
+  on every OS.
 
 ### Changed
 
+- `tokenhound version` from a `go install` build prints the module version without
+  the leading `v` (`1.2.3`, not `v1.2.3`), like every other channel.
 - `dollars_method` in the Report now lists `formula`, `tier`, `tier_source`, `assumed`,
   `limit_per_min`, `limit_source`, `limit_unit`, `unit_price_usd`, `price_unit_size`,
   `model`, `cap_usd_per_day` and `spend_as_of`.

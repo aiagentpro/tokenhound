@@ -57,7 +57,20 @@ build, tag or upload step. Nobody pushes tags by hand.
     `tokenhound version` prints the tag version, and only then uploads the eight
     wheels with `pypa/gh-action-pypi-publish`
     through OIDC trusted publishing, with PEP 740 attestations (see [PyPI](#pypi)).
-12. Merge `main` back into `dev` after each release, so the cut `CHANGELOG.md` and the
+12. Also in parallel, the `tap-gate` job checks whether the tag is a stable release
+    and the highest `v*` tag; a backport or a pre-release prints a log line and the
+    `tap-publish` job is skipped, and a failing tag lookup fails the run (see
+    [Homebrew, Scoop and go install](#homebrew-scoop-and-go-install)). For the newest
+    stable release, `tap-publish` (protected environment `tap-publish`,
+    `contents: read`, no `id-token`) takes the cask the goreleaser job rendered and checked
+    (`tools/channelcheck`), verifies the release's `checksums.txt` with the same
+    `cosign verify-blob` identity and that it is the file the build used, renders the
+    Scoop manifest with `tools/scoopmanifest`, checks both again, and commits
+    `Casks/tokenhound.rb` to `aiagentpro/homebrew-tap` and `bucket/tokenhound.json` to
+    `aiagentpro/scoop-bucket` as `github-actions[bot]` with the message
+    `tokenhound X.Y.Z`. A push failure fails the job; the release assets are
+    unaffected.
+13. Merge `main` back into `dev` after each release, so the cut `CHANGELOG.md` and the
     bumped `.release-please-manifest.json` reach `dev`.
 
 To release a specific version (for example 1.0.0), add a `Release-As: 1.0.0` footer
@@ -231,6 +244,71 @@ versioned `0.0.1.dev0+abc1234`. CI runs both on every OS, the unit tests on Pyth
 3.9 and on the default Python. Nothing is ever uploaded from a pull request or a
 local machine.
 
+## Homebrew, Scoop and go install
+
+```sh
+brew install aiagentpro/tap/tokenhound
+scoop bucket add aiagentpro https://github.com/aiagentpro/scoop-bucket
+scoop install tokenhound
+go install github.com/aiagentpro/tokenhound/cmd/tokenhound@vX.Y.Z
+```
+
+- **Cask** (`homebrew_casks` in `.goreleaser.yaml`, `skip_upload: true`): GoReleaser
+  renders `dist/homebrew/Casks/tokenhound.rb` with the darwin (and linux) arm64 and
+  amd64 release URLs, their sha256 from `checksums.txt`, `binary "tokenhound"` and
+  one macOS `postflight_steps` step that runs `xattr -dr com.apple.quarantine` on the
+  staged binary, because the binary is not notarized. Nothing else.
+- **Scoop manifest**: `go run ./tools/scoopmanifest -checksums dist/checksums.txt
+  -version X.Y.Z -o tokenhound.json` renders `packaging/scoop/tokenhound.json.tmpl`
+  with the windows amd64 (`64bit`) and arm64 URLs and hashes and `bin:
+  tokenhound.exe`. A windows archive missing from `checksums.txt` fails it by name.
+- **Checks**: `go run ./tools/channelcheck dist` asserts the cask's version, URLs,
+  sha256s, binary name and hook, and the rendered manifest's version, URLs, hashes
+  and binary, for every target. It runs in the CI `snapshot` job, in
+  `make release-check` (`make channel-check` alone after `make snapshot`) and in the
+  release jobs before anything is pushed.
+- **Backports and pre-releases**: a release whose tag is not the highest `v*` tag
+  skips both pushes, so `brew` and `scoop` never move to an older line, and a
+  pre-release (`vX.Y.Z-rc.N` or any other `-` suffix) is never published to the
+  Homebrew tap or the Scoop bucket. Today `release.yml` runs only on `main`, so every release is the
+  newest; the check takes effect with release branches (Story 5.16).
+- **go install**: a `go install` build has no ldflags, so `tokenhound version` reads
+  `debug.ReadBuildInfo`: the module version without the leading `v` (`X.Y.Z`, or a
+  pseudo-version such as `0.0.0-20261117120000-abcdef123456` as-is), the VCS commit
+  and time, and the embedded registry snapshot. The CI `go-install` job (and
+  `make go-install-check`) installs `./cmd/tokenhound` from the PR commit on every OS
+  and fails on `dev`, `none` or `unknown`. Installing `@vX.Y.Z` needs the tag on the
+  module proxy, so it is a post-release check:
+
+  ```sh
+  GOBIN="$(mktemp -d)" go install github.com/aiagentpro/tokenhound/cmd/tokenhound@vX.Y.Z
+  "$GOBIN/tokenhound" version   # first line: tokenhound X.Y.Z
+  ```
+
+- **Rollback**: ship forward; to pull a bad version, revert the `tokenhound X.Y.Z`
+  commit in the tap and the bucket. Never force-push either repository.
+
+### One-time setup: tap and bucket
+
+1. Create the public repositories `aiagentpro/homebrew-tap` and
+   `aiagentpro/scoop-bucket`, each with an initial commit (a README). The release
+   writes `Casks/tokenhound.rb` and `bucket/tokenhound.json`.
+2. Create two fine-grained personal access tokens (or one GitHub App per repository),
+   each limited to one repository with only **Contents: Read and write**:
+   one for `aiagentpro/homebrew-tap`, one for `aiagentpro/scoop-bucket`. Give them an
+   expiry and a calendar reminder to rotate them.
+3. In this repository's settings (Environments), create the environment
+   `tap-publish` with deployment branches limited to `main` (optionally with required
+   reviewers). Store the tokens as that environment's secrets `HOMEBREW_TAP_TOKEN`
+   and `SCOOP_BUCKET_TOKEN`, not as repository secrets, so only jobs running in the
+   environment can read them. `tools/workflowcheck` fails if either name appears
+   anywhere except the `tap-publish` job of `release.yml`, if that job asks for
+   `id-token`, or if any workflow passes every secret (`toJSON(secrets)`,
+   `secrets: inherit`).
+4. After the first release, check `brew install aiagentpro/tap/tokenhound` on macOS
+   arm64 and amd64 and `scoop install tokenhound` on Windows amd64 and arm64; each
+   `tokenhound version` must print `tokenhound X.Y.Z`.
+
 ## Maintainer setup
 
 - **The repository must be public before the first signed release.** Keyless signing
@@ -245,10 +323,13 @@ local machine.
   (`workflow_dispatch`, or close and reopen the PR).
 - Allow GitHub Actions to create pull requests (Settings, Actions, General, Workflow
   permissions).
-- No signing key, registry token or other long-lived release secret is stored:
-  cosign, npm and PyPI use the workflow's OIDC identity. The only npm token ever stored
-  is the short-lived `NPM_BOOTSTRAP_TOKEN`, deleted after the one-time
-  [bootstrap](#one-time-bootstrap).
+- No signing key or registry token is stored: cosign, npm and PyPI use the
+  workflow's OIDC identity. The only npm token ever stored is the short-lived
+  `NPM_BOOTSTRAP_TOKEN`, deleted after the one-time
+  [bootstrap](#one-time-bootstrap). The only long-lived secrets are the two
+  repo-scoped tap tokens `HOMEBREW_TAP_TOKEN` and `SCOOP_BUCKET_TOKEN`
+  ([setup](#one-time-setup-tap-and-bucket)), stored as secrets of the protected
+  `tap-publish` environment and used only by the `tap-publish` job.
 
 ## Verifying a release
 

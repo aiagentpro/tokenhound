@@ -311,14 +311,16 @@ func BuildInfo() (version, commit, date string) {
 	return resolveBuild(Version, Commit, Date, info, ok)
 }
 
-// resolveBuild fills defaults in version, commit and date from info.
+// resolveBuild fills defaults in version, commit and date from info. A module version
+// from the Go toolchain (`go install ...@vX.Y.Z`, or a VCS-derived pseudo-version) is
+// printed without its leading "v", so every channel reports the same X.Y.Z.
 func resolveBuild(version, commit, date string, info *debug.BuildInfo, ok bool) (string, string, string) {
 	if !ok || info == nil {
 		return version, commit, date
 	}
 	if version == defaultVersion {
 		if v := info.Main.Version; v != "" && v != "(devel)" {
-			version = v
+			version = strings.TrimPrefix(v, "v")
 		}
 	}
 	for _, s := range info.Settings {

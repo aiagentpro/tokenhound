@@ -14,7 +14,10 @@
 //   - no workflow references PYPI_API_TOKEN or PYPI_TOKEN in any case (TEST_PYPI_*
 //     included), sets a TWINE_PASSWORD or INPUT_PASSWORD env key, or gives
 //     pypa/gh-action-pypi-publish a password: PyPI wheels upload through OIDC trusted
-//     publishing only (Story 4.6).
+//     publishing only (Story 4.6);
+//   - HOMEBREW_TAP_TOKEN and SCOOP_BUCKET_TOKEN appear only inside the tap-publish job
+//     of release.yml, that job asks for no id-token, and no workflow uses
+//     toJSON(secrets) or `secrets: inherit` (Story 4.4).
 //
 // Each problem is reported as "file:line: message". With no arguments it checks
 // .github/workflows/*.yml and *.yaml; with arguments it checks those files instead.
@@ -49,6 +52,15 @@ var (
 	npmToken  = regexp.MustCompile(`NPM_(BOOTSTRAP_)?TOKEN|NODE_AUTH_TOKEN`)
 	pypiToken = regexp.MustCompile(`(?i)PYPI_(API_)?TOKEN`)
 	pypiPass  = regexp.MustCompile(`(?i)^\s*(TWINE_PASSWORD|INPUT_PASSWORD)\s*:`)
+	tapToken  = regexp.MustCompile(`(?i)HOMEBREW_TAP_TOKEN|SCOOP_BUCKET_TOKEN`)
+	// secretsAll matches toJSON(secrets) and `secrets: inherit`, which pass every secret.
+	secretsAll = regexp.MustCompile(`(?i)toJSON\(\s*secrets\s*\)|secrets\s*:\s*inherit\b`)
+)
+
+// The tap and bucket tokens may be used only by this job of this workflow.
+const (
+	tapWorkflow = "release.yml"
+	tapJob      = "tap-publish"
 )
 
 func main() {
@@ -143,6 +155,7 @@ func check(name string, data []byte) ([]problem, error) {
 	}
 	probs = append(probs, npmTokenProblems(name, data)...)
 	probs = append(probs, pypiTokenProblems(name, data)...)
+	probs = append(probs, tapTokenProblems(name, data, f.Docs)...)
 	for _, doc := range f.Docs {
 		root := doc.Body
 		if root == nil {
@@ -164,6 +177,13 @@ func check(name string, data []byte) ([]problem, error) {
 			if p, ok := lookup(job.Value, "permissions"); ok {
 				if s, isScalar := scalar(p); isScalar && s == "write-all" {
 					add(p, "job %q: permissions write-all is too broad; list the scopes it needs", jobName)
+				}
+			}
+			if jobName == tapJob && path.Base(name) == tapWorkflow {
+				if p, ok := lookup(job.Value, "permissions"); ok {
+					if _, idToken := lookup(p, "id-token"); idToken {
+						add(p, "job %q: holds the tap and bucket tokens and must not ask for id-token", jobName)
+					}
 				}
 			}
 			if u, ok := lookup(job.Value, "uses"); ok {
@@ -225,6 +245,64 @@ func pypiTokenProblems(name string, data []byte) []problem {
 		}
 	}
 	return probs
+}
+
+// tapTokenProblems reports every line that references HOMEBREW_TAP_TOKEN or
+// SCOOP_BUCKET_TOKEN outside the tap-publish job of release.yml, and every
+// toJSON(secrets) or `secrets: inherit` in any workflow (both hand every secret,
+// tap tokens included, to code outside that job). The job spans from its key line to
+// the line before the next key indented at or above the job key (the next job, or a
+// top-level key after jobs:). It reads the raw text, so comments and expressions
+// count too.
+func tapTokenProblems(name string, data []byte, docs []*ast.DocumentNode) []problem {
+	lines := strings.Split(string(data), "\n")
+	first, last := 0, -1
+	if path.Base(name) == tapWorkflow {
+		for _, doc := range docs {
+			if doc.Body == nil {
+				continue
+			}
+			jobs, _ := lookup(doc.Body, "jobs")
+			for _, job := range entries(jobs) {
+				if keyOf(job) != tapJob {
+					continue
+				}
+				first = lineOf(job.Key)
+				indent := indentOf(lines[first-1])
+				last = len(lines)
+				for n := first + 1; n <= len(lines); n++ {
+					l := lines[n-1]
+					t := strings.TrimSpace(l)
+					if t == "" || strings.HasPrefix(t, "#") {
+						continue
+					}
+					if indentOf(l) <= indent {
+						last = n - 1
+						break
+					}
+				}
+			}
+		}
+	}
+	var probs []problem
+	for i, line := range lines {
+		n := i + 1
+		for _, m := range secretsAll.FindAllString(line, -1) {
+			probs = append(probs, problem{file: name, line: n, msg: fmt.Sprintf("%s passes every secret, tap tokens included; reference each secret by name", m)})
+		}
+		if n >= first && n <= last {
+			continue
+		}
+		for _, m := range tapToken.FindAllString(line, -1) {
+			probs = append(probs, problem{file: name, line: n, msg: fmt.Sprintf("%s is referenced outside the %s job of %s; each tap token is confined to that job", m, tapJob, tapWorkflow)})
+		}
+	}
+	return probs
+}
+
+// indentOf returns the number of leading spaces of a line.
+func indentOf(line string) int {
+	return len(line) - len(strings.TrimLeft(line, " "))
 }
 
 // pinProblem returns why a uses: value is not pinned, or "" when it is.

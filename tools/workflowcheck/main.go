@@ -17,7 +17,10 @@
 //     publishing only (Story 4.6);
 //   - HOMEBREW_TAP_TOKEN and SCOOP_BUCKET_TOKEN appear only inside the tap-publish job
 //     of release.yml, that job asks for no id-token, and no workflow uses
-//     toJSON(secrets) or `secrets: inherit` (Story 4.4).
+//     toJSON(secrets) or `secrets: inherit` (Story 4.4);
+//   - in release.yml (the release chain, with a release-please job) every job except release-please, changelog and tag-signature
+//     depends on tag-signature, directly or through its needs chain, so nothing is
+//     built or published before the release tag's signature is checked (Story 4.12).
 //
 // Each problem is reported as "file:line: message". With no arguments it checks
 // .github/workflows/*.yml and *.yaml; with arguments it checks those files instead.
@@ -56,6 +59,11 @@ var (
 	// secretsAll matches toJSON(secrets) and `secrets: inherit`, which pass every secret.
 	secretsAll = regexp.MustCompile(`(?i)toJSON\(\s*secrets\s*\)|secrets\s*:\s*inherit\b`)
 )
+
+// In release.yml every job except these needs the tag-signature job.
+const tagSignatureJob = "tag-signature"
+
+var tagSignatureExempt = map[string]bool{"release-please": true, "changelog": true, tagSignatureJob: true}
 
 // The tap and bucket tokens may be used only by this job of this workflow.
 const (
@@ -172,6 +180,10 @@ func check(name string, data []byte) ([]problem, error) {
 			add(perm, "top-level permissions must be exactly contents: read; grant write scopes per job")
 		}
 		jobs, _ := lookup(root, "jobs")
+		// The release chain is the release.yml that runs release-please.
+		if _, chain := lookup(jobs, "release-please"); chain && path.Base(name) == tapWorkflow {
+			probs = append(probs, tagSignatureProblems(name, jobs)...)
+		}
 		for _, job := range entries(jobs) {
 			jobName := keyOf(job)
 			if p, ok := lookup(job.Value, "permissions"); ok {
@@ -296,6 +308,49 @@ func tapTokenProblems(name string, data []byte, docs []*ast.DocumentNode) []prob
 		for _, m := range tapToken.FindAllString(line, -1) {
 			probs = append(probs, problem{file: name, line: n, msg: fmt.Sprintf("%s is referenced outside the %s job of %s; each tap token is confined to that job", m, tapJob, tapWorkflow)})
 		}
+	}
+	return probs
+}
+
+// tagSignatureProblems reports every job of release.yml, other than release-please,
+// changelog and tag-signature, that does not depend on tag-signature directly or
+// through its needs chain.
+func tagSignatureProblems(name string, jobs ast.Node) []problem {
+	needs := map[string][]string{}
+	var order []*ast.MappingValueNode
+	for _, job := range entries(jobs) {
+		order = append(order, job)
+		n, _ := lookup(job.Value, "needs")
+		if s, ok := scalar(n); ok && s != "" {
+			needs[keyOf(job)] = []string{s}
+			continue
+		}
+		for _, it := range items(n) {
+			if s, ok := scalar(it); ok {
+				needs[keyOf(job)] = append(needs[keyOf(job)], s)
+			}
+		}
+	}
+	var dependsOn func(job string, seen map[string]bool) bool
+	dependsOn = func(job string, seen map[string]bool) bool {
+		if seen[job] {
+			return false
+		}
+		seen[job] = true
+		for _, n := range needs[job] {
+			if n == tagSignatureJob || dependsOn(n, seen) {
+				return true
+			}
+		}
+		return false
+	}
+	var probs []problem
+	for _, job := range order {
+		j := keyOf(job)
+		if tagSignatureExempt[j] || dependsOn(j, map[string]bool{}) {
+			continue
+		}
+		probs = append(probs, problem{file: name, line: lineOf(job.Key), msg: fmt.Sprintf("job %q: does not depend on %s (needs, directly or through another job); nothing may build or publish before the release tag signature is checked", j, tagSignatureJob)})
 	}
 	return probs
 }

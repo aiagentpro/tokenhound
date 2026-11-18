@@ -1,3 +1,6 @@
+# Dependabot (Story 4.12): weekly, one grouped pull request per ecosystem, into dev.
+# The docker entry is added with Story 4.7, when the Dockerfile exists: Dependabot
+# fails on an ecosystem with no manifest.
 version: 2
 updates:
   - package-ecosystem: gomod
@@ -5,6 +8,9 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
+    groups:
+      gomod:
+        patterns: ["*"]
     commit-message:
       prefix: chore
       include: scope
@@ -13,6 +19,33 @@ updates:
     target-branch: dev
     schedule:
       interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
+  # packaging/npm/package.json pins the npm CLI the npm-publish job installs.
+  - package-ecosystem: npm
+    directory: /packaging/npm
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+    commit-message:
+      prefix: chore
+      include: scope
+  # packaging/pypi/requirements-tools.txt pins twine and check-wheel-contents.
+  - package-ecosystem: pip
+    directory: /packaging/pypi
+    target-branch: dev
+    schedule:
+      interval: weekly
+    groups:
+      pip:
+        patterns: ["*"]
     commit-message:
       prefix: chore
       include: scope

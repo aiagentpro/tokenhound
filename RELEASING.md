@@ -20,27 +20,34 @@ build, tag or upload step. Nobody pushes tags by hand.
    `## [Unreleased]`. It commits to the release PR only when the file changed, so
    reruns are harmless. The cut fails if `## [Unreleased]` is empty. The date in the
    heading is the day the release PR was prepared, not the day it is merged.
-5. A maintainer reviews and merges the release PR. release-please then creates tag
+5. A maintainer reviews and merges the release PR on GitHub (web UI or
+   `gh pr merge`; never by pushing a local merge). release-please then creates tag
    `vX.Y.Z` and the GitHub Release as a draft.
-6. In the same workflow run, the `goreleaser` job (gated on `release_created`) checks
+6. The `tag-signature` job (gated on `release_created`) runs
+   `scripts/tag-signature.sh` and fails the run, naming the tag, unless the tag
+   resolves to this run's commit and that commit carries a GitHub-verified signature
+   (see
+   [Release tag signatures](#release-tag-signatures)). Every build and publish job
+   below needs it, so an unsigned tag stops the release before anything is built.
+7. In the same workflow run, the `goreleaser` job (gated on `release_created`) checks
    out the tag and runs GoReleaser v2.20.2 with `--skip=publish`. It builds six
    binaries (darwin, linux and windows on amd64 and arm64) with `CGO_ENABLED=0`,
    `-trimpath` and commit-time stamps, one archive and one SPDX JSON SBOM per target,
    and `checksums.txt`, which it signs with cosign v3.1.4 keyless (bundle
    `checksums.txt.sigstore.json`).
-7. The job checks that the binary reports the tag version, then self-scans `dist/`
+8. The job checks that the binary reports the tag version, then self-scans `dist/`
    with the freshly built binary. Any finding fails the job before anything is
    uploaded; the log names finding ids only, never key material. It then verifies the
    cosign bundle with the same `cosign verify-blob` command shown below.
-8. It builds the release notes: that version's `CHANGELOG.md` section
+9. It builds the release notes: that version's `CHANGELOG.md` section
    (`changelogrelease notes`) plus a "Registry contributors" list of the authors of
    merged `registry/` pull requests since the previous tag (`tools/releasecredits`;
    bots, the `dev` integration PR and release-please PRs excluded).
-9. Only then does it upload the archives, SBOMs, `checksums.txt` and the bundle to the
+10. Only then does it upload the archives, SBOMs, `checksums.txt` and the bundle to the
    draft release with `gh release upload` (GoReleaser runs with `--skip=publish`, so
    its `release.mode: keep-existing` setting does not upload anything here), set the
    notes, and finally publish the release (`gh release edit --draft=false`).
-10. Once the release is published, the `npm-publish` job (also gated on
+11. Once the release is published, the `npm-publish` job (also gated on
     `release_created`) downloads the archives, `checksums.txt` and its bundle from the
     release with `gh release download`, verifies the bundle with the same
     `cosign verify-blob` identity, and runs `packaging/npm/build.mjs`, which checks
@@ -48,7 +55,7 @@ build, tag or upload step. Nobody pushes tags by hand.
     it. `packaging/npm/publish.mjs` then publishes the six platform packages and the
     main package last with `npm publish --provenance --access public` (see
     [npm](#npm)).
-11. In parallel, the `pypi-publish` job (also gated on `release_created`) downloads
+12. In parallel, the `pypi-publish` job (also gated on `release_created`) downloads
     and verifies the same assets the same way, runs `packaging/pypi/build_wheels.py`
     (same sha256 check against `checksums.txt`, `SOURCE_DATE_EPOCH` set to the tag's
     commit time, wheel version derived from the tag: `X.Y.Z`, or `X.Y.ZrcN`, `bN`,
@@ -57,7 +64,7 @@ build, tag or upload step. Nobody pushes tags by hand.
     `tokenhound version` prints the tag version, and only then uploads the eight
     wheels with `pypa/gh-action-pypi-publish`
     through OIDC trusted publishing, with PEP 740 attestations (see [PyPI](#pypi)).
-12. Also in parallel, the `tap-gate` job checks whether the tag is a stable release
+13. Also in parallel, the `tap-gate` job checks whether the tag is a stable release
     and the highest `v*` tag; a backport or a pre-release prints a log line and the
     `tap-publish` job is skipped, and a failing tag lookup fails the run (see
     [Homebrew, Scoop and go install](#homebrew-scoop-and-go-install)). For the newest
@@ -70,12 +77,33 @@ build, tag or upload step. Nobody pushes tags by hand.
     `aiagentpro/scoop-bucket` as `github-actions[bot]` with the message
     `tokenhound X.Y.Z`. A push failure fails the job; the release assets are
     unaffected.
-13. Merge `main` back into `dev` after each release, so the cut `CHANGELOG.md` and the
+14. Merge `main` back into `dev` after each release, so the cut `CHANGELOG.md` and the
     bumped `.release-please-manifest.json` reach `dev`.
 
 To release a specific version (for example 1.0.0), add a `Release-As: 1.0.0` footer
 to a commit merged into `main`. A bad release is fixed forward with a new release;
 tags are never moved, deleted or force-pushed.
+
+## Release tag signatures
+
+release-please creates the release tag through the GitHub API as a lightweight tag on
+the commit of the push that triggered the run (`GITHUB_SHA`, the merge of the release
+PR), and GitHub signs that merge commit (web-flow signature).
+`scripts/tag-signature.sh <owner/repo> <tag> "$GITHUB_SHA"` asks the GitHub API
+(`gh api`, job token with `contents: read`) and passes only when both hold:
+
+- the tag resolves to `GITHUB_SHA`: directly for a lightweight tag, through the tag
+  object for an annotated tag;
+- that commit has `verification.verified: true`.
+
+Any other tag fails with `tag-signature: release tag vX.Y.Z fails the signature
+check: <what failed>` and exit 1: a tag on another commit (even a verified one, and
+even through a verified annotated tag), an unsigned or unverifiable commit, a missing
+tag, a tag that names something other than a commit, or a failed API lookup (the
+message includes the first line `gh` printed). The release
+stays fully automated; nobody signs anything by hand. `make workflow-check` and the
+CI `workflow lint` job run `scripts/tag-signature-selftest.sh`, which exercises every
+case against a fake `gh`.
 
 ## When a release run fails
 
@@ -350,7 +378,14 @@ Pull request CI and `make ci` run these on every change:
 
 - `workflow lint`: pinned `actionlint` plus `go run ./tools/workflowcheck`, which
   requires every third-party action pinned by full commit SHA, top-level
-  `permissions: contents: read`, and write scopes only on the jobs that need them.
+  `permissions: contents: read`, write scopes only on the jobs that need them, and
+  every build and publish job of `release.yml` to depend on `tag-signature`. The same
+  job runs the release script self-tests, validates the tool pins
+  (`scripts/tool-pins.sh`) and, as one of its steps, the threat model check:
+  `go run ./tools/threatmodelcheck` (also `make threat-model-check`) fails if
+  `docs/threat-model.md` cites a test, CI job, lint rule or file that does not exist.
+- `self-scan`: `tokenhound scan . --history --no-verify` over the working tree and
+  every commit (full clone); any finding outside the generated test keys fails it.
 - `goreleaser check` and a snapshot build with SBOMs (`make snapshot`), whose
   `dist/` is self-scanned like a release.
 - `reproducible build`: two independent jobs build the same commit with

@@ -17,8 +17,16 @@
 # Exit codes: 0 pass, 1 a check failed, 2 usage error or missing tools.
 set -eu
 
-TWINE_VERSION=${TWINE_VERSION:-7.0.0}
-CHECK_WHEEL_CONTENTS_VERSION=${CHECK_WHEEL_CONTENTS_VERSION:-0.6.3}
+# Pins come from packaging/pypi/requirements-tools.txt through scripts/tool-pins.sh
+# (updated by Dependabot, also read by release.yml); TWINE_VERSION and
+# CHECK_WHEEL_CONTENTS_VERSION override them.
+pins="$(cd "$(dirname "$0")" && pwd)/tool-pins.sh"
+if [ -z "${TWINE_VERSION:-}" ]; then
+	TWINE_VERSION=$(sh "$pins" twine) || exit 2
+fi
+if [ -z "${CHECK_WHEEL_CONTENTS_VERSION:-}" ]; then
+	CHECK_WHEEL_CONTENTS_VERSION=$(sh "$pins" check-wheel-contents) || exit 2
+fi
 
 # A relative dist-dir is taken from the caller's directory; everything else runs
 # from the repository root.

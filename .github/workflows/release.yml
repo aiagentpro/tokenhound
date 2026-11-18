@@ -3,10 +3,12 @@ name: Release
 # One release chain (AD-17, AD-27). On every push to main, release-please opens or
 # updates the release PR (manifest bump; CHANGELOG.md stays hand-written and is cut by
 # the changelog job). Merging that PR makes release-please create tag vX.Y.Z and the
-# GitHub Release; the goreleaser job in the same run then builds six reproducible
-# binaries, one SPDX SBOM per archive and a cosign-signed checksums.txt, self-scans
-# dist/, verifies the signature, uploads the assets and notes, and only then publishes
-# the release, which release-please creates as a draft. Once it is published, the
+# GitHub Release; the tag-signature job then requires the tag to name this run's
+# commit and that commit to carry a GitHub-verified signature before anything is
+# built; the goreleaser job in the same run then builds six reproducible binaries,
+# one SPDX SBOM per archive and a cosign-signed checksums.txt, self-scans dist/,
+# verifies the signature, uploads the assets and notes, and only then publishes the
+# release, which release-please creates as a draft. Once it is published, the
 # npm-publish job verifies the released archives against the signed checksums.txt and
 # publishes the npm packages with provenance through OIDC trusted publishing, and the
 # pypi-publish job does the same for the PyPI wheels (PEP 740 attestations, no token),
@@ -27,13 +29,8 @@ env:
   SYFT_VERSION: v1.56.0
   COSIGN_VERSION: v3.1.4
   NODE_VERSION: "22"
-  # Trusted publishing needs npm 11.5.1 or later.
-  NPM_VERSION: 11.21.2
   PYTHON_VERSION: "3.13"
   UV_VERSION: "0.13.6"
-  # Same pins as scripts/pypi-e2e.sh.
-  TWINE_VERSION: 7.0.0
-  CHECK_WHEEL_CONTENTS_VERSION: 0.6.3
 
 concurrency:
   group: release
@@ -103,9 +100,32 @@ jobs:
           TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
         run: git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
 
+  tag-signature:
+    name: release tag signature
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # read the tag, tag object and commit through the API
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      # The script comes from the commit that triggered this run, not from the tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Passes only when the tag resolves to GITHUB_SHA (the push release-please
+      # tagged: the merge of the release PR) and that commit has
+      # verification.verified true, the web-flow signature (RELEASING.md).
+      - name: The release tag names this run's commit, with a GitHub-verified signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/tag-signature.sh "$GITHUB_REPOSITORY" "$TAG" "$GITHUB_SHA"
+
   goreleaser:
     name: build, sign and upload
-    needs: release-please
+    needs: [release-please, tag-signature]
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -205,7 +225,7 @@ jobs:
 
   npm-publish:
     name: publish npm packages
-    needs: [release-please, goreleaser]
+    needs: [release-please, tag-signature, goreleaser]
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -229,9 +249,12 @@ jobs:
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: ${{ env.NODE_VERSION }}
+      # The pin lives in packaging/npm/package.json so Dependabot updates it;
+      # tool-pins.sh fails unless it is an exact version, 11.5.1 or later.
       - name: Upgrade npm for trusted publishing
         run: |
-          npm install -g "npm@${NPM_VERSION}"
+          npm_version=$(sh scripts/tool-pins.sh npm)
+          npm install -g "npm@${npm_version}"
           npm --version
       - name: Download the release archives and signed checksums
         env:
@@ -253,7 +276,7 @@ jobs:
 
   pypi-publish:
     name: publish PyPI wheels
-    needs: [release-please, goreleaser]
+    needs: [release-please, tag-signature, goreleaser]
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -300,10 +323,13 @@ jobs:
           export SOURCE_DATE_EPOCH
           python packaging/pypi/build_wheels.py --dist release-assets \
             --archive-version "${TAG#v}" --out bin/pypi
+      # Same pins as scripts/pypi-e2e.sh, from packaging/pypi/requirements-tools.txt.
       - name: twine check and check-wheel-contents (pinned)
         run: |
-          uvx --from "twine==${TWINE_VERSION}" twine check --strict bin/pypi/*.whl
-          uvx --from "check-wheel-contents==${CHECK_WHEEL_CONTENTS_VERSION}" check-wheel-contents bin/pypi
+          twine=$(sh scripts/tool-pins.sh twine)
+          cwc=$(sh scripts/tool-pins.sh check-wheel-contents)
+          uvx --from "twine==${twine}" twine check --strict bin/pypi/*.whl
+          uvx --from "check-wheel-contents==${cwc}" check-wheel-contents bin/pypi
       - name: Install the manylinux x86_64 wheel and check the version
         run: |
           python -m venv "$RUNNER_TEMP/venv"
@@ -321,7 +347,7 @@ jobs:
 
   tap-gate:
     name: newest stable release line? (Homebrew and Scoop)
-    needs: [release-please, goreleaser]
+    needs: [release-please, tag-signature, goreleaser]
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -347,7 +373,7 @@ jobs:
 
   tap-publish:
     name: publish Homebrew cask and Scoop manifest
-    needs: [release-please, goreleaser, tap-gate]
+    needs: [release-please, tag-signature, goreleaser, tap-gate]
     if: ${{ needs.tap-gate.outputs.latest == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15

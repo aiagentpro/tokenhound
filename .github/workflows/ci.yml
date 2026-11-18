@@ -133,14 +133,18 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
+      # Full history: the self-scan reads every commit, not only the working tree.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - name: Zero unsuppressed findings in this repository (AD-16)
-        run: mkdir -p bin && go run ./cmd/tokenhound scan . --no-verify --format json -o bin/self-scan.json && go run ./tools/selfscan bin/self-scan.json
+      # Generated test keys (AD-16 marker) are suppressed; any other finding in any
+      # commit fails the job, and the log names finding ids only.
+      - name: Zero unsuppressed findings in this repository and its history (AD-16)
+        run: mkdir -p bin && go run ./cmd/tokenhound scan . --history --no-verify --format json -o bin/self-scan.json && go run ./tools/selfscan bin/self-scan.json
 
   supply-chain:
     name: supply chain
@@ -219,6 +223,17 @@ jobs:
         run: sh scripts/reproducible-build-selftest.sh
       - name: Tap and bucket push and backport check self-test
         run: sh scripts/tap-publish-selftest.sh
+      - name: Release tag signature check self-test
+        run: sh scripts/tag-signature-selftest.sh
+      - name: Release tool pins parse and validate
+        run: |
+          sh scripts/tool-pins.sh npm
+          sh scripts/tool-pins.sh twine
+          sh scripts/tool-pins.sh check-wheel-contents
+      - name: Release tool pins self-test
+        run: sh scripts/tool-pins-selftest.sh
+      - name: Every test, job, lint rule and file the threat model cites exists
+        run: go run ./tools/threatmodelcheck
 
   snapshot:
     name: goreleaser snapshot

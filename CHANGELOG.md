@@ -223,9 +223,31 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   confines both tokens to that job), and skips backports and pre-releases. `tools/channelcheck` checks both against a snapshot `dist/` in CI
   and `make release-check`; a `go-install` CI job runs `go install ./cmd/tokenhound`
   on every OS.
+- Security policy, threat model and supply-chain hardening: `SECURITY.md` adds the
+  90-day disclosure window, the supported-versions table (latest minor, security
+  backports to the previous minor for 6 months), the hooks, MCP, verification and
+  registry refresh scope, and how to verify a release (`cosign verify-blob`,
+  `npm audit signatures`, PyPI attestations; `gh attestation verify` once SLSA
+  provenance ships). `docs/threat-model.md` covers assets, seven trust boundaries and
+  STRIDE threats, each with its AD rule and the test, lint rule or CI job that proves
+  it; `tools/threatmodelcheck` (`make threat-model-check`, CI `workflow lint`) fails
+  when a cited reference no longer exists. A `tag-signature` release job
+  (`scripts/tag-signature.sh`) stops the release before anything is built unless the
+  tag resolves to the run's commit and that commit has a GitHub-verified signature;
+  `tools/workflowcheck` requires every build and publish job to depend on it. New
+  `scorecard.yml` publishes the OpenSSF Scorecard weekly and on `main`; CodeQL also
+  analyzes JavaScript and Python; Dependabot also covers `packaging/npm` and
+  `packaging/pypi`, grouped weekly. The npm and PyPI release tool pins moved to
+  `packaging/npm/package.json` and `packaging/pypi/requirements-tools.txt` so
+  Dependabot updates them; `scripts/tool-pins.sh` is the one reader and rejects a
+  missing, duplicate or inexact pin (and npm older than 11.5.1). `docs/security-setup.md` lists the maintainer steps
+  (private vulnerability reporting, branch protection, bestpractices.dev) and
+  `docs/data/badges.yaml` records the badge entries.
 
 ### Changed
 
+- The CI and `make self-scan` self-scan now reads the full git history
+  (`--history`), not only the working tree.
 - `tokenhound version` from a `go install` build prints the module version without
   the leading `v` (`1.2.3`, not `v1.2.3`), like every other channel.
 - `dollars_method` in the Report now lists `formula`, `tier`, `tier_source`, `assumed`,

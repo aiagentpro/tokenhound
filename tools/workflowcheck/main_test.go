@@ -395,3 +395,54 @@ func write(t *testing.T, name, content string) {
 		t.Fatal(err)
 	}
 }
+
+// TestTagSignatureGate: in the real release.yml every build and publish job waits for
+// tag-signature; reverting goreleaser's needs, or dropping the job, names each job
+// that would no longer wait.
+func TestTagSignatureGate(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", workflowsDir, "release.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	src := string(data)
+	gate := "    needs: [release-please, tag-signature]\n"
+	if !strings.Contains(src, gate) {
+		t.Fatalf("release.yml: goreleaser needs line %q not found", gate)
+	}
+	cases := []struct {
+		name string
+		yml  string
+		want []string
+	}{
+		{"real release.yml", src, nil},
+		{"goreleaser needs reverted", strings.Replace(src, gate, "    needs: release-please\n", 1),
+			[]string{`job "goreleaser": does not depend on tag-signature`}},
+		{"tag-signature job renamed", strings.ReplaceAll(src, "tag-signature", "tag-check"),
+			[]string{`job "tag-check": does not depend on tag-signature`, `job "goreleaser"`, `job "npm-publish"`, `job "pypi-publish"`, `job "tap-gate"`, `job "tap-publish"`}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check(".github/workflows/release.yml", []byte(tc.yml))
+			if err != nil {
+				t.Fatal(err)
+			}
+			var got []problem
+			for _, p := range probs {
+				if strings.Contains(p.msg, "does not depend on") {
+					got = append(got, p)
+				}
+			}
+			if len(got) != len(probs) {
+				t.Errorf("unrelated problems: %v", probs)
+			}
+			if len(got) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(got), got, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(got[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, got[i].String(), w)
+				}
+			}
+		})
+	}
+}

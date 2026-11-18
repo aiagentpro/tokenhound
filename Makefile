@@ -21,7 +21,7 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci cross build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan fuzz cover cover-core snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test tools release-tools
+.PHONY: help ci cross build test lint lint-selftest dash-lint registry-test registry-ids leak-test self-scan threat-model-check fuzz cover cover-core snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -29,7 +29,7 @@ help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-18s %s\n", $$1, $$2 }'
 
 ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
-	$(MAKE) build lint lint-selftest dash-lint cross test registry-test registry-ids leak-test self-scan cover-core workflow-check go-install-check npm-test pypi-test
+	$(MAKE) build lint lint-selftest dash-lint cross test registry-test registry-ids leak-test self-scan threat-model-check cover-core workflow-check go-install-check npm-test pypi-test
 	@if command -v $(GORELEASER) >/dev/null 2>&1; then $(MAKE) release-check; else echo "release-check skipped: goreleaser not found (make release-tools)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(NODE) >/dev/null 2>&1; then $(MAKE) npm-install-test; else echo "npm-install-test skipped: needs goreleaser and node (release-check leaves dist/ for it)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(PYTHON) >/dev/null 2>&1 && command -v uvx >/dev/null 2>&1; then $(MAKE) pypi-install-test; else echo "pypi-install-test skipped: needs goreleaser, python3 and uvx (release-check leaves dist/ for it)"; fi
@@ -67,8 +67,11 @@ registry-ids: ## Fail if a released provider or detector id was removed or renam
 leak-test: ## Fail if any reporter or debug log prints more of a key than its redacted form
 	$(GO) test -count=1 -run '^TestLeak' ./internal/cli/ ./internal/engine/
 
-self-scan: ## Scan this repository and fail on any unsuppressed finding
-	mkdir -p bin && $(GO) run ./cmd/tokenhound scan . --no-verify --format json -o bin/self-scan.json && $(GO) run ./tools/selfscan bin/self-scan.json
+self-scan: ## Scan this repository and its git history and fail on any unsuppressed finding
+	mkdir -p bin && $(GO) run ./cmd/tokenhound scan . --history --no-verify --format json -o bin/self-scan.json && $(GO) run ./tools/selfscan bin/self-scan.json
+
+threat-model-check: ## Fail if docs/threat-model.md cites a test, CI job, lint rule or file that does not exist
+	$(GO) run ./tools/threatmodelcheck
 
 fuzz: ## Run each fuzz target for FUZZTIME (default 30s)
 	GO=$(GO) FUZZTIME=$(FUZZTIME) sh scripts/fuzz.sh
@@ -83,10 +86,13 @@ snapshot: ## Build snapshot archives and SBOMs for 6 targets into dist/ (no publ
 	@command -v $(GORELEASER) >/dev/null 2>&1 || { echo "goreleaser not found; run 'make release-tools'"; exit 2; }
 	$(GORELEASER) release --snapshot --clean --skip=publish,sign
 
-workflow-check: ## Lint workflows: actions pinned by SHA, least-privilege permissions (plus actionlint if installed)
+workflow-check: ## Lint workflows: actions pinned by SHA, least-privilege permissions, release script self-tests (plus actionlint if installed)
 	$(GO) run ./tools/workflowcheck
 	sh scripts/reproducible-build-selftest.sh
 	sh scripts/tap-publish-selftest.sh
+	sh scripts/tag-signature-selftest.sh
+	sh scripts/tool-pins.sh npm && sh scripts/tool-pins.sh twine && sh scripts/tool-pins.sh check-wheel-contents
+	sh scripts/tool-pins-selftest.sh
 	@if command -v $(ACTIONLINT) >/dev/null 2>&1; then $(ACTIONLINT); else echo "actionlint skipped: not found (make release-tools)"; fi
 
 release-check: ## goreleaser check, build the 6 binaries twice (digests must match), then channel-check

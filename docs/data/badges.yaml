@@ -1,0 +1,20 @@
+# README badges with an external project entry (Story 4.12). The README badge row
+# (Story 4.16) is generated from this file. A badge with status pending is not shown.
+# Update an entry only after the maintainer step in docs/security-setup.md is done.
+badges:
+  - id: openssf-best-practices
+    name: OpenSSF Best Practices
+    # Set project_id, url and link and change status to passing once bestpractices.dev
+    # shows the "passing" level for this project.
+    project_id: null
+    status: pending
+    url: null
+    link: null
+  - id: openssf-scorecard
+    name: OpenSSF Scorecard
+    # Published by .github/workflows/scorecard.yml once the repository is public.
+    # Change status to published after the first run shows a score at the link.
+    project_id: github.com/aiagentpro/tokenhound
+    status: pending
+    url: https://api.scorecard.dev/projects/github.com/aiagentpro/tokenhound/badge
+    link: https://scorecard.dev/viewer/?uri=github.com/aiagentpro/tokenhound

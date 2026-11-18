@@ -133,7 +133,8 @@ How: 2,000,000 tokens/min x $10 per 1,000,000 tokens x 1,440 = $28,800/day (tier
       "revoke_url": "https://platform.openai.com/api-keys",
       "rotate_doc": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
       "verify_host": "api.openai.com",
-      "verify_note": "read-only GET call to api.openai.com (models)"
+      "verify_note": "read-only GET call to api.openai.com (models)",
+      "env_var": "OPENAI_API_KEY"
     }
   },
   "detectors": {
@@ -258,7 +259,7 @@ How: 2,000,000 tokens/min x $10 per 1,000,000 tokens x 1,440 = $28,800/day (tier
 }
 --- structured
 {
-  "bytes": 4173,
+  "bytes": 4208,
   "format": "json",
   "mime_type": "application/json"
 }

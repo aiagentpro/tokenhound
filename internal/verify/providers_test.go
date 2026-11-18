@@ -63,6 +63,7 @@ func providerCandidate(t *testing.T, reg *registry.Registry, tg verifyTarget) ca
 }
 
 func TestEveryProviderGolden(t *testing.T) {
+	needsRealTransport(t)
 	reg := embeddedReg(t)
 	targets, _ := verifyTargets(reg)
 	if len(targets) < 14 {

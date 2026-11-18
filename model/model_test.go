@@ -70,7 +70,7 @@ func fullReport() Report {
 			SuppressionReason: "test_key",
 			NewVsBaseline:     ptr(true),
 			Status:            StatusLive,
-			StatusReason:      "verified",
+			StatusReason:      "unexpected_response",
 			Verified:          true,
 			VerifyEvidence: &VerifyEvidence{
 				Tier: "tier-2", Org: "org-example", Project: "proj-example",
@@ -287,7 +287,7 @@ func strs[T ~string](in []T) []string {
 
 func TestWarningCodesSortedAndSnake(t *testing.T) {
 	codes := WarningCodes()
-	if !slices.IsSorted(codes) || len(codes) != 12 || !slices.Contains(codes, CodeDecodeDepthLimit) {
+	if !slices.IsSorted(codes) || len(codes) != 13 || !slices.Contains(codes, CodeDecodeDepthLimit) || !slices.Contains(codes, CodeBenchmarkNetworkBlocked) {
 		t.Errorf("WarningCodes() = %v", codes)
 	}
 	for _, c := range codes {

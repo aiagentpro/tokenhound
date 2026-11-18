@@ -1,7 +1,13 @@
+//go:build !benchmark
+
+// A benchmark build (-tags benchmark) has no real verify transport, so these tests
+// of it run in default builds only.
+
 package verify
 
 import (
 	"context"
+	"fmt"
 	"net"
 	"net/http"
 	"strings"
@@ -13,25 +19,14 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/netx"
 	"github.com/aiagentpro/tokenhound/internal/netx/netxtest"
-	"github.com/aiagentpro/tokenhound/internal/ownership"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/secret"
 	"github.com/aiagentpro/tokenhound/model"
 )
 
-const openaiHost = "api.openai.com"
-
 func openaiCand(t *testing.T, reg *registry.Registry) candidate.Candidate {
 	t.Helper()
 	return candidateFor(t, reg, "openai.project-key", 1)
-}
-
-// verifyOwned asserts the verify stage changed no field it does not own.
-func verifyOwned(t *testing.T, before, after model.Finding) {
-	t.Helper()
-	if changed := ownership.Changed(before, after, ownership.Verify); len(changed) != 0 {
-		t.Errorf("verify changed fields it does not own: %v", changed)
-	}
 }
 
 func TestLiveOpenAIMatrix(t *testing.T) {
@@ -537,3 +532,5 @@ func TestLiveCacheHoldsNoKey(t *testing.T) {
 		t.Error("cache holds the key")
 	}
 }
+
+func formatAny(v any) string { return fmt.Sprintf("%+v", v) }

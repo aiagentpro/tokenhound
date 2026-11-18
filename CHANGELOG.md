@@ -243,6 +243,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   missing, duplicate or inexact pin (and npm older than 11.5.1). `docs/security-setup.md` lists the maintainer steps
   (private vulnerability reporting, branch protection, bestpractices.dev) and
   `docs/data/badges.yaml` records the badge entries.
+- Benchmark build tag (Story 4.9): `go build -tags benchmark` makes a binary whose
+  verify calls are answered in process from a ground truth file
+  (`TOKENHOUND_BENCH_TRUTH`, `docs/schema/bench-truth.v1.json`) by the hex SHA-256 of
+  the credential as the request presents it, with a response that satisfies the
+  provider's `live_when` or `dead_when` and fills `verify.extract`, or HTTP 429 for
+  `rate-limited`; unlisted credentials stay `unknown` with the new status reason
+  `not_in_ground_truth`. Every other network purpose fails before any dial with the
+  new `benchmark_network_blocked` warning code (no v1.0 run uses such a purpose yet).
+  The CLI reports `X.Y.Z+benchmark` (`+meta.benchmark` when the version has build
+  metadata), prints "Benchmark build: verification answers come from ground truth."
+  on stderr, and every command, `--help` and `version` included, exits 2 without a
+  valid ground truth (bounded regular file, schema, and every entry checked against
+  the registry); library callers get no banner or suffix and a `Scan` error instead.
+  The report schema now lists every `status_reason`. Default builds are unchanged.
+  `scripts/no-benchmark-tag.sh` fails any release or snapshot binary, loose or inside
+  the six archives of `checksums.txt`, with the `benchmark` build tag or the
+  responder's sentinel symbol or string (CI `snapshot` job, release `goreleaser` job,
+  `make release-check`), and its
+  self-test proves a benchmark binary fails it; `make test-benchmark` and the CI
+  `test` job run `go test -tags benchmark ./...`. See `docs/benchmark.md`.
 
 ### Changed
 

@@ -308,7 +308,9 @@ func (a *app) loadRegistry() (*registry.Registry, error) {
 // when set, otherwise the values recorded by the Go toolchain.
 func BuildInfo() (version, commit, date string) {
 	info, ok := debug.ReadBuildInfo()
-	return resolveBuild(Version, Commit, Date, info, ok)
+	version, commit, date = resolveBuild(Version, Commit, Date, info, ok)
+	// A benchmark build reports X.Y.Z+benchmark; a default build is unchanged.
+	return benchmarkVersion(version), commit, date
 }
 
 // resolveBuild fills defaults in version, commit and date from info. A module version
@@ -336,6 +338,12 @@ func resolveBuild(version, commit, date string, info *debug.BuildInfo, ok bool) 
 
 // Run executes the CLI with args and returns the process exit code.
 func Run(args []string, stdout, stderr io.Writer) int {
+	// A benchmark build (-tags benchmark) loads its ground truth first and refuses to
+	// start without it; a default build does nothing here.
+	if err := benchmarkStart(os.LookupEnv, stderr); err != nil {
+		writeLine(stderr, "Error: "+err.msg)
+		return ExitUsage
+	}
 	return run(args, stdout, stderr, defaultDeps())
 }
 

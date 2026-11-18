@@ -104,7 +104,7 @@ func New(p Purpose, cfg Config, allow *Allowlist) (*Client, error) {
 		IdleConnTimeout:        90 * time.Second,
 		MaxIdleConns:           16,
 	}
-	rt := &checker{purpose: p, allow: allow, next: tr}
+	rt := &checker{purpose: p, allow: allow, next: transportFor(p, tr)}
 	hc := &http.Client{Transport: rt, Timeout: timeout, CheckRedirect: redirectPolicy(p)}
 	return &Client{purpose: p, hc: hc, rt: rt}, nil
 }
@@ -216,12 +216,19 @@ func (c *Client) Transport() http.RoundTripper { return c.rt }
 // CloseIdleConnections closes idle keep-alive connections.
 func (c *Client) CloseIdleConnections() { c.rt.next.CloseIdleConnections() }
 
+// roundTripCloser is what a checker sends through: the real *http.Transport, or in a
+// benchmark build (-tags benchmark) the in-process transport of transport_benchmark.go.
+type roundTripCloser interface {
+	http.RoundTripper
+	CloseIdleConnections()
+}
+
 // checker is the RoundTripper that refuses a request before any dial unless its URL
 // is https, carries no userinfo, targets port 443 and an allowed host.
 type checker struct {
 	purpose Purpose
 	allow   *Allowlist
-	next    *http.Transport
+	next    roundTripCloser
 }
 
 // RoundTrip checks req and sends a copy with the host lowercased.

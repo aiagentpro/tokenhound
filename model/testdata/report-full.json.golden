@@ -96,7 +96,7 @@
       "suppression_reason": "test_key",
       "new_vs_baseline": true,
       "status": "live",
-      "status_reason": "verified",
+      "status_reason": "unexpected_response",
       "verified": true,
       "verify_evidence": {
         "tier": "tier-2",

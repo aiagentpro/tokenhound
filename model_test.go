@@ -138,6 +138,9 @@ func TestModelAliases(t *testing.T) {
 	if !slices.Equal(WarningCodes(), model.WarningCodes()) || !slices.Contains(WarningCodes(), CodeFileUnreadable) {
 		t.Errorf("WarningCodes() = %v", WarningCodes())
 	}
+	if CodeBenchmarkNetworkBlocked != model.CodeBenchmarkNetworkBlocked || ReasonNotInGroundTruth != model.ReasonNotInGroundTruth {
+		t.Error("benchmark re-exports differ")
+	}
 	if SchemaVersion != model.SchemaVersion || EventLocationAdded != model.EventLocationAdded {
 		t.Error("constant re-exports differ")
 	}

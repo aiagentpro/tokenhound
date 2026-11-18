@@ -1,0 +1,147 @@
+# Benchmark build
+
+The `agent-leak-benchmark` harness measures verified precision: how many of the keys
+TokenHound calls `live` are live. Doing that against real providers would need real
+keys and real calls, so the harness builds TokenHound with the `benchmark` build tag
+instead. In that build every verify request is answered in process from a ground truth
+file, and no request reaches the network.
+
+Release binaries never contain this code. CI proves that on every release and snapshot
+binary (see [Keeping it out of releases](#keeping-it-out-of-releases)).
+
+## Build and run
+
+```sh
+go build -tags benchmark -o bin/tokenhound-bench ./cmd/tokenhound
+TOKENHOUND_BENCH_TRUTH=ground_truth.json bin/tokenhound-bench scan corpus/ --include-test-keys --format json
+```
+
+- `tokenhound version` prints `X.Y.Z+benchmark` (the JSON `version` field too, and so
+  does `report.meta.tool_version`). A version that already carries SemVer build
+  metadata gets `.benchmark` appended instead (`0.0.1-snapshot+54d9f7c.benchmark`).
+- Every start prints `Benchmark build: verification answers come from ground truth.`
+  to stderr.
+- Every command needs the ground truth, `--help`, `help` and `version` included: the
+  file is loaded before the command line is parsed. Without a usable one the binary
+  prints one `Error: benchmark build: ...` line and exits 2 before any command runs:
+  `TOKENHOUND_BENCH_TRUTH` unset or blank; a path that cannot be read, is not a regular
+  file (a directory, FIFO or device is refused from its type before it is opened) or
+  is over 64 MiB; JSON that does not match `docs/schema/bench-truth.v1.json`; a
+  `credential_sha256` listed twice; or a credential the registry cannot answer (see
+  below). The message names the entry (`credentials[3]`) but never quotes the file.
+- Library callers (`tokenhound.Scan` in a program built with `-tags benchmark`) get no
+  banner and no version suffix. The live verifier loads `TOKENHOUND_BENCH_TRUTH` itself
+  with the same checks when the CLI has not, and a missing or bad file makes `Scan`
+  fail with the same fixed message; it never runs with an empty truth.
+- Corpus keys carry the `TOKENHOUNDTEST` marker (AD-16), so pass
+  `--include-test-keys`; suppressed findings are never verified.
+
+## Ground truth format
+
+The file follows [`docs/schema/bench-truth.v1.json`](schema/bench-truth.v1.json):
+
+```json
+{
+  "schema_version": 1,
+  "credentials": [
+    {"credential_sha256": "<64 lowercase hex>", "provider": "openai", "status": "live",
+     "evidence": {"org": "org-bench", "tier": "tier-1", "scopes": ["models.read"], "limits": {"rpm": 500}}},
+    {"credential_sha256": "<64 lowercase hex>", "provider": "anthropic", "status": "dead"},
+    {"credential_sha256": "<64 lowercase hex>", "provider": "aws", "status": "rate-limited"}
+  ]
+}
+```
+
+- `credential_sha256` is the lowercase hex SHA-256 of the credential exactly as the
+  verify request presents it:
+
+  | Auth scheme | Hashed value |
+  | --- | --- |
+  | `bearer` | the token after `Bearer ` |
+  | `header`, `azure-key`, `gcp-key` | the header value (the key) |
+  | `query` | the query parameter value (the key) |
+  | `basic` | the password, or the user name when the password is empty (TokenHound sends the key as the user) |
+  | `aws-sigv4` | the access key id from the `Credential=` of `Authorization` |
+
+  For multi-part credentials that is the primary part: the `api_key` of
+  `azure-openai`, the `access_key_id` of `aws`. The file never holds a key, and the
+  build keeps only the hashes.
+- `provider` is the registry provider id (or an alias). The answer is given only when
+  the request was built from a verify block of that provider.
+- `status` is `live`, `dead` or `rate-limited`. A credential that is not listed is
+  `unknown` with `status_reason` `not_in_ground_truth`.
+- `evidence` is optional and allowed on `live` entries only: `tier`, `org`, `project`
+  (strings), `scopes` (string array) and `limits` (object of strings or numbers
+  between -1e15 and 1e15). No field may be `null`.
+- `schema_version` is the number 1. The file is one JSON document with nothing after
+  it. The schema and the parser accept exactly the same documents, except that only
+  the parser can refuse a repeated `credential_sha256`.
+- Each entry is also checked against the embedded registry at startup: the provider
+  must exist and have a verify block, and `limits` with more than one entry is refused
+  for a provider whose `verify.extract.limits` reads a header (a header carries one
+  value).
+
+## How a request is answered
+
+The netx scheme, port, userinfo and host allowlist checks run first, exactly as in a
+default build. Then, for purpose `verify`:
+
+1. The request is matched to the registry verify blocks with the same method, host and
+   path (a templated host such as `<resource>.openai.azure.com` is expanded with the
+   request's own first label).
+2. The credential is read back from the request as that block's auth scheme applied it
+   (table above), hashed and looked up.
+3. The answer satisfies that block's matchers, so the normal verify code classifies it:
+
+   | Ground truth | Response | Finding |
+   | --- | --- | --- |
+   | `live` | the first `live_when` status; each `evidence` field placed where `verify.extract` reads it (JSON path in the body, or header) | `live`, verified, `verify_evidence` from the evidence |
+   | `dead` | the first `dead_when` status | `dead`, verified |
+   | `rate-limited` | HTTP 429 with `Retry-After: 0`, every retry | `rate-limited` / `rate_limited` after the usual 3 retries |
+   | not listed | no response: the call fails with netx code `not_in_ground_truth` | `unknown` / `not_in_ground_truth` |
+
+Status classes follow AD-8: `live`, unverified (`unknown`, `rate-limited`), `dead`.
+Evidence goes through the same extractors as a real response, so the AD-3 key filters
+still apply.
+
+Every other purpose (`registry`, `forge`, `alert`, `image`, `git`, `ping`) fails before
+any dial with netx code `benchmark_network_blocked`, which `warnx.From` reports as the
+`benchmark_network_blocked` warning. In v1.0 only verification uses the network, so no
+run emits that warning yet; it applies once registry refresh, alerts, org scans or
+image pulls ship. The build never dials, for any purpose.
+
+## Keeping it out of releases
+
+- Benchmark-only code lives in files with `//go:build benchmark`
+  (`internal/netx/transport_benchmark.go`, `internal/verify/bench_benchmark.go`,
+  `internal/cli/benchmark_benchmark.go`, `internal/benchtruth`); default builds compile
+  the no-op `*_release.go` twins instead.
+- The responder carries a sentinel: the function
+  `internal/netx.BenchmarkResponderSentinel` and the string it returns.
+- `scripts/no-benchmark-tag.sh <dir>` checks every `tokenhound` and `tokenhound.exe`
+  under `<dir>` and, when `<dir>/checksums.txt` exists, extracts every `.tar.gz` and
+  `.zip` it lists and checks the binary inside (exactly 6 must be checked; archives
+  without a `checksums.txt` fail): `go version -m` must show build info without a `benchmark` build tag,
+  `go tool nm` must not list the sentinel symbol (when the binary has a symbol table),
+  and the bytes must not hold the sentinel string (which survives `-s -w`). Each
+  failure names the binary.
+- It runs on `dist/` in the release `goreleaser` job before any upload, in the CI
+  `snapshot` job and in `make release-check` (`make no-benchmark-tag` after
+  `make snapshot`).
+- `scripts/no-benchmark-tag-selftest.sh` (CI `workflow lint`, `make ci`) builds a
+  default binary, a benchmark binary and a stripped benchmark binary and proves the
+  check passes the first and fails the others, including a benchmark binary packed in
+  one of six archives.
+
+## Tests
+
+- `go test -tags benchmark ./...` (`make test-benchmark`, CI `test` job) runs the
+  benchmark tests: the golden matrix of live, dead, rate-limited and unknown for every
+  auth scheme with generated keys (`internal/verify/testdata/benchmark/matrix.golden`,
+  regenerate with `go test -tags benchmark ./internal/verify -run TestBenchResponderMatrix -update`),
+  blocked purposes, the ground truth loader (`internal/benchtruth`: FIFO, oversize,
+  schema, registry checks), startup failures, the version and banner, and leak checks
+  over results, reports and debug logs.
+- Tests of the real verify transport (TLS test servers) carry `//go:build !benchmark`
+  or skip themselves in a benchmark build; `go test ./...` runs them as before.
+- `make lint` also lints the benchmark build (`golangci-lint run --build-tags benchmark`).

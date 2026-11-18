@@ -79,6 +79,9 @@ const (
 	ReasonNetworkError = "network_error"
 	// ReasonRateLimited: the provider kept answering 429 after every retry.
 	ReasonRateLimited = "rate_limited"
+	// ReasonNotInGroundTruth: a benchmark build (-tags benchmark) found no ground truth
+	// answer for the credential, so no call was made. Default builds never set it.
+	ReasonNotInGroundTruth = model.ReasonNotInGroundTruth
 )
 
 func init() {

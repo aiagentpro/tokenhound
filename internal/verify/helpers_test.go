@@ -3,7 +3,6 @@ package verify
 import (
 	"context"
 	"encoding/base64"
-	"fmt"
 	"io/fs"
 	"net/http"
 	"net/url"
@@ -16,12 +15,16 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/netx"
 	"github.com/aiagentpro/tokenhound/internal/netx/netxtest"
+	"github.com/aiagentpro/tokenhound/internal/ownership"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/secret"
 	"github.com/aiagentpro/tokenhound/model"
 	regdata "github.com/aiagentpro/tokenhound/registry"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
+
+// openaiHost is the verify host of the openai provider.
+const openaiHost = "api.openai.com"
 
 func embeddedReg(t testing.TB) *registry.Registry {
 	t.Helper()
@@ -243,4 +246,10 @@ func status(code int, hdr ...string) http.HandlerFunc {
 	}
 }
 
-func formatAny(v any) string { return fmt.Sprintf("%+v", v) }
+// verifyOwned asserts the verify stage changed no field it does not own.
+func verifyOwned(t *testing.T, before, after model.Finding) {
+	t.Helper()
+	if changed := ownership.Changed(before, after, ownership.Verify); len(changed) != 0 {
+		t.Errorf("verify changed fields it does not own: %v", changed)
+	}
+}

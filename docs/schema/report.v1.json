@@ -165,7 +165,7 @@
         "suppression_reason": {"type": "string"},
         "new_vs_baseline": {"type": "boolean"},
         "status": {"$ref": "#/$defs/status"},
-        "status_reason": {"type": "string"},
+        "status_reason": {"enum": ["suppressed", "verification_off", "unpaired", "no_verify_spec", "unexpected_response", "redirect", "timeout", "network_error", "rate_limited", "deadline", "not_in_ground_truth"], "description": "Why the status is what it is. deadline is set by the agent hook (AD-18) when its verification deadline passes. not_in_ground_truth appears only in a benchmark build (docs/benchmark.md)."},
         "verified": {"type": "boolean"},
         "verify_evidence": {"$ref": "#/$defs/verify_evidence"},
         "tier": {"type": "string"},
@@ -184,7 +184,7 @@
       "additionalProperties": false,
       "required": ["code", "location", "detail_code"],
       "properties": {
-        "code": {"enum": ["config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "git_not_found", "internal_error", "notebook_parse_failed", "read_failed", "registry_entry_skipped", "surface_parse_failed", "timeout", "untrusted_config_key"]},
+        "code": {"enum": ["benchmark_network_blocked", "config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "git_not_found", "internal_error", "notebook_parse_failed", "read_failed", "registry_entry_skipped", "surface_parse_failed", "timeout", "untrusted_config_key"]},
         "location": {"type": "string"},
         "detail_code": {"type": "string", "pattern": "^([a-z][a-z0-9_]*)?$", "description": "Why, in a fixed vocabulary. surface_parse_failed uses parse_error (corrupt file, skipped), unsupported_format (no parser for the surface's format yet), partial_parse (a dotenv file had lines that are not KEY=value; they were skipped and the rest was read) and walk_limit (the search for files stopped at its entry budget) and budget (the surface files read reached the byte budget, 64 times limits.max_file_bytes per surface source; the rest were not read). notebook_parse_failed uses parse_error (a .ipynb file in the working tree was not a readable notebook and was scanned as plain text). file_unreadable adds not_regular_file for a surface path that is a symlink or another non-regular file."}
       }

@@ -484,7 +484,17 @@ const (
 	// was scanned as plain text instead, without cell locations. The detail is
 	// parse_error. The scan continues.
 	CodeNotebookParseFailed = "notebook_parse_failed"
+	// CodeBenchmarkNetworkBlocked is a network request a benchmark build (-tags
+	// benchmark) refused before any dial: every purpose but verify is blocked, since
+	// verification answers come from ground truth. Default builds never emit it.
+	CodeBenchmarkNetworkBlocked = "benchmark_network_blocked"
 )
+
+// ReasonNotInGroundTruth is the status_reason of an unknown finding in a benchmark
+// build (-tags benchmark): the ground truth does not list the credential, so no
+// verify call was made. Default builds never set it. Every status_reason is listed in
+// docs/schema/report.v1.json.
+const ReasonNotInGroundTruth = "not_in_ground_truth"
 
 // The built-in generic entropy detector. It has no registry entry; the engine adds
 // these provider and detector facts to a Report that references them.
@@ -504,6 +514,7 @@ func WarningCodes() []string {
 	codes := []string{
 		CodeConfigPathOutsideRoot, CodeDecodeDepthLimit, CodeFileTooLarge, CodeFileUnreadable, CodeGitNotFound, CodeInternalError,
 		CodeReadFailed, CodeRegistryEntrySkipped, CodeTimeout, CodeUntrustedConfigKey, CodeSurfaceParseFailed, CodeNotebookParseFailed,
+		CodeBenchmarkNetworkBlocked,
 	}
 	slices.Sort(codes)
 	return codes

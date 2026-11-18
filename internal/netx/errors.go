@@ -8,6 +8,8 @@ import (
 	"net"
 	"os"
 	"strconv"
+
+	"github.com/aiagentpro/tokenhound/model"
 )
 
 // Code is the closed set of netx failure codes. Callers map a Code to a warning
@@ -38,6 +40,14 @@ const (
 	CodePurpose Code = "purpose"
 	// CodeConfig: the client configuration is invalid (proxy, CA bundle, allowlist).
 	CodeConfig Code = "config"
+	// CodeBenchmarkNetworkBlocked: a benchmark build (-tags benchmark) refused the
+	// request before any dial: every purpose but verify, and a verify client without
+	// a responder. Default builds never return it.
+	CodeBenchmarkNetworkBlocked Code = "benchmark_network_blocked"
+	// CodeNotInGroundTruth: a benchmark build had no ground truth answer for a verify
+	// request (the credential is not listed), so nothing was sent. Default builds
+	// never return it.
+	CodeNotInGroundTruth Code = "not_in_ground_truth"
 )
 
 // Error is every error netx returns. It holds the code, the purpose, the lowercased
@@ -75,6 +85,16 @@ func (e *Error) Unwrap() error { return e.cause }
 
 // Timeout reports whether the error is a timeout.
 func (e *Error) Timeout() bool { return e.Code == CodeTimeout }
+
+// WarningCode returns the Report warning code this error maps to on its own, or ""
+// when the caller chooses the code. warnx.From uses it: a request a benchmark build
+// refused becomes a benchmark_network_blocked warning.
+func (e *Error) WarningCode() string {
+	if e.Code == CodeBenchmarkNetworkBlocked {
+		return model.CodeBenchmarkNetworkBlocked
+	}
+	return ""
+}
 
 // newError builds an Error, keeping the purpose only when it is valid and the host
 // only when it is a clean host name.

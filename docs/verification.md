@@ -97,3 +97,9 @@ verify block until Epic 5, so their findings are `not-verified` / `no_verify_spe
 
 The Report describes the method per provider: `providers.<id>.verify_host` and
 `verify_note` (for example `read-only GET call to api.openai.com (models)`).
+
+## Benchmark build
+
+A binary built with `-tags benchmark` answers verify requests from a ground truth file
+instead of the providers and never dials. Release binaries never contain it. See
+[benchmark.md](benchmark.md).

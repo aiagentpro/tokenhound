@@ -163,6 +163,8 @@ jobs:
           distribution: goreleaser
           version: v2.20.2
           args: release --clean --skip=publish
+      - name: No release binary is a benchmark build (Story 4.9)
+        run: sh scripts/no-benchmark-tag.sh dist
       - name: Binary version equals the tag
         run: |
           bin=$(ls dist/tokenhound_linux_amd64*/tokenhound)

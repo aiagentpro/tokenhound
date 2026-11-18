@@ -525,6 +525,7 @@ func TestRunHelpExitsZero(t *testing.T) {
 }
 
 func TestRunDefaultDeps(t *testing.T) {
+	benchTestEnv(t)
 	var out, errOut bytes.Buffer
 	if code := Run([]string{"version"}, &out, &errOut); code != ExitOK {
 		t.Fatalf("Run(version) = %d, stderr=%q", code, errOut.String())
@@ -545,6 +546,7 @@ func TestVersionUsesLdflagsVars(t *testing.T) {
 	oldV, oldC, oldD := Version, Commit, Date
 	t.Cleanup(func() { Version, Commit, Date = oldV, oldC, oldD })
 	Version, Commit, Date = "9.8.7-sentinel", "sentinelcommit", "2030-01-02T03:04:05Z"
+	benchTestEnv(t)
 
 	var out, errOut bytes.Buffer
 	if code := Run([]string{"version", "--format", "json"}, &out, &errOut); code != ExitOK {
@@ -554,7 +556,7 @@ func TestVersionUsesLdflagsVars(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &got); err != nil {
 		t.Fatal(err)
 	}
-	if got.Version != Version || got.Commit != Commit || got.Date != Date {
+	if got.Version != benchmarkVersion(Version) || got.Commit != Commit || got.Date != Date {
 		t.Errorf("version info = (%q, %q, %q), want ldflags sentinels", got.Version, got.Commit, got.Date)
 	}
 }

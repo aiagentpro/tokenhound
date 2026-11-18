@@ -12,7 +12,7 @@ import (
 	"syscall"
 
 	"github.com/aiagentpro/tokenhound/internal/warnx"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // file is one surface file found by a walk or a literal path.

@@ -1,6 +1,6 @@
 # GoReleaser v2.20.2. Release builds run from .github/workflows/release.yml with
 # `goreleaser release --clean --skip=publish`; the workflow self-scans dist/ and then
-# uploads the assets to the release that release-please created (see RELEASING.md).
+# uploads the assets to the release that release-please created (see docs/releasing.md).
 # Local snapshot: goreleaser release --snapshot --clean --skip=publish,sign
 version: 2
 

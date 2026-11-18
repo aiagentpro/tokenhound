@@ -17,10 +17,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
-	"github.com/aiagentpro/tokenhound/config"
-	"github.com/aiagentpro/tokenhound/model"
-	"github.com/aiagentpro/tokenhound/report"
+	"github.com/aiagentpro/tokenhound/pkg/config"
+	"github.com/aiagentpro/tokenhound/pkg/model"
+	"github.com/aiagentpro/tokenhound/pkg/report"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // rootsRequestID is the id of the roots input request of a scan call.

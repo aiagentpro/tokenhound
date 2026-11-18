@@ -12,7 +12,7 @@ import (
 	"time"
 
 	"github.com/aiagentpro/tokenhound/internal/detect"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 func pathRule(glob string) model.IgnoreRule {

@@ -19,7 +19,7 @@ so its published score shows whether they are still in place.
 ## 2. Make the repository public
 
 Code scanning (CodeQL and Scorecard SARIF), published Scorecard results and keyless
-signing all need a public repository (`RELEASING.md`, Maintainer setup).
+signing all need a public repository (`docs/releasing.md`, Maintainer setup).
 
 - [ ] Run `make self-scan` on `main` first: it scans the working tree and every
       commit and must report 0 unsuppressed findings.
@@ -50,7 +50,7 @@ with Story 5.16; the rule protects them from the first one):
 
 "Require signed commits" is not needed: the `tag-signature` release job requires the
 tag to name the commit GitHub signs when it merges the release pull request
-(`RELEASING.md`). Merge
+(`docs/releasing.md`). Merge
 release pull requests on GitHub (web UI or `gh pr merge`), never by pushing a local
 merge, or the release fails that check.
 
@@ -60,7 +60,7 @@ merge, or the release fails that check.
       `https://github.com/aiagentpro/tokenhound`.
 - [ ] Answer every "passing" criterion. Point to: `SECURITY.md` (reporting, 72-hour
       acknowledgement, 90-day disclosure), `docs/threat-model.md`, `CONTRIBUTING.md`,
-      `LICENSE`, `CHANGELOG.md`, `RELEASING.md` (signed releases and how to verify
+      `LICENSE`, `CHANGELOG.md`, `docs/releasing.md` (signed releases and how to verify
       them), the `CI` workflow (tests, linters, `make ci`), `codeql.yml` and
       `dependabot.yml`.
 - [ ] When the entry shows the "passing" level, edit the `openssf-best-practices`

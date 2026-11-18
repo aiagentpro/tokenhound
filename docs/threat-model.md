@@ -63,12 +63,12 @@ Report a gap privately as described in [SECURITY.md](../SECURITY.md).
 
 | ID | STRIDE | Threat | Mitigation | Evidence |
 | --- | --- | --- | --- | --- |
-| B2.1 | I | A committed `tokenhound.yaml` sets a proxy, CA bundle or allowed hosts so that machine keys are sent to an attacker. | AD-24: `network.*`, custom verifiers, `hook.*`, `alerts.*` and `ping` are honoured only from the user tier; project values are dropped with an `untrusted_config_key` warning. | `test:internal/config.TestUntrustedKeys`, `test:config.TestUntrustedProjectKeysNeverReachOptions`, `test:internal/cli.TestProjectConfigWarnings` |
+| B2.1 | I | A committed `tokenhound.yaml` sets a proxy, CA bundle or allowed hosts so that machine keys are sent to an attacker. | AD-24: `network.*`, custom verifiers, `hook.*`, `alerts.*` and `ping` are honoured only from the user tier; project values are dropped with an `untrusted_config_key` warning. | `test:internal/config.TestUntrustedKeys`, `test:pkg/config.TestUntrustedProjectKeysNeverReachOptions`, `test:internal/cli.TestProjectConfigWarnings` |
 | B2.2 | T | A pull request loosens `fail_on`, disables verification or raises limits to neuter the CI gate. | AD-24: a project `fail_on` can only tighten; project limits are capped; verification cannot be switched off from the project tier. | `test:internal/config.TestGateLoosening`, `test:internal/config.TestFailOnTightenAndLoosen`, `test:internal/config.TestProjectLimitCap` |
 | B2.3 | I | A project value such as `${GITHUB_TOKEN}` expands an environment secret into a path or a request. | AD-12: `${NAME}` references expand only in user-tier values and stay literal in project values. | `test:internal/config.TestEnvReferences` |
 | B2.4 | E | Project-tier file paths (ignore file, baseline) point outside the repository. | AD-24: project paths resolve inside the project root. | `test:internal/config.TestPathContainment` |
 | B2.5 | D | A malformed or hostile config file crashes the loader or hangs on a FIFO. | AD-12 and AD-11: bounded regular-file reads, schema validation, exit 2 with a reason naming the file and line. | `test:internal/config.FuzzParse`, `test:internal/config.TestFIFOConfig`, `test:internal/config.TestReadBoundedRegularOnly` |
-| B2.6 | S | A library caller is surprised by config the scanned tree injects. | AD-12: the public library reads no config files or environment; only `config.Load` does. | `test:tests/api.TestScanNeverReadsConfig`, `test:config.TestOptionsCarryNoPaths` |
+| B2.6 | S | A library caller is surprised by config the scanned tree injects. | AD-12: the public library reads no config files or environment; only `config.Load` does. | `test:tests/api.TestScanNeverReadsConfig`, `test:pkg/config.TestOptionsCarryNoPaths` |
 
 ## B3: Registry data and refresh
 

@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/tokenhound"
-	"github.com/aiagentpro/tokenhound/report"
+	"github.com/aiagentpro/tokenhound/pkg/report"
+	"github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // reportFromDeps are scanDeps whose scan fails the test when called: `report --from`

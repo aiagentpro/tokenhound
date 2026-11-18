@@ -105,7 +105,7 @@ the loader, a root test that a zero-policy `Scan` ignores `TOKENHOUND_*`, `CI` a
 `tokenhound.yaml` in the scanned tree, and an import test that keeps `internal/config`
 to the standard library, `model`, `internal/warnx`, `internal/yamlschema`, the
 embedded schema package and the JSON Schema library. depguard
-`internal-uses-model-not-root` keeps it off the root package, and
+`internal-uses-model-not-root` keeps it off the library package (`pkg/tokenhound`), and
 `registry-imports-model-and-data` allows the registry only the shared
 `internal/yamlschema` machinery.
 
@@ -121,13 +121,13 @@ packages are already blocked by `only-engine-imports-stages`.
 
 Related import limits: the Finding and Report model lives in the public `model`
 package, which imports only the standard library (depguard `model-is-a-leaf`); the
-root package re-exports it with type aliases, so `tokenhound.Finding` and
+library package re-exports it with type aliases, so `tokenhound.Finding` and
 `model.Finding` are the same type. Internal packages import `model`, never the root
 package (depguard `internal-uses-model-not-root`; `internal/cli`, `internal/hook` and
-`internal/mcpserver` are front doors and call the root package). `internal/warnx`
+`internal/mcpserver` are front doors and call the library package (`pkg/tokenhound`)). `internal/warnx`
 imports only `model`; `internal/registry` imports only `model`, the embed-only
 `registry` data package and `internal/yamlschema`; `internal/netx` and `internal/gitx` import only `model` and
-`internal/secret`; `report` imports only the root package, `model`, the standard
+`internal/secret`; `report` imports only the library package (`pkg/tokenhound`), `model`, the standard
 library and `internal/netx`.
 
 ### AD-16: Test fixtures never contain realistic keys

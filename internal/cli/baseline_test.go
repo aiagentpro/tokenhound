@@ -13,7 +13,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // baselineSchemaPath is the absolute path of the baseline schema, so tests that change

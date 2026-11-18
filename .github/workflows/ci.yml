@@ -93,7 +93,7 @@ jobs:
         with:
           go-version-file: go.mod
       # Installing @vX.Y.Z through the module proxy needs a tag; it is a post-release
-      # check in RELEASING.md. This proves the same BuildInfo path from the PR commit.
+      # check in docs/releasing.md. This proves the same BuildInfo path from the PR commit.
       - name: go install ./cmd/tokenhound and run version (no dev, none or unknown)
         run: sh scripts/go-install-check.sh
 

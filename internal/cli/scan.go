@@ -11,8 +11,8 @@ import (
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
-	"github.com/aiagentpro/tokenhound/report"
+	"github.com/aiagentpro/tokenhound/pkg/report"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // stdinPath is the scan argument that reads standard input.

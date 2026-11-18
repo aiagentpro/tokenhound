@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/aiagentpro/tokenhound/internal/registry"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 func ex(f func(e *registry.Extract)) *registry.Extract {

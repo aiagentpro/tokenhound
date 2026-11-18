@@ -27,7 +27,7 @@ const repoRoot = "../.."
 var skip = map[string]string{
 	"internal/cli/testdata/fix/live.json.golden":                   "fix --format json envelope",
 	"internal/cli/testdata/fix/unverified.json.golden":             "fix --format json envelope",
-	"report/testdata/fix-live.json.golden":                         "fix --format json envelope",
+	"pkg/report/testdata/fix-live.json.golden":                     "fix --format json envelope",
 	"internal/cli/testdata/providers.json.golden":                  "providers --format json",
 	"internal/cli/testdata/providers-fixture.json.golden":          "providers --format json",
 	"internal/cli/testdata/providers-spend.json.golden":            "providers --spend --format json",
@@ -133,9 +133,9 @@ func TestGoldensValidate(t *testing.T) {
 	}
 	// The Report goldens named in the spec, so the walk cannot silently find nothing.
 	for _, p := range []string{
-		"model/testdata/report-full.json.golden",
-		"report/testdata/clean.json.golden",
-		"report/testdata/findings.json.golden",
+		"pkg/model/testdata/report-full.json.golden",
+		"pkg/report/testdata/clean.json.golden",
+		"pkg/report/testdata/findings.json.golden",
 		"internal/cli/testdata/scan-fixture.json.golden",
 		"internal/engine/testdata/determinism/report.golden.json",
 		"internal/cli/testdata/baseline.json.golden",

@@ -6,7 +6,7 @@ import (
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/ownership"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 func build(t *testing.T, include bool) Suppressor {

@@ -5,7 +5,7 @@ import (
 	"testing"
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
 

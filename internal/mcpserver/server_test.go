@@ -19,7 +19,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 func TestListTools(t *testing.T) {

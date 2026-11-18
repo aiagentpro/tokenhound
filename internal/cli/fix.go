@@ -15,10 +15,10 @@ import (
 	"github.com/santhosh-tekuri/jsonschema/v6"
 	"github.com/spf13/cobra"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/docs/schema"
 	"github.com/aiagentpro/tokenhound/internal/yamlschema"
-	"github.com/aiagentpro/tokenhound/report"
+	"github.com/aiagentpro/tokenhound/pkg/report"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // fixForm is the correct form shown after a `fix` usage error.

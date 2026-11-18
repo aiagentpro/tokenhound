@@ -10,7 +10,7 @@ import (
 	"testing/fstest"
 
 	"github.com/aiagentpro/tokenhound/internal/detect"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 func baselineOf(ids ...string) *model.Baseline {

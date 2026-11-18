@@ -6,7 +6,7 @@ import (
 	"strings"
 
 	"github.com/aiagentpro/tokenhound/internal/stagereg"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // Grader is the grade stage interface. Grade returns the grade of each target, in the

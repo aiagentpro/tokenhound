@@ -5,7 +5,7 @@ import (
 	"slices"
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // allowMarker is the inline allow comment marker (AD-20, docs/schema/ignore.v1.md).

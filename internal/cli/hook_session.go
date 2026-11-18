@@ -6,11 +6,11 @@ import (
 
 	"github.com/spf13/cobra"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
-	"github.com/aiagentpro/tokenhound/config"
 	"github.com/aiagentpro/tokenhound/internal/agenthook"
 	"github.com/aiagentpro/tokenhound/internal/hook"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/config"
+	"github.com/aiagentpro/tokenhound/pkg/model"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // runSessionEnd runs the Claude Code session-end scan. It always exits 0 and writes

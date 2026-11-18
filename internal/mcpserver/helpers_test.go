@@ -18,10 +18,10 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
-	"github.com/aiagentpro/tokenhound/config"
 	"github.com/aiagentpro/tokenhound/internal/netx/netxtest"
 	"github.com/aiagentpro/tokenhound/internal/registry"
+	"github.com/aiagentpro/tokenhound/pkg/config"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
 

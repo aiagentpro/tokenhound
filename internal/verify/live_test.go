@@ -21,7 +21,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/netx/netxtest"
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/secret"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 func openaiCand(t *testing.T, reg *registry.Registry) candidate.Candidate {

@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="96" viewBox="0 0 460 96" role="img" aria-label="TokenHound">
+  <rect x="4" y="12" width="72" height="72" rx="18" fill="#dc2626"/>
+  <circle cx="30" cy="48" r="13" fill="none" stroke="#ffffff" stroke-width="7"/>
+  <path d="M43 48h24M58 48v11M66 48v8" fill="none" stroke="#ffffff" stroke-width="7" stroke-linecap="round"/>
+  <text x="96" y="62" font-family="Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="44" font-weight="700" fill="#f8fafc">Token<tspan fill="#dc2626">Hound</tspan></text>
+  <text x="98" y="86" font-family="Inter, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="14" fill="#94a3b8">leaked AI key scanner</text>
+</svg>

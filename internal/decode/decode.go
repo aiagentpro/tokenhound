@@ -7,7 +7,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/candidate"
 	"github.com/aiagentpro/tokenhound/internal/stagereg"
 	"github.com/aiagentpro/tokenhound/internal/warnx"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // Decoder is the decode stage interface. Decode emits the chunk itself first and then

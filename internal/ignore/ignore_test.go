@@ -6,7 +6,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 func TestCheck(t *testing.T) {

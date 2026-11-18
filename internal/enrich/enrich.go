@@ -5,7 +5,7 @@ import (
 
 	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/stagereg"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // Enricher is the enrich stage interface. Enrich sets only the enrichment fields

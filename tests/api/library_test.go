@@ -15,10 +15,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/gitx/gitxtest"
 	"github.com/aiagentpro/tokenhound/internal/netx"
 	"github.com/aiagentpro/tokenhound/internal/netx/netxtest"
+	"github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // TestInvalidOptions: every invalid Options returns nil Results and an error matching

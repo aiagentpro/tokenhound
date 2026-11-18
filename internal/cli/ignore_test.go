@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // ignoreTree writes files (slash paths) under a new directory named repo.

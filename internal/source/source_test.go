@@ -9,7 +9,7 @@ import (
 	"testing/iotest"
 
 	"github.com/aiagentpro/tokenhound/internal/candidate"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 type nop struct{}

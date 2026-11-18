@@ -12,8 +12,8 @@ import (
 	"sync"
 	"testing"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/netx/netxtest"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/leakcheck"
 )
 

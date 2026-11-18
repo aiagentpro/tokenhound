@@ -10,7 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // baselineVerb is the name of `tokenhound baseline`.

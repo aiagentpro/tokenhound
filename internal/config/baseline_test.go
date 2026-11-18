@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 const goodBaseline = `{"schema_version": 1, "tool_version": "1.2.3", "registry_snapshot": "s", "findings": [

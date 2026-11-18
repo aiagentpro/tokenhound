@@ -5,7 +5,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 func usd(v float64) *model.USD { u := model.USD(v); return &u }

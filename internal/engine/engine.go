@@ -26,7 +26,7 @@ import (
 	"github.com/aiagentpro/tokenhound/internal/suppress"
 	"github.com/aiagentpro/tokenhound/internal/verify"
 	"github.com/aiagentpro/tokenhound/internal/warnx"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 
 	// Source adapters register themselves at init().
 	_ "github.com/aiagentpro/tokenhound/internal/source/fs"

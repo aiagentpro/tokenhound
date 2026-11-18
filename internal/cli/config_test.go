@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
 

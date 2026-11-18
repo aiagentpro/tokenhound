@@ -20,8 +20,8 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/registry"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
 
@@ -551,7 +551,7 @@ func TestCLIImports(t *testing.T) {
 		}
 		for _, imp := range f.Imports {
 			path, _ := strconv.Unquote(imp.Path.Value)
-			sawRoot = sawRoot || path == "github.com/aiagentpro/tokenhound"
+			sawRoot = sawRoot || path == "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 			for _, b := range banned {
 				if p := "github.com/aiagentpro/tokenhound/internal/" + b; path == p || strings.HasPrefix(path, p+"/") {
 					t.Errorf("%s imports %s", name, path)

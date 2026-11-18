@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // writeOutside writes s to name in a new directory outside any fixture root and

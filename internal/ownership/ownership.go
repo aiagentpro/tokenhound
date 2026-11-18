@@ -7,7 +7,7 @@ import (
 	"reflect"
 	"slices"
 
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // Fields owned by each stage (AD-2).

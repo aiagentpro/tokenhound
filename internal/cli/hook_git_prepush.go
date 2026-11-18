@@ -6,7 +6,7 @@ import (
 	"io"
 	"strings"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // flagPrePush is the scan flag the git pre-push hook runs.

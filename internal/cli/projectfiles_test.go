@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 const (

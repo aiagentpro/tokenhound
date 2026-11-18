@@ -16,7 +16,7 @@ name: Release
 # aiagentpro/homebrew-tap and aiagentpro/scoop-bucket, each with its own token scoped
 # to that one repo in the protected tap-publish environment; the tap-gate job skips
 # backports and pre-releases so those channels never move backward.
-# Maintainer setup and verification: RELEASING.md.
+# Maintainer setup and verification: docs/releasing.md.
 
 on:
   push:
@@ -56,8 +56,8 @@ jobs:
         with:
           # A maintainer token lets the release PR trigger CI; GITHUB_TOKEN does not.
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
-          config-file: release-please-config.json
-          manifest-file: .release-please-manifest.json
+          config-file: .github/release-please-config.json
+          manifest-file: .github/.release-please-manifest.json
 
   changelog:
     name: cut CHANGELOG.md on the release PR
@@ -78,7 +78,7 @@ jobs:
       - name: Rename Unreleased to the release version (idempotent)
         id: cut
         run: |
-          version=$(jq -r '."."' .release-please-manifest.json)
+          version=$(jq -r '."."' .github/.release-please-manifest.json)
           if grep -q "^## \[$version\]" CHANGELOG.md; then
             echo "CHANGELOG.md already has a $version section"
             exit 0
@@ -117,7 +117,7 @@ jobs:
           persist-credentials: false
       # Passes only when the tag resolves to GITHUB_SHA (the push release-please
       # tagged: the merge of the release PR) and that commit has
-      # verification.verified true, the web-flow signature (RELEASING.md).
+      # verification.verified true, the web-flow signature (docs/releasing.md).
       - name: The release tag names this run's commit, with a GitHub-verified signature
         env:
           GH_TOKEN: ${{ github.token }}
@@ -231,7 +231,7 @@ jobs:
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Protected environment; each npm trusted publisher is bound to it (RELEASING.md).
+    # Protected environment; each npm trusted publisher is bound to it (docs/releasing.md).
     environment: npm-publish
     permissions:
       contents: read # download the release assets
@@ -282,7 +282,7 @@ jobs:
     if: ${{ needs.release-please.outputs.release_created == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
-    # Protected environment; the PyPI trusted publisher is bound to it (RELEASING.md).
+    # Protected environment; the PyPI trusted publisher is bound to it (docs/releasing.md).
     environment: pypi-publish
     permissions:
       contents: read # download the release assets
@@ -379,7 +379,7 @@ jobs:
     if: ${{ needs.tap-gate.outputs.latest == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Protected environment holding HOMEBREW_TAP_TOKEN and SCOOP_BUCKET_TOKEN (RELEASING.md).
+    # Protected environment holding HOMEBREW_TAP_TOKEN and SCOOP_BUCKET_TOKEN (docs/releasing.md).
     environment: tap-publish
     # No id-token: this job holds the two tap tokens and signs nothing.
     permissions:

@@ -14,7 +14,7 @@ import (
 	"strings"
 	"time"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // EventSessionEnd is the Claude Code hook event of the session-end scan.

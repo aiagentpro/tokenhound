@@ -1,6 +1,6 @@
 # Go library
 
-TokenHound is also a Go library: `github.com/aiagentpro/tokenhound`. The CLI, the
+TokenHound is also a Go library: `github.com/aiagentpro/tokenhound/pkg/tokenhound`. The CLI, the
 git and agent hooks and the MCP server all call this package; none of them reach the
 scanning engine any other way, so the library sees every capability the CLI has.
 
@@ -9,7 +9,7 @@ scanning engine any other way, so the library sees every capability the CLI has.
 The Go API is experimental. It may change in a minor release until the library gets
 a semver guarantee and an API compatibility gate (Story 5.15). Every change to the
 exported surface is visible in review: `tests/api/testdata/exported.golden` lists
-every exported identifier of the root package, and a test fails when it changes.
+every exported identifier of the library package, and a test fails when it changes.
 
 The stable v1.0 contracts are:
 
@@ -21,10 +21,12 @@ If you need stability today, run the CLI with `--format json` and read the Repor
 ## Install
 
 ```sh
-go get github.com/aiagentpro/tokenhound
+go get github.com/aiagentpro/tokenhound/pkg/tokenhound
 ```
 
-The module needs Go 1.27 or newer.
+The module needs Go 1.27 or newer. Import the library as
+`github.com/aiagentpro/tokenhound/pkg/tokenhound` and, for config resolution, the
+`github.com/aiagentpro/tokenhound/pkg/config` package.
 
 ## Example
 

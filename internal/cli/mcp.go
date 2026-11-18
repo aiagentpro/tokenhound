@@ -3,9 +3,9 @@ package cli
 import (
 	"github.com/spf13/cobra"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
-	"github.com/aiagentpro/tokenhound/config"
 	"github.com/aiagentpro/tokenhound/internal/mcpserver"
+	"github.com/aiagentpro/tokenhound/pkg/config"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // mcpVerb is the name of the MCP server verb.

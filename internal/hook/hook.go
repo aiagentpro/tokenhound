@@ -19,7 +19,7 @@ import (
 	"strings"
 	"time"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 )
 
 // Modes of hook.mode.

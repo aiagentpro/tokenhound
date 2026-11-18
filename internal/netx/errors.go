@@ -9,7 +9,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // Code is the closed set of netx failure codes. Callers map a Code to a warning

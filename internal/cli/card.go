@@ -4,8 +4,8 @@ import (
 	"path/filepath"
 	"slices"
 
-	tokenhound "github.com/aiagentpro/tokenhound"
-	"github.com/aiagentpro/tokenhound/report"
+	"github.com/aiagentpro/tokenhound/pkg/report"
+	tokenhound "github.com/aiagentpro/tokenhound/pkg/tokenhound"
 
 	"github.com/spf13/cobra"
 )

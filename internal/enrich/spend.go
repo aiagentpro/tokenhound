@@ -8,7 +8,7 @@ import (
 	"strings"
 
 	"github.com/aiagentpro/tokenhound/internal/registry"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // Spend is the name of the adapter that prices exposure from the spend registry.

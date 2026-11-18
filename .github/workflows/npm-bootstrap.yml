@@ -4,7 +4,7 @@ name: npm bootstrap
 # can only be configured for a package that exists, so this publishes a 0.0.0
 # placeholder (README only: no binary, no scripts) of each package that is missing.
 # It refuses when every package already exists. Steps, including deleting the
-# NPM_BOOTSTRAP_TOKEN secret afterwards, are in RELEASING.md. This is the only
+# NPM_BOOTSTRAP_TOKEN secret afterwards, are in docs/releasing.md. This is the only
 # workflow allowed to use an npm token (tools/workflowcheck enforces it).
 
 on:
@@ -46,7 +46,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
         run: |
           if [ -z "$NODE_AUTH_TOKEN" ]; then
-            echo "secret NPM_BOOTSTRAP_TOKEN is not set; see RELEASING.md" >&2
+            echo "secret NPM_BOOTSTRAP_TOKEN is not set; see docs/releasing.md" >&2
             exit 1
           fi
           node packaging/npm/publish.mjs bootstrap --work bin/npm-bootstrap

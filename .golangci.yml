@@ -272,7 +272,7 @@ linters:
             - pkg: github.com/aiagentpro/tokenhound/internal/grade
               desc: "[AD-1] stages never import each other"
         # AD-13: front doors and shared packages reach the pipeline only through the
-        # public API (the root package, which is the one importer of internal/engine).
+        # public API (the library package pkg/tokenhound, the one importer of internal/engine).
         front-doors-use-public-api:
           files:
             - "**/cmd/**"
@@ -310,9 +310,9 @@ linters:
           deny:
             - pkg: github.com/aiagentpro/tokenhound
               desc: "[spine] model imports only the standard library"
-        # Spine: internal packages share the model package, never the public root
+        # Spine: internal packages share the model package, never the public library
         # package (which imports internal/engine). Only the front doors that call the
-        # public API may import the root package. The trailing $ makes the deny an
+        # public API may import the library package. The trailing $ makes the deny an
         # exact match, so subpackages such as model stay allowed. Globs match absolute
         # paths, so the front doors outside internal/ are excluded too: that keeps the
         # rule right for a checkout (or the self-test fixture module) that itself sits
@@ -327,8 +327,8 @@ linters:
             - "!**/config/**"
             - "!**/report/**"
           deny:
-            - pkg: github.com/aiagentpro/tokenhound$
-              desc: "[spine] internal packages import the model package, not the root package"
+            - pkg: github.com/aiagentpro/tokenhound/pkg/tokenhound$
+              desc: "[spine] internal packages import the model package, not the library package"
         # Spine: warnx imports nothing from TokenHound except the model package.
         # In lax mode the longest match wins, so the model allow beats the module deny.
         infra-imports-only-model:
@@ -337,7 +337,7 @@ linters:
             - "**/internal/warnx/**"
             - "!$test"
           allow:
-            - github.com/aiagentpro/tokenhound/model
+            - github.com/aiagentpro/tokenhound/pkg/model
           deny:
             - pkg: github.com/aiagentpro/tokenhound
               desc: "[spine] warnx imports only the model package"
@@ -351,7 +351,7 @@ linters:
             - "**/internal/registry/**"
             - "!$test"
           allow:
-            - github.com/aiagentpro/tokenhound/model
+            - github.com/aiagentpro/tokenhound/pkg/model
             - github.com/aiagentpro/tokenhound/registry
             - github.com/aiagentpro/tokenhound/internal/yamlschema
           deny:
@@ -367,12 +367,12 @@ linters:
             - "**/internal/gitx/**"
             - "!$test"
           allow:
-            - github.com/aiagentpro/tokenhound/model
+            - github.com/aiagentpro/tokenhound/pkg/model
             - github.com/aiagentpro/tokenhound/internal/secret
           deny:
             - pkg: github.com/aiagentpro/tokenhound
               desc: "[spine] netx and gitx import only the model package and internal/secret"
-        # Spine: report imports only the root package, the model package, the
+        # Spine: report imports only the library package, the model package, the
         # standard library, internal/netx (for alert reporters) and the
         # golang.org/x/image font packages (share card rendering, Story 2.11).
         report-imports:
@@ -382,8 +382,8 @@ linters:
             - "!$test"
           allow:
             - $gostd
-            - github.com/aiagentpro/tokenhound
-            - github.com/aiagentpro/tokenhound/model
+            - github.com/aiagentpro/tokenhound/pkg/tokenhound
+            - github.com/aiagentpro/tokenhound/pkg/model
             - github.com/aiagentpro/tokenhound/internal/netx
             - golang.org/x/image/font
             - golang.org/x/image/font/opentype
@@ -391,7 +391,7 @@ linters:
             - golang.org/x/image/math/fixed
           deny:
             - pkg: github.com/aiagentpro/tokenhound/
-              desc: "[spine] report imports only the root package, the model package, stdlib and internal/netx"
+              desc: "[spine] report imports only the library package, the model package, stdlib and internal/netx"
 
   exclusions:
     generated: lax

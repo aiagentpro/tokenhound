@@ -1,4 +1,4 @@
-// Package action_test runs the GitHub Action scripts in action/scripts as a black
+// Package action_test runs the GitHub Action scripts in packaging/github-action/scripts as a black
 // box: bash and jq are real, and cosign, gh, curl and the tokenhound binary are stubs
 // on PATH (the tokenhound stub delegates to a binary built from this module, with
 // verification off, so no test touches the network).
@@ -23,10 +23,10 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/aiagentpro/tokenhound"
 	"github.com/aiagentpro/tokenhound/internal/gitx/gitxtest"
 	"github.com/aiagentpro/tokenhound/internal/registry"
-	"github.com/aiagentpro/tokenhound/report"
+	"github.com/aiagentpro/tokenhound/pkg/report"
+	"github.com/aiagentpro/tokenhound/pkg/tokenhound"
 	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
 )
 
@@ -44,10 +44,10 @@ func requireTools(t *testing.T) {
 	}
 }
 
-// scriptsDir is the absolute path of action/scripts.
+// scriptsDir is the absolute path of packaging/github-action/scripts.
 func scriptsDir(t *testing.T) string {
 	t.Helper()
-	p, err := filepath.Abs(filepath.Join("..", "..", "action", "scripts"))
+	p, err := filepath.Abs(filepath.Join("..", "..", "packaging", "github-action", "scripts"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -978,7 +978,7 @@ func TestRunPushUnreachableBase(t *testing.T) {
 // is pinned to a full commit SHA with the tag in a comment.
 func TestActionPins(t *testing.T) {
 	for _, f := range []string{"action.yml", filepath.Join(".github", "workflows", "test.yml")} {
-		data := readFile(t, filepath.Join("..", "..", "action", f))
+		data := readFile(t, filepath.Join("..", "..", "packaging", "github-action", f))
 		if data == "" {
 			t.Fatalf("%s is empty or missing", f)
 		}
@@ -1001,7 +1001,7 @@ func TestActionPins(t *testing.T) {
 	}
 }
 
-// TestNoRepoWorkflowFromAction: the Action's workflow lives under action/ only.
+// TestNoRepoWorkflowFromAction: the Action's workflow lives under packaging/github-action/ only.
 func TestNoRepoWorkflowFromAction(t *testing.T) {
 	entries, err := os.ReadDir(filepath.Join("..", "..", ".github", "workflows"))
 	if err != nil {

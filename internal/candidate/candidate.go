@@ -10,7 +10,7 @@ import (
 	"sync"
 
 	"github.com/aiagentpro/tokenhound/internal/secret"
-	"github.com/aiagentpro/tokenhound/model"
+	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
 // Candidate is what detect hands on toward verify: the Finding detect owns so far,

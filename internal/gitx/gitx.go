@@ -53,9 +53,14 @@ func Available() bool {
 // maxListBytes bounds the output read from git ls-files.
 const maxListBytes = 256 << 20
 
-// envAllow lists the environment variables inherited by git. Everything else (GIT_DIR,
-// GIT_EXTERNAL_DIFF, GIT_PAGER and similar) is dropped.
-var envAllow = []string{"PATH", "HOME", "SYSTEMROOT", "TMPDIR", "TEMP", "USERPROFILE", "LANG", "LC_ALL"}
+// envAllow lists the environment variables inherited by git, each only when it is set.
+// Everything else (GIT_DIR, GIT_EXTERNAL_DIFF, GIT_PAGER and similar) is dropped.
+// GIT_CONFIG_GLOBAL names the global config file in place of ~/.gitconfig; the
+// container image sets it to a read-only file that trusts mounted repositories
+// (safe.directory), because runtimes such as GitHub Actions container jobs override
+// HOME. The system config stays off (GIT_CONFIG_NOSYSTEM=1) and the -c overrides in
+// globalArgs and diffArgs win over any global config.
+var envAllow = []string{"PATH", "HOME", "SYSTEMROOT", "TMPDIR", "TEMP", "USERPROFILE", "LANG", "LC_ALL", "GIT_CONFIG_GLOBAL"}
 
 // env builds the environment of a git process: the allowlisted variables plus the
 // hardened values and the proxy and CA configuration.

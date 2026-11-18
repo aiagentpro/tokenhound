@@ -22,6 +22,7 @@
     "directory": "dist/npm/tokenhound"
   },
   "license": "Apache-2.0",
+  "mcpName": "io.github.aiagentpro/tokenhound",
   "bin": {
     "tokenhound": "bin/tokenhound.js"
   },

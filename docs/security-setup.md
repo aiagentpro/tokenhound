@@ -39,7 +39,7 @@ with Story 5.16; the rule protects them from the first one):
 - [ ] Require status checks to pass, with the branch up to date: every job of the
       `CI` workflow, each matrix leg as listed on a pull request (`test`,
       `go-install`, `leak test`, `coverage (core packages)`, `self-scan`, `supply chain`, `registry id stability`, `workflow lint`,
-      `goreleaser snapshot`, `npm packages`, `PyPI wheels`,
+      `goreleaser snapshot`, `npm packages`, `PyPI wheels`, `container image`,
       `reproducible build (compare)`) and the CodeQL jobs `analyze (go)`,
       `analyze (javascript-typescript)` and `analyze (python)`.
 - [ ] Block force pushes and deletions.
@@ -78,3 +78,26 @@ merge, or the release fails that check.
       Branch-Protection, Dependency-Update-Tool, SAST, Signed-Releases and Security-Policy
       are detected (Fuzzing follows Story 4.13), then set the `openssf-scorecard` entry
       in `docs/data/badges.yaml` to `status: published`.
+
+## 6. Release environments, ghcr.io and the MCP registry
+
+`release.yml` publishes from protected environments; create each once (Settings,
+Environments) with deployment branches limited to `main`. Details are in
+`docs/releasing.md`.
+
+- [ ] `npm-publish`, `pypi-publish` and `tap-publish` (the npm, PyPI and tap
+      sections of `docs/releasing.md`).
+- [ ] `docker-publish`, with no secret: the job pushes to ghcr.io with its own
+      `GITHUB_TOKEN` (`packages: write`, allowed in no other job) and signs the image
+      with cosign keyless.
+- [ ] After the first release, in the `tokenhound` container package settings: set the
+      visibility to public, link the package to this repository, and give only
+      `aiagentpro/tokenhound` Actions write access.
+- [ ] Check the image signature with the `cosign verify` command in
+      `docs/releasing.md` (Verifying the image).
+- [ ] `mcp-registry`, with no secret: `mcp-publisher login github-oidc` proves the
+      `io.github.aiagentpro` namespace from the workflow's OIDC token, so nothing is
+      registered in advance and no registry token exists. After the first release,
+      check that
+      <https://registry.modelcontextprotocol.io/v0.1/servers/io.github.aiagentpro%2Ftokenhound/versions/latest>
+      lists the release version.

@@ -12,6 +12,7 @@ ACTIONLINT            ?= actionlint
 ACTIONLINT_VERSION    := v1.7.12
 NODE                  ?= node
 PYTHON                ?= python3
+DOCKER                ?= docker
 FUZZTIME              ?= 30s
 # Minimum statement coverage (percent) of each core package, see cover-core.
 COVER_MIN             ?= 85
@@ -21,7 +22,7 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci bench-sync bench-check cross build test test-benchmark no-benchmark-tag no-benchmark-tag-selftest lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan threat-model-check fuzz cover cover-core cover-library snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test tools release-tools
+.PHONY: help ci bench-sync bench-check cross build test test-benchmark no-benchmark-tag no-benchmark-tag-selftest lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan threat-model-check fuzz cover cover-core cover-library snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test docker-smoke tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -33,6 +34,7 @@ ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs on
 	@if command -v $(GORELEASER) >/dev/null 2>&1; then $(MAKE) release-check; else echo "release-check skipped: goreleaser not found (make release-tools)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(NODE) >/dev/null 2>&1; then $(MAKE) npm-install-test; else echo "npm-install-test skipped: needs goreleaser and node (release-check leaves bin/release/ for it)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(PYTHON) >/dev/null 2>&1 && command -v uvx >/dev/null 2>&1; then $(MAKE) pypi-install-test; else echo "pypi-install-test skipped: needs goreleaser, python3 and uvx (release-check leaves bin/release/ for it)"; fi
+	@if command -v $(GORELEASER) >/dev/null 2>&1; then $(MAKE) docker-smoke; else echo "docker-smoke skipped: needs goreleaser (release-check leaves bin/release/ for it)"; fi
 	$(GO) mod tidy -diff
 	$(GO) mod verify
 
@@ -117,6 +119,7 @@ workflow-check: ## Lint workflows: actions pinned by SHA, least-privilege permis
 	sh scripts/tag-signature-selftest.sh
 	sh scripts/tool-pins.sh npm && sh scripts/tool-pins.sh twine && sh scripts/tool-pins.sh check-wheel-contents
 	sh scripts/tool-pins-selftest.sh
+	sh scripts/docker-smoke-selftest.sh
 	@if command -v $(ACTIONLINT) >/dev/null 2>&1; then $(ACTIONLINT); else echo "actionlint skipped: not found (make release-tools)"; fi
 
 release-check: ## goreleaser check, build the 6 binaries twice (digests must match), no-benchmark-tag, then channel-check
@@ -143,6 +146,9 @@ pypi-test: ## Run the PyPI wheel builder and launcher tests (skipped when python
 
 pypi-install-test: ## Build, check and install the PyPI wheels from bin/release/ (run make snapshot first; needs uv)
 	PYTHON=$(PYTHON) sh scripts/pypi-e2e.sh bin/release
+
+docker-smoke: ## Build the container image from bin/release/ and smoke-test it (run make snapshot first; skipped when Docker is absent)
+	@if command -v $(DOCKER) >/dev/null 2>&1 && $(DOCKER) info >/dev/null 2>&1; then DOCKER=$(DOCKER) GO=$(GO) sh scripts/docker-smoke.sh local bin/release; else echo "docker-smoke skipped: Docker not found or its daemon is not running"; fi
 
 tools: ## Install the pinned golangci-lint into GOBIN
 	$(GO) install github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION)

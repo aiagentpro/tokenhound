@@ -145,6 +145,8 @@ class TestBuild(BuildTestCase):
         self.assertFalse(any(k == "Requires-Dist" for k, _ in fields), "no runtime dependency")
         with open(os.path.join(PYPI, "tokenhound", "README.md"), encoding="utf-8") as f:
             self.assertEqual(body, f.read())
+        # MCP registry ownership marker (Story 4.7): the PyPI description names the server.
+        self.assertIn("\nmcp-name: io.github.aiagentpro/tokenhound\n", body)
 
     def test_linux_binary_serves_glibc_and_musl(self):
         self.assertEqual(self.build()[0], 0)

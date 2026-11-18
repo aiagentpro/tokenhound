@@ -86,6 +86,8 @@ test('builds seven packages with the release version and the verified binaries',
   assert.deepEqual(main.engines, { node: '>=18' });
   assert.equal(main.license, 'Apache-2.0');
   assert.equal(main.repository.directory, 'dist/npm/tokenhound');
+  // MCP registry ownership marker (Story 4.7): server.json names this package.
+  assert.equal(main.mcpName, 'io.github.aiagentpro/tokenhound');
   assert.deepEqual(main.optionalDependencies, Object.fromEntries(TARGETS.map((tg) => [tg.name, VERSION])));
   for (const field of ['scripts', 'dependencies', 'os', 'cpu']) {
     assert.equal(main[field], undefined, `main package has ${field}`);

@@ -77,7 +77,23 @@ build, tag or upload step. Nobody pushes tags by hand.
     `aiagentpro/scoop-bucket` as `github-actions[bot]` with the message
     `tokenhound X.Y.Z`. A push failure fails the job; the release assets are
     unaffected.
-14. Merge `main` back into `dev` after each release, so the cut `CHANGELOG.md` and the
+14. After `tap-gate`, the `docker-publish` job (protected environment
+    `docker-publish`, the only job with `packages: write`) downloads the two linux
+    archives, `checksums.txt` and its bundle, verifies the bundle with the same
+    `cosign verify-blob` identity, and `scripts/docker-smoke.sh context` checks each
+    archive's sha256 against `checksums.txt` before taking its binary. It pushes
+    `ghcr.io/aiagentpro/tokenhound` for linux/amd64 and linux/arm64 by digest only,
+    smoke-tests that digest (labels, nonroot user, entrypoint, version and a history
+    scan of a fixture repository owned by another uid), signs it with cosign keyless,
+    and only then adds the tags the newest-line check allows (see
+    [Docker image](#docker-image)).
+15. When npm, PyPI and Docker are published, the `mcp-registry` job (protected
+    environment `mcp-registry`; skipped for pre-releases) checks the image is
+    anonymously pullable, renders `server.json` for the tag with
+    `tools/serverjson`, logs in to the official MCP registry with GitHub OIDC and
+    publishes it, then reads the registry API back and fails unless it lists the tag
+    version and the three packages (see [MCP registry](#mcp-registry)).
+16. Merge `main` back into `dev` after each release, so the cut `CHANGELOG.md` and the
     bumped `.github/.release-please-manifest.json` reach `dev`.
 
 To release a specific version (for example 1.0.0), add a `Release-As: 1.0.0` footer
@@ -343,6 +359,149 @@ go install github.com/aiagentpro/tokenhound/cmd/tokenhound@vX.Y.Z
    arm64 and amd64 and `scoop install tokenhound` on Windows amd64 and arm64; each
    `tokenhound version` must print `tokenhound X.Y.Z`.
 
+## Docker image
+
+```sh
+docker run --rm -v "$PWD:/src" ghcr.io/aiagentpro/tokenhound:X.Y.Z scan /src --history
+```
+
+`ghcr.io/aiagentpro/tokenhound` is built from `dist/docker/Dockerfile` on the
+Chainguard git image (git and CA certificates, no shell tools beyond the base, no
+package manager), pinned by the digest of its multi-arch index; Dependabot proposes
+digest updates. The image holds the release binary for its architecture unchanged,
+as `/usr/bin/tokenhound`, the entrypoint, and runs as the base image's nonroot user
+(uid 65532). Labels: `org.opencontainers.image.source`, `version` (the tag without
+`v`), `revision` (the tag's commit), `licenses=Apache-2.0` and
+`io.modelcontextprotocol.server.name=io.github.aiagentpro/tokenhound` (the MCP
+registry's ownership marker for OCI packages).
+
+- **Mounted repositories:** a repository mounted with `-v` belongs to the host user,
+  so git would refuse it as "dubious ownership". The image sets `GIT_CONFIG_GLOBAL`
+  to `/etc/tokenhound.gitconfig` (`dist/docker/gitconfig`, root-owned, read-only,
+  `safe.directory = *`), and `internal/gitx` passes `GIT_CONFIG_GLOBAL` to git when it
+  is set, so this holds even when the runtime overrides `HOME` (GitHub Actions
+  container jobs, `docker://` steps). Users can point `GIT_CONFIG_GLOBAL` at their
+  own file. The system config stays off (`GIT_CONFIG_NOSYSTEM=1`) and the `gitx`
+  hardening flags win over any global config: no hooks, fsmonitor, textconv or
+  external diff run.
+- **Build:** the `docker-publish` job builds from the verified release archives (the
+  same binaries npm and PyPI ship), not inside the goreleaser job, and only after the
+  release is published. The Dockerfile has no `RUN` step, so both platforms build
+  without emulation on a BuildKit builder whose image is pinned by digest
+  (`BUILDKIT_IMAGE` in `release.yml`). The index is pushed by digest only
+  (`push-by-digest=true`), so no tag is public yet; the job pulls that digest and
+  runs the full smoke test on linux/amd64, checks the linux/arm64 image's labels,
+  user and entrypoint from the registry (`docker-smoke.sh remote-config`), signs and
+  verifies the digest with cosign, and only then adds the tags with
+  `docker buildx imagetools create`, checking each tag points to the signed digest.
+  `SOURCE_DATE_EPOCH` (the tag's commit time) and `rewrite-timestamp=true` make a
+  rebuild give the same digest. No provenance or SBOM attestation is pushed yet: SLSA
+  provenance for the image is Story 5.16.
+- **Tags** (`scripts/docker-smoke.sh tags`, from `scripts/tap-publish.sh latest`,
+  recomputed in the job from the full tag list and required to agree with
+  `tap-gate`, so a re-run after a newer release fails instead of moving tags): the newest
+  stable release pushes `X.Y.Z`, `X.Y`, `X` and `latest`; a backport `X.Y.Z` and
+  `X.Y`; a pre-release `X.Y.Z` only, so `latest` and the major tag never move
+  backward. Today `release.yml` runs only on `main`, so backports start with release
+  branches (Story 5.16).
+- **Re-runs:** a re-run rebuilds the same digest, signs it again and re-points the
+  tags to it; it fails if a newer release has appeared since (see Tags).
+- **Rollback:** ship forward; the next release moves `X.Y`, `X` and `latest`. To
+  pull a bad version, delete it in the package settings on GitHub. Never push an
+  image from a local machine.
+
+### One-time setup: ghcr.io
+
+1. In this repository's settings (Environments), create the environment
+   `docker-publish` with deployment branches limited to `main` (optionally with
+   required reviewers). It holds no secret: the job pushes with its `GITHUB_TOKEN`
+   (`packages: write`) and signs with its OIDC identity. `tools/workflowcheck` fails
+   if any other job asks for `packages: write`.
+2. After the first release creates the package, open the package settings
+   (github.com/orgs/aiagentpro/packages/container/tokenhound/settings): set the
+   visibility to **public**, link it to this repository, and under Manage Actions
+   access give only `aiagentpro/tokenhound` the **Write** role.
+
+### Verifying the image
+
+```sh
+cosign verify ghcr.io/aiagentpro/tokenhound:X.Y.Z --certificate-identity https://github.com/aiagentpro/tokenhound/.github/workflows/release.yml@refs/heads/main --certificate-oidc-issuer https://token.actions.githubusercontent.com
+docker buildx imagetools inspect ghcr.io/aiagentpro/tokenhound:X.Y.Z   # linux/amd64 and linux/arm64
+docker run --rm ghcr.io/aiagentpro/tokenhound:X.Y.Z version             # first line: tokenhound X.Y.Z
+```
+
+The signature covers the multi-arch index digest, so it holds for both platforms.
+
+### Testing locally
+
+`make snapshot` followed by `make docker-smoke` builds the image from `bin/release/`
+for this machine's architecture and runs the same checks as the release:
+`scripts/docker-smoke.sh` checks the archives against `checksums.txt`, then the five
+labels, the nonroot user, the entrypoint, `version`, and a history scan
+(`scan /src --history --no-verify --include-test-keys --format json`) of a fixture
+repository generated at test time (a `TOKENHOUNDTEST` key from `tools/testkeys` in an
+earlier commit) owned by another uid: exactly one finding with commit, author and
+date, the redacted form only, exit 0. The same scan must pass with
+`-e HOME=/github/home` (as GitHub Actions container jobs run it), and a control run
+with `GIT_CONFIG_GLOBAL=/dev/null` must fail, which proves the dubious-ownership check
+was in play and the image's global config satisfied it. Docker
+Desktop shows bind mounts as owned by the container user, so there the script repeats
+the scan on a root-owned volume. `make docker-smoke` is skipped when Docker is not
+running; `make ci` runs it after `release-check`. The CI `docker` job runs it on
+linux/amd64 (and linux/arm64 once the repository is public), and
+`scripts/docker-smoke-selftest.sh` (in `make workflow-check`) proves each check fails
+against a fake docker.
+
+## MCP registry
+
+TokenHound is listed in the official MCP registry as
+`io.github.aiagentpro/tokenhound`, with three packages, each started over stdio with
+the argument `mcp`: npm `tokenhound`, PyPI `tokenhound` and OCI
+`ghcr.io/aiagentpro/tokenhound:X.Y.Z` (run as `docker run --rm -i -v <workspace>:/src`).
+
+- **server.json is a template.** Its version fields are never edited by hand:
+  `go run ./tools/serverjson render -version X.Y.Z` sets the server version, the npm
+  version, the PyPI version (`X.Y.Z`, or `X.Y.ZrcN`, `bN`, `aN` for pre-releases, as
+  the wheels) and the image tag, refuses a template without exactly those three
+  packages, and validates the result against the registry schema named in `$schema`
+  (embedded as `tools/serverjson/server.schema.json`; update both together).
+- **Ownership markers:** the registry checks that each package names the server:
+  `mcpName` in the npm main package.json (`dist/npm/templates/main-package.json`),
+  the `mcp-name: io.github.aiagentpro/tokenhound` line in the PyPI description
+  (`dist/pypi/tokenhound/README.md`) and the image label. `TestOwnershipMarkers` in
+  `tools/serverjson` fails if one is missing, which is why the job runs only after
+  `npm-publish`, `pypi-publish` and `docker-publish`.
+- **Pre-releases** are not listed: the job is skipped for any tag with a `-` suffix,
+  so a pre-release never becomes the registry's latest version.
+- **Public image first:** before publishing, the job reads the `X.Y.Z` manifest from
+  ghcr.io anonymously, as the registry and MCP clients do. A private package (the
+  first release, before the one-time setup below) fails it with "make the ghcr package
+  public, then re-run mcp-registry": set the package public, then re-run only the
+  `mcp-registry` job.
+- **Workspace mount:** the OCI package's runtime arguments are `--rm -i -v
+  {workspace}:/src`, with `workspace` a required file path the client asks for, so the
+  server scans the user's directory at `/src` instead of an empty container.
+- **Publish:** `mcp-publisher` (version and sha256 pinned in `release.yml`) logs in
+  with `login github-oidc`, which proves the `io.github.aiagentpro` namespace from
+  the workflow's OIDC token, and runs `publish`. No registry token is stored.
+- **Post-publish check:** the job reads
+  `https://registry.modelcontextprotocol.io/v0.1/servers/io.github.aiagentpro%2Ftokenhound/versions/X.Y.Z`
+  (retrying for a minute) and `tools/serverjson verify` fails unless it lists the
+  tag version and the three packages with their versions.
+- **Re-runs and rollback:** when the registry already lists the tag version, the job
+  skips `publish` (a version is published once) and still runs the check, so
+  **Re-run failed jobs** is safe. A bad listing is fixed forward with a new release.
+
+### One-time setup: MCP registry
+
+1. In this repository's settings (Environments), create the environment
+   `mcp-registry` with deployment branches limited to `main`. It holds no secret.
+2. Nothing to register in advance: GitHub OIDC login grants the `io.github.aiagentpro`
+   namespace to workflows of repositories owned by `aiagentpro`. Bump
+   `MCP_PUBLISHER_VERSION` and `MCP_PUBLISHER_SHA256` together, from the
+   `mcp-publisher_linux_amd64.tar.gz` asset of a registry release at least two weeks
+   old.
+
 ## Maintainer setup
 
 - **The repository must be public before the first signed release.** Keyless signing
@@ -357,8 +516,8 @@ go install github.com/aiagentpro/tokenhound/cmd/tokenhound@vX.Y.Z
   (`workflow_dispatch`, or close and reopen the PR).
 - Allow GitHub Actions to create pull requests (Settings, Actions, General, Workflow
   permissions).
-- No signing key or registry token is stored: cosign, npm and PyPI use the
-  workflow's OIDC identity. The only npm token ever stored is the short-lived
+- No signing key or registry token is stored: cosign, npm, PyPI and the MCP
+  registry use the workflow's OIDC identity, and ghcr.io the job's `GITHUB_TOKEN`. The only npm token ever stored is the short-lived
   `NPM_BOOTSTRAP_TOKEN`, deleted after the one-time
   [bootstrap](#one-time-bootstrap). The only long-lived secrets are the two
   repo-scoped tap tokens `HOMEBREW_TAP_TOKEN` and `SCOOP_BUCKET_TOKEN`

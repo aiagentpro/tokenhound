@@ -75,6 +75,11 @@ object) to the commit that triggered the release run, the GitHub-signed merge of
 release pull request, and that commit has `verification.verified: true` in the GitHub
 API. `docs/releasing.md` describes the whole chain.
 
+Use cosign v3.0.0 or later for the `cosign verify-blob` and `cosign verify` commands
+below: releases are signed with cosign v3, whose Sigstore bundle format
+(`checksums.txt.sigstore.json` and the image signature) cosign v2 does not verify by
+default.
+
 ### Binaries
 
 Download `checksums.txt`, `checksums.txt.sigstore.json` and the archives you want
@@ -109,6 +114,15 @@ uvx pypi-attestations verify pypi --repository https://github.com/aiagentpro/tok
 
 `pypi-attestations` must report the PEP 740 attestation verified against this
 repository's `release.yml`.
+
+### Container image
+
+```sh
+cosign verify ghcr.io/aiagentpro/tokenhound:X.Y.Z --certificate-identity https://github.com/aiagentpro/tokenhound/.github/workflows/release.yml@refs/heads/main --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The signature covers the multi-arch image index, so it holds for linux/amd64 and
+linux/arm64.
 
 ### SLSA provenance
 

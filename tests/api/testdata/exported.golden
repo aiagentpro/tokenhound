@@ -103,6 +103,7 @@ field Options.IncludeIgnored
 field Options.IncludeTestKeys
 field Options.Limits
 field Options.Network
+field Options.NoInlineAllow
 field Options.Now
 field Options.Ping
 field Options.Sources
@@ -110,6 +111,7 @@ field Options.Timeout
 field Options.ToolVersion
 field Options.Verify
 field Options.Warnings
+field VerifyOptions.Deadline
 field VerifyOptions.Disabled
 field VerifyOptions.MaxConcurrency
 field VerifyOptions.Timeout
@@ -131,6 +133,7 @@ method Results.Findings
 method Results.Progress
 method Results.Wait
 method Source.String
+method Source.WithTargetID
 type AlertsOptions
 type Baseline
 type BaselineFinding

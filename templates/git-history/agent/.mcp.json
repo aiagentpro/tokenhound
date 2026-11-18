@@ -1,0 +1,13 @@
+{
+  "mcpServers": {
+    "search": {
+      "command": "npx",
+      "args": ["-y", "search-mcp"],
+      "env": {
+        "{{env}}": "{{key}}",
+        "SEARCH_EXAMPLE": "{{decoy}}",
+        "SEARCH_INDEX": "main"
+      }
+    }
+  }
+}

@@ -1,0 +1,41 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aiagentpro/tokenhound/docs/schema/bench-truth.v1.json",
+  "title": "TokenHound benchmark ground truth",
+  "description": "Ground truth read by a benchmark build (go build -tags benchmark) from the file named by TOKENHOUND_BENCH_TRUTH. Each credential is listed by the hex SHA-256 of the credential exactly as the verify request presents it: the key for bearer, header, query, azure-key and gcp-key schemes, the basic password (else the user name) and the access key id for aws-sigv4. The file never holds a key. See docs/benchmark.md.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "credentials"],
+  "properties": {
+    "schema_version": {"const": 1},
+    "credentials": {"type": "array", "items": {"$ref": "#/$defs/credential"}}
+  },
+  "$defs": {
+    "credential": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["credential_sha256", "provider", "status"],
+      "properties": {
+        "credential_sha256": {"type": "string", "pattern": "^[0-9a-f]{64}$", "description": "Lowercase hex SHA-256 of the presented credential."},
+        "provider": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "Registry provider id (or alias) whose verify block answers."},
+        "status": {"enum": ["live", "dead", "rate-limited"], "description": "live answers with the first live_when status, dead with the first dead_when status, rate-limited with HTTP 429. A credential not listed is answered with no response and stays unknown."},
+        "evidence": {"$ref": "#/$defs/evidence"}
+      },
+      "if": {"properties": {"status": {"const": "live"}}},
+      "else": {"not": {"required": ["evidence"]}},
+      "description": "evidence is allowed only on live entries."
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Values a live answer carries where the provider's verify.extract reads them (JSON path or header).",
+      "properties": {
+        "tier": {"type": "string"},
+        "org": {"type": "string"},
+        "project": {"type": "string"},
+        "scopes": {"type": "array", "items": {"type": "string"}},
+        "limits": {"type": "object", "additionalProperties": {"anyOf": [{"type": "string"}, {"type": "number", "minimum": -1e15, "maximum": 1e15}]}}
+      }
+    }
+  }
+}

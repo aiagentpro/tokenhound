@@ -1,0 +1,19 @@
+{
+  // Gemini CLI settings
+  "theme": "GitHub",
+  "mcpServers": {
+    "tickets": {
+      "command": "node",
+      "args": ["tickets-mcp.js", "--token={{key}}"],
+      "env": {
+        "{{env}}": "{{key}}",
+        "TICKETS_EXAMPLE": "{{decoy:placeholder}}",
+        "TICKETS_BOARD": "core"
+      },
+      "headers": {
+        "X-Request-Id": "{{decoy:uuid}}",
+        "X-Api-Key": "{{key}}"
+      }
+    }
+  }
+}

@@ -1,0 +1,248 @@
+// Command bench runs the agent-leak benchmark.
+//
+//	bench corpus    --seed N [--scale full|small]   generate build/corpus and the ground truth
+//	bench run                                        run TokenHound, gitleaks and TruffleHog in containers
+//	bench normalize                                  map raw tool outputs to {tool, path, line, commit, provider}
+//	bench fairness  [--discover]                     check competitor rules on one-key fixtures
+//	bench score                                      write build/summary.json
+//	bench selfscan  [--dir .]                        TokenHound scan of the repo itself: zero findings
+//
+// Exit codes: 0 success, 1 a tool, fairness or I/O failure, 2 bad usage, seed,
+// template or lock file.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"strconv"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/aiagentpro/agent-leak-benchmark/internal/corpus"
+	"github.com/aiagentpro/agent-leak-benchmark/internal/fairness"
+	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
+	"github.com/aiagentpro/agent-leak-benchmark/internal/normalize"
+	"github.com/aiagentpro/agent-leak-benchmark/internal/run"
+	"github.com/aiagentpro/agent-leak-benchmark/internal/score"
+	"github.com/aiagentpro/agent-leak-benchmark/internal/thmod"
+)
+
+// defaultToolTimeout bounds one container run: a full corpus takes well under a
+// minute per tool, so 20 minutes only stops a hung tool.
+const defaultToolTimeout = 20 * time.Minute
+
+const usage = `usage: bench <corpus|run|normalize|fairness|score|selfscan> [flags]`
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	code := mainCode(ctx, os.Args[1:], os.Stdout, os.Stderr)
+	stop()
+	os.Exit(code)
+}
+
+// errUsage marks bad command lines and inputs (exit 2).
+var errUsage = errors.New("usage")
+
+func mainCode(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	if len(args) == 0 {
+		_, _ = fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	var err error
+	switch args[0] {
+	case "corpus":
+		err = cmdCorpus(ctx, args[1:], stdout)
+	case "run":
+		err = cmdRun(ctx, args[1:], stdout)
+	case "normalize":
+		err = cmdNormalize(args[1:], stdout)
+	case "fairness":
+		err = cmdFairness(ctx, args[1:], stdout)
+	case "score":
+		err = cmdScore(args[1:], stdout)
+	case "selfscan":
+		err = cmdSelfScan(ctx, args[1:], stdout)
+	case "-h", "--help", "help":
+		_, _ = fmt.Fprintln(stdout, usage)
+		return 0
+	default:
+		_, _ = fmt.Fprintln(stderr, usage)
+		return 2
+	}
+	if err == nil {
+		return 0
+	}
+	_, _ = fmt.Fprintln(stderr, "bench "+args[0]+": "+err.Error())
+	switch {
+	case errors.Is(err, errUsage), errors.Is(err, corpus.ErrTemplate), errors.Is(err, corpus.ErrSeed),
+		errors.Is(err, lock.ErrInvalid), errors.Is(err, thmod.ErrBadInput), errors.Is(err, fairness.ErrRules):
+		return 2
+	}
+	return 1
+}
+
+type common struct {
+	build     string
+	lockPath  string
+	templates string
+}
+
+func (c *common) register(fs *flag.FlagSet) {
+	fs.StringVar(&c.build, "build", "build", "build directory")
+	fs.StringVar(&c.lockPath, "lock", "tools.lock", "tools.lock path")
+	fs.StringVar(&c.templates, "templates", "templates", "templates directory")
+}
+
+func parse(fs *flag.FlagSet, args []string) error {
+	fs.SetOutput(io.Discard)
+	if err := fs.Parse(args); err != nil {
+		return fmt.Errorf("%w: %v", errUsage, err)
+	}
+	if fs.NArg() > 0 {
+		return fmt.Errorf("%w: unexpected argument %q", errUsage, fs.Arg(0))
+	}
+	return nil
+}
+
+// parseSeed accepts a positive decimal integer.
+func parseSeed(s string) (uint64, error) {
+	v, err := strconv.ParseUint(s, 10, 64)
+	if err != nil || v == 0 {
+		return 0, fmt.Errorf("%w: --seed must be a positive integer, got %q", corpus.ErrSeed, s)
+	}
+	return v, nil
+}
+
+func cmdCorpus(ctx context.Context, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("corpus", flag.ContinueOnError)
+	var c common
+	c.register(fs)
+	seedStr := fs.String("seed", "", "corpus seed (positive integer)")
+	scale := fs.String("scale", corpus.ScaleFull, "corpus scale: full or small")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	seed, err := parseSeed(*seedStr)
+	if err != nil {
+		return err
+	}
+	meta, err := corpus.Generate(ctx, corpus.GenerateOptions{
+		Seed: seed, Scale: *scale, BuildDir: c.build, TemplatesDir: c.templates, LockPath: c.lockPath,
+	})
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stdout, "corpus: seed %d, %d keys over %d providers and %d surfaces, %d decoys, sha256 %s\n",
+		meta.Seed, meta.Counts.Keys, meta.Counts.Providers, meta.Counts.Surfaces, meta.Counts.Decoys, meta.TreeSHA256)
+	return nil
+}
+
+func cmdRun(ctx context.Context, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("run", flag.ContinueOnError)
+	var c common
+	c.register(fs)
+	timeout := fs.Duration("tool-timeout", defaultToolTimeout, "longest a single container run may take (0 for no limit)")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	l, err := lock.Load(c.lockPath)
+	if err != nil {
+		return err
+	}
+	return run.Run(ctx, run.Options{BuildDir: c.build, Lock: l, Log: stdout, Timeout: *timeout})
+}
+
+func cmdNormalize(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("normalize", flag.ContinueOnError)
+	var c common
+	c.register(fs)
+	rules := fs.String("rules", "fairness/rules.json", "competitor rule map")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	rm, err := fairness.LoadRules(*rules)
+	if err != nil {
+		return err
+	}
+	n, err := normalize.All(c.build, rm.ProviderOf)
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stdout, "normalize: %d records\n", n)
+	return nil
+}
+
+func cmdFairness(ctx context.Context, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("fairness", flag.ContinueOnError)
+	var c common
+	c.register(fs)
+	rules := fs.String("rules", "fairness/rules.json", "competitor rule map")
+	discover := fs.Bool("discover", false, "print the rules each tool fires on every detector instead of checking")
+	timeout := fs.Duration("tool-timeout", defaultToolTimeout, "longest a single container run may take (0 for no limit)")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	l, err := lock.Load(c.lockPath)
+	if err != nil {
+		return err
+	}
+	return fairness.Run(ctx, fairness.Options{
+		BuildDir: c.build, TemplatesDir: c.templates, Lock: l, LockPath: c.lockPath, RulesPath: *rules, Discover: *discover, Log: stdout, Timeout: *timeout,
+	})
+}
+
+func cmdScore(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("score", flag.ContinueOnError)
+	var c common
+	c.register(fs)
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	l, err := lock.Load(c.lockPath)
+	if err != nil {
+		return err
+	}
+	s, err := score.FromBuild(c.build, l)
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stdout, "score: nfr1.pass=%t precision_verified=%s tokenhound recall=%s union recall=%s\n",
+		s.NFR1.Pass, fmtRatio(s.NFR1.PrecisionVerified), fmtRatio(s.NFR1.TokenHoundRecall), fmtRatio(s.NFR1.UnionRecall))
+	return nil
+}
+
+func fmtRatio(p *float64) string {
+	if p == nil {
+		return "n/a"
+	}
+	return strconv.FormatFloat(*p, 'f', 4, 64)
+}
+
+func cmdSelfScan(ctx context.Context, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("selfscan", flag.ContinueOnError)
+	var c common
+	c.register(fs)
+	dir := fs.String("dir", ".", "directory to scan")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	l, err := lock.Load(c.lockPath)
+	if err != nil {
+		return err
+	}
+	found, err := thmod.FromLock(l).SelfScan(ctx, *dir)
+	if err != nil {
+		return err
+	}
+	if len(found) > 0 {
+		return fmt.Errorf("tokenhound found %d keys in the repository:\n  %s", len(found), strings.Join(found, "\n  "))
+	}
+	_, _ = fmt.Fprintln(stdout, "selfscan: tokenhound scan "+*dir+" "+strings.Join(thmod.SelfScanFlags, " ")+" reports zero findings")
+	return nil
+}

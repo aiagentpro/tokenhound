@@ -1,0 +1,15 @@
+{
+  "editor.formatOnSave": true,
+  "mcp": {
+    "servers": {
+      "lint": {
+        "command": "lint-mcp",
+        "args": ["--token", "{{decoy}}"],
+        "env": {
+          "{{env}}": "{{key}}",
+          "LINT_CACHE": "{{decoy:hash}}"
+        }
+      }
+    }
+  }
+}

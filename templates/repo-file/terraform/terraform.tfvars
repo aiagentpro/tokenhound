@@ -1,0 +1,5 @@
+region      = "us-east-1"
+environment = "staging"
+{{env}} = "{{key}}"
+example_api_key = "{{decoy}}"
+image_digest    = "{{decoy:hash}}"

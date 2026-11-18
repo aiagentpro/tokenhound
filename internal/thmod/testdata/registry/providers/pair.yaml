@@ -1,0 +1,20 @@
+id: pair
+env_vars: [PAIR_ID, PAIR_SECRET]
+credential:
+  parts:
+    - {name: id, pattern: id}
+    - {name: secret, pattern: secret}
+patterns:
+  - name: id
+    regex: '\bPAIRID[0-9]{4}\b'
+  - name: secret
+    regex: '([a-z]{12})'
+    requires_keywords: true
+  - name: token
+    regex: '\bPTOK[0-9]{4}\b'
+    verify:
+      extract:
+        tier: {header: x-tier}
+verify:
+  extract:
+    org: {header: x-org}

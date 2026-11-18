@@ -1,0 +1,7 @@
+# Keys are stored base64url encoded, without padding.
+client:
+  name: reporting
+  {{env}}_b64url: {{key:b64url}}
+  sample_b64url: {{decoy:hash}}
+  {{env}}_alt_b64url: {{key:b64url}}
+  request_id: {{decoy:uuid}}

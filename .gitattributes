@@ -1,0 +1,3 @@
+# LF everywhere: templates are rejected with CR line endings, and the corpus
+# hash must be the same on every OS.
+* text=auto eol=lf

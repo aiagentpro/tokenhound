@@ -1,0 +1,9 @@
+{
+  "note": "written by a serializer that escapes dashes, underscores and slashes",
+  "credentials": {
+    "{{env}}": "{{key:jsonesc}}",
+    "example": "{{decoy:placeholder}}",
+    "{{env}}": "{{key:jsonesc}}",
+    "checksum": "{{decoy:hash}}"
+  }
+}

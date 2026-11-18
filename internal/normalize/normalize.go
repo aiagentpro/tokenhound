@@ -32,6 +32,8 @@ type Record struct {
 	Commit   string `json:"commit"`
 	Provider string `json:"provider"`
 	Rule     string `json:"rule"`
+	// Variant is set for a run with a non-default config ("tuned").
+	Variant string `json:"variant,omitempty"`
 	// Unmapped marks a TokenHound notebook location whose cell and line do not
 	// map to a raw line of the notebook; the scorer counts it apart.
 	Unmapped bool `json:"unmapped,omitempty"`
@@ -55,10 +57,10 @@ func NormalizedFile(target string) string { return "normalized." + target + ".js
 // All normalizes every raw output under buildDir/results and returns the record count.
 func All(buildDir string, providerOf ProviderOf) (int, error) {
 	total := 0
-	for _, tool := range lock.Tools {
-		dir := filepath.Join(buildDir, "results", tool)
+	for _, id := range lock.Runs {
+		dir := filepath.Join(buildDir, "results", id.Dir())
 		for _, target := range []string{truth.TargetTree, truth.TargetRepo} {
-			recs, err := Tool(buildDir, tool, target, providerOf)
+			recs, err := Run(buildDir, id, target, providerOf)
 			if err != nil {
 				return total, err
 			}
@@ -71,12 +73,19 @@ func All(buildDir string, providerOf ProviderOf) (int, error) {
 	return total, nil
 }
 
-// Tool normalizes one tool's raw output for one target.
+// Tool normalizes one tool's default-config raw output for one target.
 func Tool(buildDir, tool, target string, providerOf ProviderOf) ([]Record, error) {
-	dir := filepath.Join(buildDir, "results", tool)
+	return Run(buildDir, lock.RunID{Tool: tool, Variant: lock.Default}, target, providerOf)
+}
+
+// Run normalizes the raw output of one tool run (tool and config variant) for
+// one target, read from build/results/<run dir>.
+func Run(buildDir string, id lock.RunID, target string, providerOf ProviderOf) ([]Record, error) {
+	tool := id.Tool
+	dir := filepath.Join(buildDir, "results", id.Dir())
 	raw, err := os.ReadFile(filepath.Join(dir, RawFile(tool, target)))
 	if err != nil {
-		return nil, fmt.Errorf("%s: no raw output for %s; run bench run first", tool, target)
+		return nil, fmt.Errorf("%s: no raw output for %s; run bench run first", id.Dir(), target)
 	}
 	corpusTarget := filepath.Join(buildDir, "corpus", target)
 	root := ContainerRoot + "/corpus/" + target
@@ -92,7 +101,12 @@ func Tool(buildDir, tool, target string, providerOf ProviderOf) ([]Record, error
 		return nil, fmt.Errorf("unknown tool %s", tool)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("%s %s output: %w", tool, target, err)
+		return nil, fmt.Errorf("%s %s output: %w", id.Dir(), target, err)
+	}
+	if id.Variant != lock.Default {
+		for i := range recs {
+			recs[i].Variant = id.Variant
+		}
 	}
 	return Dedupe(recs), nil
 }

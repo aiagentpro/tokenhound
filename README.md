@@ -12,6 +12,15 @@ generated at run time under `build/`, which is gitignored. Every planted key is 
 synthetic key; no real key is used and no provider is ever called. See
 [Marker handling](#marker-handling).
 
+- **Results:** [RESULTS.md](RESULTS.md), from the newest
+  `results/<YYYY-MM-DD>/summary.json` (published whatever they show).
+- **Method:** [METHOD.md](METHOD.md): generation, marker neutralisation, tuned
+  configs, network isolation, matching, scoring, the verify responder, the
+  fairness check and format gaps, and the bias the corpus has by construction.
+- **Review:** the gitleaks and TruffleHog maintainers are invited to review the
+  method ([draft invitation](docs/outreach/maintainer-invite.md)); feedback is
+  linked from [METHOD.md](METHOD.md#review).
+
 ## Requirements
 
 - Go 1.27 or later, git, GNU make
@@ -25,6 +34,12 @@ make corpus SEED=20261113   # build/corpus, build/ground_truth.jsonl, build/corp
 make bench  SEED=20261113   # corpus, then run, normalize, fairness and score
 cat build/summary.json
 ```
+
+`make publish` runs the full bench at the published seed (20261113) and writes
+the leak-checked `results/<date>/summary.json` and `RESULTS.md` (nothing is
+written if the leak check fails). `make reproduce` starts from a clean `build/`,
+reruns everything at the newest published summary's seed and scale, and exits 1
+naming the first field that differs from it.
 
 `make bench SEED=7 SCALE=small` runs the same pipeline on one copy of each
 template group (the CI bench). `make test` runs the unit tests and `make ci` runs
@@ -74,6 +89,8 @@ it must have no uncommitted changes and no untracked files.
 | Normalize | `bench normalize` | `build/results/<tool>/normalized.{tree,repo}.jsonl` |
 | Fairness | `bench fairness` | `build/fairness.json`; fails naming provider and tool |
 | Score | `bench score` | `build/summary.json` |
+| Publish | `bench publish [--date YYYY-MM-DD]` | `results/<date>/summary.json`, `RESULTS.md` (full run at the published seed only) |
+| Compare | `bench compare [--published FILE]` | exit 1 naming the first field where `build/summary.json` differs from the newest published summary |
 
 Exit codes: 0 success, 1 a tool, fairness or I/O failure, 2 a bad seed, template,
 lock file or command line.
@@ -129,19 +146,32 @@ mode on `build/corpus/tree` and git mode on `build/corpus/repo`:
 - TokenHound: built from the pinned commit with `-tags benchmark` (the only step
   that uses the network, for the module download); verification answers come from
   `build/bench-truth.json`. No `--include-test-keys`: the keys carry no marker.
-- gitleaks: `dir` and `git`, `--redact`, default config.
-- TruffleHog: `filesystem` and `git file://`, `--no-verification`, default
-  results.
+- gitleaks: `dir` and `git`, `--redact`; once with the default config and once
+  with the tuned config in `configs/gitleaks-tuned.args` (and
+  `configs/gitleaks-tuned.toml`).
+- TruffleHog: `filesystem` and `git file://`, `--no-verification`; once with the
+  default results and once with the tuned config in
+  `configs/trufflehog-tuned.args`.
+
+Tuned configs follow each tool's own documentation (each file cites it) and are
+appended to the default invocation; flags the harness relies on (output,
+redaction, exit code, verification) are refused, and a missing tuned config
+fails the run naming the tool. The tuned configs are copied to `build/configs/`
+so the containers read them from the build mount. Raw outputs of tuned runs go
+to `build/results/<tool>-tuned/`.
 
 ### Scoring
 
 Findings are matched to the ground truth by target, path, line and commit. A
 finding on any line of a planted credential counts once as a TP; more findings
-on the same case are duplicates. Anything else is an FP. `build/summary.json` reports per tool and category TP, FP, FN,
-precision and recall, TokenHound's `precision_verified`, the union recall of
-gitleaks and TruffleHog, the seed, corpus hash, tool versions, the fairness result
-and `nfr1.pass` (verified precision at least 0.95 and TokenHound recall at or
-above the union recall). See [METHOD.md](METHOD.md).
+on the same case are duplicates. Anything else is an FP. `build/summary.json`
+(schema version 2) reports per tool, config variant and category TP, FP, FN,
+precision and recall (`results.<tool>.<default|tuned>`), TokenHound's
+`precision_verified`, the union recall of gitleaks and TruffleHog (each counted
+with the better of its two runs, named in `union_recall.variants`), the seed,
+corpus hash, tool versions and tuned configs, tools not run yet (`not_run`), the
+fairness result and `nfr1.pass` (verified precision at least 0.95 and TokenHound
+recall at or above the union recall). See [METHOD.md](METHOD.md).
 
 ### Fairness
 
@@ -166,7 +196,10 @@ and the git history uses a fixed author, seed-derived dates and no user or
 system git config (and no `GIT_*` variable from the caller). `build/corpus.sha256`
 hashes every file outside `.git`, the HEAD commit of the history, and
 `ground_truth.jsonl` and `bench-truth.json`. CI generates the CI corpus on Linux,
-macOS and Windows and requires the same hash.
+macOS and Windows and requires the same hash, and the `reproduce` job reruns the
+full published run on a fresh runner (`make reproduce`) and requires every number
+to match the committed summary; it is the release-gate job TokenHound's Story
+4.18 records.
 
 ## Licences
 

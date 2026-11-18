@@ -2,13 +2,19 @@
 #
 #   make corpus SEED=20261113          generate the corpus and ground truth
 #   make bench  SEED=20261113          corpus, then run, normalize, fairness, score
+#   make publish                       full bench at the published seed, then write
+#                                      results/<date>/summary.json and RESULTS.md
+#   make reproduce                     clean regenerate at the newest published
+#                                      summary's seed; every number must match it
 #   make test                          unit tests
 #   make ci                            lint, unit tests and the TokenHound self-scan
 #
 # TokenHound is fetched as a Go module at the commit pinned in tools.lock. While
 # the repository is private, Go needs GOPRIVATE and git credentials for it.
 
-SEED      ?= 20261113
+# The seed every published run uses (results/<date>/summary.json).
+PUBLISHED_SEED := 20261113
+SEED      ?= $(PUBLISHED_SEED)
 SCALE     ?= full
 # Longest a single container run may take; a full corpus needs well under a minute.
 TOOL_TIMEOUT ?= 20m
@@ -17,7 +23,7 @@ export GOPRIVATE
 
 BENCH := go run ./cmd/bench
 
-.PHONY: corpus bench run normalize fairness score test e2e lint selfscan ci clean
+.PHONY: corpus bench run normalize fairness score publish reproduce test e2e lint selfscan ci clean
 
 corpus:
 	$(BENCH) corpus --seed $(SEED) --scale $(SCALE)
@@ -41,6 +47,21 @@ fairness:
 
 score:
 	$(BENCH) score
+
+# A full run at the published seed, then the leak-checked results/<date>/summary.json
+# and RESULTS.md (nothing is written if the leak check fails). Commit both.
+publish:
+	$(MAKE) bench SEED=$(PUBLISHED_SEED) SCALE=full
+	$(BENCH) publish --seed $(PUBLISHED_SEED)
+
+# From a clean build directory (the same as make clean), regenerate the corpus and
+# rerun every tool at the newest published summary's seed and scale, then require
+# the corpus hash and every number to equal that summary (exit 1 naming the first
+# differing field).
+reproduce: clean
+	seed=$$($(BENCH) published --field seed) && scale=$$($(BENCH) published --field scale) && \
+		$(MAKE) bench SEED=$$seed SCALE=$$scale
+	$(BENCH) compare
 
 test:
 	go test ./...

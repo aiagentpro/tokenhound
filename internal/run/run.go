@@ -25,6 +25,7 @@ import (
 	"github.com/aiagentpro/agent-leak-benchmark/internal/normalize"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/thmod"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/agent-leak-benchmark/internal/tuned"
 )
 
 // EnvDocker overrides the container CLI (default docker).
@@ -42,6 +43,8 @@ type Options struct {
 	Lock     *lock.Lock
 	Log      io.Writer
 	Timeout  time.Duration // per container run; 0 for none
+	// ConfigDir holds the committed tuned competitor configs (configs/).
+	ConfigDir string
 }
 
 // ToolError names the tool that failed.
@@ -71,16 +74,31 @@ type VersionInfo struct {
 // VersionsFile is the versions file name under build/results.
 const VersionsFile = "versions.json"
 
-// RunRecord is build/results/versions.json: the corpus the run scanned and what
-// each tool reported. The scorer refuses results of another corpus.
+// RunRecord is build/results/versions.json: the corpus the run scanned, what
+// each tool reported and the tuned configs the competitors ran with. The scorer
+// refuses results of another corpus.
 type RunRecord struct {
-	Seed         uint64   `json:"seed"`
-	CorpusSHA256 string   `json:"corpus_sha256"`
-	Tools        Versions `json:"tools"`
+	Seed         uint64                   `json:"seed"`
+	CorpusSHA256 string                   `json:"corpus_sha256"`
+	Tools        Versions                 `json:"tools"`
+	TunedConfigs map[string]*tuned.Config `json:"tuned_configs"`
 }
+
+// ConfigsDir is where the tuned configs are copied under the build directory,
+// so containers read them from the build mount.
+const ConfigsDir = "configs"
 
 // Run runs the whole bench over an existing corpus.
 func Run(ctx context.Context, o Options) error {
+	// A missing or invalid tuned config fails before anything runs, naming the tool.
+	cfgDir := o.ConfigDir
+	if cfgDir == "" {
+		cfgDir = tuned.Dir
+	}
+	cfgs, err := tuned.LoadAll(cfgDir)
+	if err != nil {
+		return err
+	}
 	meta, err := corpus.ReadMeta(o.BuildDir)
 	if err != nil {
 		return err
@@ -90,7 +108,10 @@ func Run(ctx context.Context, o Options) error {
 		return err
 	}
 	o.BuildDir = abs
-	r := &Runner{Lock: o.Lock, Docker: dockerCLI(), Log: o.Log, Work: abs, Timeout: o.Timeout}
+	if err := tuned.Copy(cfgDir, filepath.Join(abs, ConfigsDir), cfgs); err != nil {
+		return err
+	}
+	r := &Runner{Lock: o.Lock, Docker: dockerCLI(), Log: o.Log, Work: abs, Timeout: o.Timeout, Tuned: cfgs}
 	if err := r.Pull(ctx); err != nil {
 		return err
 	}
@@ -110,18 +131,18 @@ func Run(ctx context.Context, o Options) error {
 	if err := os.MkdirAll(resDir, 0o755); err != nil {
 		return err
 	}
-	vb, _ := json.MarshalIndent(RunRecord{Seed: meta.Seed, CorpusSHA256: meta.TreeSHA256, Tools: vers}, "", "  ")
+	vb, _ := json.MarshalIndent(RunRecord{Seed: meta.Seed, CorpusSHA256: meta.TreeSHA256, Tools: vers, TunedConfigs: cfgs}, "", "  ")
 	if err := os.WriteFile(filepath.Join(resDir, VersionsFile), append(vb, '\n'), 0o644); err != nil {
 		return err
 	}
 	for _, target := range []string{truth.TargetTree, truth.TargetRepo} {
-		for _, tool := range lock.Tools {
-			out := filepath.Join(resDir, tool)
+		for _, id := range lock.Runs {
+			out := filepath.Join(resDir, id.Dir())
 			if err := os.MkdirAll(out, 0o755); err != nil {
 				return err
 			}
-			fmt.Fprintf(r.Log, "run: %s on %s (network none)\n", tool, target)
-			if err := r.Tool(ctx, tool, target, corpus.CorpusDir+"/"+target, out); err != nil {
+			fmt.Fprintf(r.Log, "run: %s (%s config) on %s (network none)\n", id.Tool, id.Variant, target)
+			if err := r.ToolRun(ctx, id, target, corpus.CorpusDir+"/"+target, out); err != nil {
 				return err
 			}
 		}
@@ -147,6 +168,9 @@ type Runner struct {
 	Commit string // the commit the TokenHound binary was built from
 	// Timeout bounds each container run (0: none); --tool-timeout.
 	Timeout time.Duration
+	// Tuned holds each competitor's tuned config (configs/), copied to
+	// ConfigsDir under Work.
+	Tuned map[string]*tuned.Config
 	// TruffleHogFiltered adds a second TruffleHog run with
 	// --results=filtered_unverified (fairness only), written to FilteredFile.
 	TruffleHogFiltered bool
@@ -380,10 +404,32 @@ func (r *Runner) Versions(ctx context.Context) (Versions, error) {
 	return v, nil
 }
 
-// Tool runs one tool on one target: the directory scanRel (a slash path under the
-// build directory) in directory mode for the tree, in git mode for the repo.
-// outDir receives the raw output files.
+// Tool runs one tool with its default config on one target (see ToolRun).
 func (r *Runner) Tool(ctx context.Context, tool, target, scanRel, outDir string) error {
+	return r.ToolRun(ctx, lock.RunID{Tool: tool, Variant: lock.Default}, target, scanRel, outDir)
+}
+
+// ToolRun runs one tool with one config variant on one target: the directory
+// scanRel (a slash path under the build directory) in directory mode for the
+// tree, in git mode for the repo. The tuned variant appends the tool's tuned
+// arguments to the default invocation. outDir receives the raw output files.
+func (r *Runner) ToolRun(ctx context.Context, id lock.RunID, target, scanRel, outDir string) error {
+	tool := id.Tool
+	if tool == lock.TokenHound && id.Variant != lock.Default {
+		return fmt.Errorf("tokenhound runs with its default config only")
+	}
+	var extra []string
+	switch id.Variant {
+	case lock.Default:
+	case lock.Tuned:
+		c := r.Tuned[tool]
+		if c == nil {
+			return &ToolError{Tool: tool, Target: target, Msg: "no tuned config loaded (configs/" + tuned.ArgsFile(tool) + ")"}
+		}
+		extra = c.Resolved(ScanRoot(ConfigsDir))
+	default:
+		return fmt.Errorf("unknown config variant %s", id.Variant)
+	}
 	root := ScanRoot(scanRel)
 	var runs []struct {
 		file string
@@ -407,16 +453,16 @@ func (r *Runner) Tool(ctx context.Context, tool, target, scanRel, outDir string)
 		if target == truth.TargetRepo {
 			mode = "git"
 		}
-		add(normalize.RawFile(tool, target), spec{tool: tool, image: r.Lock.Gitleaks.Image, args: []string{
+		add(normalize.RawFile(tool, target), spec{tool: tool, image: r.Lock.Gitleaks.Image, args: append([]string{
 			mode, root, "--no-banner", "--report-format", "json", "--report-path", "-", "--exit-code", "0",
 			"--log-level", "warn", "--redact",
-		}})
+		}, extra...)})
 	case lock.TruffleHog:
 		src := []string{"filesystem", root}
 		if target == truth.TargetRepo {
 			src = []string{"git", "file://" + root}
 		}
-		base := append(src, "--json", "--no-verification", "--no-update", "--no-color")
+		base := append(append(src, "--json", "--no-verification", "--no-update", "--no-color"), extra...)
 		// Default results (verified, unknown, unverified). The corpus is marker-free,
 		// so TruffleHog's false-positive word filter has nothing of ours to drop.
 		add(normalize.RawFile(tool, target), spec{tool: tool, image: r.Lock.TruffleHog.Image, args: base})

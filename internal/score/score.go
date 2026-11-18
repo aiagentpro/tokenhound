@@ -1,7 +1,8 @@
 // Package score matches normalized findings to the ground truth and writes
-// build/summary.json: per tool and category TP, FP, FN, precision and recall on AI
-// keys, TokenHound's precision_verified, the union recall of gitleaks and
-// TruffleHog, and nfr1.pass.
+// build/summary.json: per tool, config variant and category TP, FP, FN,
+// precision and recall on AI keys, TokenHound's precision_verified, the union
+// recall of gitleaks and TruffleHog (each competitor counted with the better of
+// its default and tuned runs), and nfr1.pass.
 //
 // Matching is by target, path, line and commit (git mode). A finding on the line
 // of a planted key, or of another part of its credential, matches that case; at
@@ -28,6 +29,7 @@ import (
 	"github.com/aiagentpro/agent-leak-benchmark/internal/normalize"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/run"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/agent-leak-benchmark/internal/tuned"
 )
 
 // SummaryFile is the summary under the build directory.
@@ -36,19 +38,41 @@ const SummaryFile = "summary.json"
 // PrecisionVerifiedMin is the NFR1 verified precision threshold.
 const PrecisionVerifiedMin = 0.95
 
+// SchemaVersion is the summary.json schema version. Version 2 (Story 4.11)
+// scores each tool per config variant: results.<tool>.<variant>.
+const SchemaVersion = 2
+
 // Summary is build/summary.json.
 type Summary struct {
-	SchemaVersion     int                   `json:"schema_version"`
-	Seed              uint64                `json:"seed"`
-	Scale             string                `json:"scale"`
-	CorpusSHA256      string                `json:"corpus_sha256"`
-	Counts            corpus.Counts         `json:"counts"`
-	Tools             map[string]ToolInfo   `json:"tools"`
-	Results           map[string]*ToolScore `json:"results"`
-	PrecisionVerified PrecisionVerified     `json:"precision_verified"`
-	UnionRecall       UnionRecall           `json:"union_recall"`
-	Fairness          *fairness.Result      `json:"fairness"`
-	NFR1              NFR1                  `json:"nfr1"`
+	SchemaVersion int `json:"schema_version"`
+	// RunDate (YYYY-MM-DD, UTC) is set only in a published summary
+	// (results/<date>/summary.json); bench score leaves it out.
+	RunDate      string              `json:"run_date,omitempty"`
+	Seed         uint64              `json:"seed"`
+	Scale        string              `json:"scale"`
+	CorpusSHA256 string              `json:"corpus_sha256"`
+	Counts       corpus.Counts       `json:"counts"`
+	Tools        map[string]ToolInfo `json:"tools"`
+	// Results maps tool, then config variant (default, tuned) to its scores.
+	Results           map[string]map[string]*ToolScore `json:"results"`
+	PrecisionVerified PrecisionVerified                `json:"precision_verified"`
+	UnionRecall       UnionRecall                      `json:"union_recall"`
+	// NotRun lists tools the method names but this run did not score.
+	NotRun   []NotRun         `json:"not_run"`
+	Fairness *fairness.Result `json:"fairness"`
+	NFR1     NFR1             `json:"nfr1"`
+}
+
+// NotRun is a tool that is part of the method but has no results yet.
+type NotRun struct {
+	Tool   string `json:"tool"`
+	Name   string `json:"name"`
+	Reason string `json:"reason"`
+}
+
+// NotRunTools are the tools without results in this version of the benchmark.
+var NotRunTools = []NotRun{
+	{Tool: "github-secret-scanning", Name: "GitHub secret scanning", Reason: "not run yet (Story 5.19)"},
 }
 
 // ToolInfo records what ran.
@@ -56,6 +80,10 @@ type ToolInfo struct {
 	Pinned   string `json:"pinned"`
 	Reported string `json:"reported,omitempty"`
 	Image    string `json:"image"`
+	// Variants are the config variants the tool ran with, default first.
+	Variants []string `json:"variants"`
+	// Tuned is the committed tuned config (competitors only).
+	Tuned *tuned.Config `json:"tuned,omitempty"`
 }
 
 // Counts are confusion counts with derived ratios (null when undefined).
@@ -86,11 +114,14 @@ type PrecisionVerified struct {
 	Value    *float64 `json:"value"`
 }
 
-// UnionRecall is the recall of gitleaks and TruffleHog together.
+// UnionRecall is the recall of gitleaks and TruffleHog together, each counted
+// with the better (more TPs; default on a tie) of its default and tuned runs.
 type UnionRecall struct {
 	Tools []string `json:"tools"`
-	TP    int      `json:"tp"`
-	Value *float64 `json:"value"`
+	// Variants names the run counted for each competitor.
+	Variants map[string]string `json:"variants"`
+	TP       int               `json:"tp"`
+	Value    *float64          `json:"value"`
 }
 
 // NFR1 is the accuracy gate: verified precision of at least 0.95 and TokenHound
@@ -109,8 +140,12 @@ type Input struct {
 	Meta     corpus.Meta
 	Lock     *lock.Lock
 	Versions run.Versions
-	Cases    []truth.Case
-	Records  map[string][]normalize.Record // per tool, both targets
+	// TunedConfigs are the competitors' tuned configs the run used.
+	TunedConfigs map[string]*tuned.Config
+	Cases        []truth.Case
+	// Records per run directory (lock.RunID.Dir: "gitleaks", "gitleaks-tuned"),
+	// both targets.
+	Records  map[string][]normalize.Record
 	Fairness *fairness.Result
 }
 
@@ -137,13 +172,19 @@ func FromBuild(buildDir string, l *lock.Lock) (*Summary, error) {
 		return nil, err
 	}
 	in.Versions = rec.Tools
-	for _, tool := range lock.Tools {
+	in.TunedConfigs = rec.TunedConfigs
+	for _, tool := range lock.Competitors {
+		if rec.TunedConfigs[tool] == nil {
+			return nil, fmt.Errorf("results/%s has no tuned config for %s; rerun bench run", run.VersionsFile, tool)
+		}
+	}
+	for _, id := range lock.Runs {
 		for _, target := range []string{truth.TargetTree, truth.TargetRepo} {
-			recs, err := normalize.Read(filepath.Join(buildDir, "results", tool, normalize.NormalizedFile(target)))
+			recs, err := normalize.Read(filepath.Join(buildDir, "results", id.Dir(), normalize.NormalizedFile(target)))
 			if err != nil {
 				return nil, err
 			}
-			in.Records[tool] = append(in.Records[tool], recs...)
+			in.Records[id.Dir()] = append(in.Records[id.Dir()], recs...)
 		}
 	}
 	fb, err := os.ReadFile(filepath.Join(buildDir, fairness.ResultFile))
@@ -255,14 +296,16 @@ type locKey struct {
 // Compute scores normalized records against the ground truth.
 func Compute(in Input) *Summary {
 	s := &Summary{
-		SchemaVersion: 1, Seed: in.Meta.Seed, Scale: in.Meta.Scale, CorpusSHA256: in.Meta.TreeSHA256, Counts: in.Meta.Counts,
-		Tools: map[string]ToolInfo{}, Results: map[string]*ToolScore{}, Fairness: in.Fairness,
+		SchemaVersion: SchemaVersion, Seed: in.Meta.Seed, Scale: in.Meta.Scale, CorpusSHA256: in.Meta.TreeSHA256, Counts: in.Meta.Counts,
+		Tools: map[string]ToolInfo{}, Results: map[string]map[string]*ToolScore{}, Fairness: in.Fairness,
+		NotRun: append([]NotRun(nil), NotRunTools...),
 	}
 	for _, tool := range lock.Tools {
-		info := ToolInfo{Pinned: in.Lock.Version(tool), Image: in.Lock.Image(tool)}
+		info := ToolInfo{Pinned: in.Lock.Version(tool), Image: in.Lock.Image(tool), Variants: lock.Variants(tool)}
 		if v, ok := in.Versions[tool]; ok {
 			info.Reported = v.Reported
 		}
+		info.Tuned = in.TunedConfigs[tool]
 		s.Tools[tool] = info
 	}
 
@@ -301,9 +344,10 @@ func Compute(in Input) *Summary {
 		return c
 	}
 
-	detected := map[string]map[int]bool{}
-	for _, tool := range lock.Tools {
-		detected[tool] = map[int]bool{}
+	detected := map[string]map[int]bool{} // per run directory
+	for _, id := range lock.Runs {
+		rd := id.Dir()
+		detected[rd] = map[int]bool{}
 		ts := &ToolScore{Categories: map[string]Counts{}}
 		cat := map[string]*Counts{}
 		for _, c := range truth.Categories {
@@ -321,7 +365,7 @@ func Compute(in Input) *Summary {
 		}
 		locs := map[locKey]*locRecs{}
 		var order []locKey
-		for _, r := range in.Records[tool] {
+		for _, r := range in.Records[rd] {
 			if r.Unmapped {
 				ts.Unmapped++
 				continue
@@ -347,8 +391,8 @@ func Compute(in Input) *Summary {
 				// One finding is at most one TP: the first case not yet found.
 				hit := false
 				for _, ci := range idx {
-					if !detected[tool][ci] {
-						detected[tool][ci] = true
+					if !detected[rd][ci] {
+						detected[rd][ci] = true
 						get(in.Cases[ci].Category).TP++
 						hit = true
 						break
@@ -377,7 +421,10 @@ func Compute(in Input) *Summary {
 			ts.Overall.Duplicates += cc.Duplicates
 		}
 		finish(&ts.Overall)
-		s.Results[tool] = ts
+		if s.Results[id.Tool] == nil {
+			s.Results[id.Tool] = map[string]*ToolScore{}
+		}
+		s.Results[id.Tool][id.Variant] = ts
 	}
 
 	// precision_verified: TokenHound verified finding locations.
@@ -407,12 +454,24 @@ func Compute(in Input) *Summary {
 		total += n
 	}
 	s.UnionRecall.Tools = append([]string(nil), lock.Competitors...)
+	s.UnionRecall.Variants = map[string]string{}
+	best := map[string]string{} // competitor -> run directory counted
+	for _, tool := range lock.Competitors {
+		bv, btp := lock.Default, -1
+		for _, v := range lock.Variants(tool) {
+			if tp := s.Results[tool][v].Overall.TP; tp > btp {
+				bv, btp = v, tp
+			}
+		}
+		s.UnionRecall.Variants[tool] = bv
+		best[tool] = lock.RunID{Tool: tool, Variant: bv}.Dir()
+	}
 	for ci, c := range in.Cases {
 		if c.Decoy {
 			continue
 		}
 		for _, tool := range lock.Competitors {
-			if detected[tool][ci] {
+			if detected[best[tool]][ci] {
 				s.UnionRecall.TP++
 				break
 			}
@@ -424,13 +483,13 @@ func Compute(in Input) *Summary {
 		PrecisionVerified: s.PrecisionVerified.Value,
 		PrecisionMin:      PrecisionVerifiedMin,
 		FairnessPass:      in.Fairness != nil && in.Fairness.Pass,
-		TokenHoundRecall:  s.Results[lock.TokenHound].Overall.Recall,
+		TokenHoundRecall:  s.Results[lock.TokenHound][lock.Default].Overall.Recall,
 		UnionRecall:       s.UnionRecall.Value,
 	}
 	// A failed fairness check means a competitor was handicapped: no pass.
 	s.NFR1.Pass = s.NFR1.FairnessPass && s.NFR1.PrecisionVerified != nil && *s.NFR1.PrecisionVerified >= PrecisionVerifiedMin &&
 		s.NFR1.TokenHoundRecall != nil && s.NFR1.UnionRecall != nil &&
-		s.Results[lock.TokenHound].Overall.TP >= s.UnionRecall.TP // same denominator: exact
+		s.Results[lock.TokenHound][lock.Default].Overall.TP >= s.UnionRecall.TP // same denominator: exact
 	return s
 }
 

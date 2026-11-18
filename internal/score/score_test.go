@@ -17,6 +17,7 @@ import (
 	"github.com/aiagentpro/agent-leak-benchmark/internal/normalize"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/run"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/agent-leak-benchmark/internal/tuned"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/summary.golden.json")
@@ -85,7 +86,26 @@ func tinyInput(t *testing.T) Input {
 			{Tool: lock.TruffleHog, Target: truth.TargetRepo, Path: "svc-01/a.yaml", Line: 2, Commit: commit}, // TP
 		},
 	}
+	// Tuned runs: gitleaks' tuned config finds two more planted keys (k3, k6), so
+	// the union counts gitleaks tuned; TruffleHog's tuned run finds fewer than its
+	// default run, so the union counts TruffleHog default.
+	glTuned := []normalize.Record{}
+	for _, r := range records[lock.Gitleaks] {
+		r.Variant = lock.Tuned
+		glTuned = append(glTuned, r)
+	}
+	glTuned = append(glTuned,
+		normalize.Record{Tool: lock.Gitleaks, Variant: lock.Tuned, Target: truth.TargetTree, Path: "encoded/b/01/s.yaml", Line: 4},
+		normalize.Record{Tool: lock.Gitleaks, Variant: lock.Tuned, Target: truth.TargetTree, Path: "repo-file/d/01/a.py", Line: 7})
+	records["gitleaks-tuned"] = glTuned
+	trTuned := records[lock.TruffleHog][:1:1]
+	trTuned[0].Variant = lock.Tuned
+	records["trufflehog-tuned"] = trTuned
+	cfg := func(tool string) *tuned.Config {
+		return &tuned.Config{Files: []string{"configs/" + tuned.ArgsFile(tool)}, Args: []string{"--x=1"}, SHA256: h('3')}
+	}
 	return Input{
+		TunedConfigs: map[string]*tuned.Config{lock.Gitleaks: cfg(lock.Gitleaks), lock.TruffleHog: cfg(lock.TruffleHog)},
 		Meta: corpus.Meta{Seed: 7, Scale: corpus.ScaleSmall, TreeSHA256: h('1'),
 			Counts: corpus.Counts{Keys: 6, Decoys: 2, Providers: 1, Surfaces: 1, Categories: map[string]int{}}},
 		Lock:     l,
@@ -119,7 +139,7 @@ func TestGoldenSummary(t *testing.T) {
 
 func TestScoringRules(t *testing.T) {
 	s := Compute(tinyInput(t))
-	th, gl, tr := s.Results[lock.TokenHound], s.Results[lock.Gitleaks], s.Results[lock.TruffleHog]
+	th, gl, tr := s.Results[lock.TokenHound][lock.Default], s.Results[lock.Gitleaks][lock.Default], s.Results[lock.TruffleHog][lock.Default]
 	if th.Overall.TP != 5 || th.Overall.FP != 1 || th.Overall.FN != 1 || th.FPOnDecoys != 1 {
 		t.Errorf("tokenhound %+v", th.Overall)
 	}
@@ -132,8 +152,25 @@ func TestScoringRules(t *testing.T) {
 	if s.PrecisionVerified.Verified != 3 || s.PrecisionVerified.Correct != 2 {
 		t.Errorf("precision_verified %+v", s.PrecisionVerified)
 	}
-	if s.UnionRecall.TP != 4 {
+	if glt := s.Results[lock.Gitleaks][lock.Tuned]; glt.Overall.TP != 4 || glt.Overall.FP != 3 {
+		t.Errorf("gitleaks tuned %+v", glt.Overall)
+	}
+	if trt := s.Results[lock.TruffleHog][lock.Tuned]; trt.Overall.TP != 1 {
+		t.Errorf("trufflehog tuned %+v", trt.Overall)
+	}
+	// The union counts each competitor's better run: gitleaks tuned {k1,k2,k3,k6}
+	// and TruffleHog default {k3,k5}.
+	if s.UnionRecall.TP != 5 || s.UnionRecall.Variants[lock.Gitleaks] != lock.Tuned || s.UnionRecall.Variants[lock.TruffleHog] != lock.Default {
 		t.Errorf("union %+v", s.UnionRecall)
+	}
+	if len(s.Results[lock.TokenHound]) != 1 || len(s.Results[lock.Gitleaks]) != 2 || len(s.Results[lock.TruffleHog]) != 2 {
+		t.Errorf("variants per tool: %v", s.Results)
+	}
+	if s.Tools[lock.Gitleaks].Tuned == nil || s.Tools[lock.TokenHound].Tuned != nil {
+		t.Errorf("tuned config info: %+v", s.Tools)
+	}
+	if len(s.NotRun) != 1 || s.NotRun[0].Reason != "not run yet (Story 5.19)" {
+		t.Errorf("not run: %+v", s.NotRun)
 	}
 	// 2/3 verified precision is below 0.95, so NFR1 fails although recall is higher.
 	if s.NFR1.Pass {
@@ -213,17 +250,17 @@ func writeBuild(t *testing.T, in Input) string {
 	var gt bytes.Buffer
 	_ = truth.WriteJSONL(&gt, in.Cases)
 	_ = os.WriteFile(filepath.Join(dir, corpus.GroundTruthFile), gt.Bytes(), 0o644)
-	mustJSON(filepath.Join("results", run.VersionsFile), run.RunRecord{Seed: in.Meta.Seed, CorpusSHA256: in.Meta.TreeSHA256, Tools: in.Versions})
-	for _, tool := range lock.Tools {
+	mustJSON(filepath.Join("results", run.VersionsFile), run.RunRecord{Seed: in.Meta.Seed, CorpusSHA256: in.Meta.TreeSHA256, Tools: in.Versions, TunedConfigs: in.TunedConfigs})
+	for _, id := range lock.Runs {
 		for _, target := range []string{truth.TargetTree, truth.TargetRepo} {
 			var recs []normalize.Record
-			for _, r := range in.Records[tool] {
+			for _, r := range in.Records[id.Dir()] {
 				if r.Target == target {
 					recs = append(recs, r)
 				}
 			}
-			_ = os.MkdirAll(filepath.Join(dir, "results", tool), 0o755)
-			if err := normalize.Write(filepath.Join(dir, "results", tool, normalize.NormalizedFile(target)), recs); err != nil {
+			_ = os.MkdirAll(filepath.Join(dir, "results", id.Dir()), 0o755)
+			if err := normalize.Write(filepath.Join(dir, "results", id.Dir(), normalize.NormalizedFile(target)), recs); err != nil {
 				t.Fatal(err)
 			}
 		}
@@ -287,11 +324,11 @@ func TestSummaryNotWrittenOnLeak(t *testing.T) {
 
 func TestUnmappedLocationsAreCountedApart(t *testing.T) {
 	in := tinyInput(t)
-	base := Compute(in).Results[lock.TokenHound].Overall
+	base := Compute(in).Results[lock.TokenHound][lock.Default].Overall
 	in.Records[lock.TokenHound] = append(in.Records[lock.TokenHound],
 		normalize.Record{Tool: lock.TokenHound, Target: truth.TargetTree, Path: "notebook/c/01/n.ipynb", Line: 2, Unmapped: true, Verified: true, Status: "live"})
 	s := Compute(in)
-	got := s.Results[lock.TokenHound]
+	got := s.Results[lock.TokenHound][lock.Default]
 	if got.Unmapped != 1 || got.Overall.TP != base.TP || got.Overall.FP != base.FP || s.PrecisionVerified.Verified != 3 {
 		t.Fatalf("unmapped record changed the counts: %+v %+v", got, s.PrecisionVerified)
 	}

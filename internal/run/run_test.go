@@ -14,6 +14,7 @@ import (
 	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/normalize"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/agent-leak-benchmark/internal/tuned"
 )
 
 // fakeDocker writes a docker stand-in that logs its arguments and prints a
@@ -153,5 +154,58 @@ func TestTimeoutKillsTheContainer(t *testing.T) {
 	data, _ := os.ReadFile(logf)
 	if !strings.Contains(string(data), "kill bench-gitleaks-") {
 		t.Fatalf("container not killed:\n%s", data)
+	}
+}
+
+// TestTunedRunsAppendTheCommittedConfig: the tuned variant runs the default
+// invocation plus the committed tuned arguments, with configs read from the
+// build mount; a tuned run without a loaded config fails naming the tool.
+func TestTunedRunsAppendTheCommittedConfig(t *testing.T) {
+	docker, logf := fakeDocker(t)
+	r := runner(t, docker)
+	cfgs, err := tuned.LoadAll(filepath.Join("..", "..", tuned.Dir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.Tuned = cfgs
+	out := t.TempDir()
+	for _, tool := range lock.Competitors {
+		if err := r.ToolRun(context.Background(), lock.RunID{Tool: tool, Variant: lock.Tuned}, truth.TargetTree, "corpus/tree", out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, _ := os.ReadFile(logf)
+	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+	if len(lines) != 2 {
+		t.Fatalf("runs:\n%s", data)
+	}
+	if !strings.Contains(lines[0], "--redact --config=/work/configs/gitleaks-tuned.toml --max-decode-depth=10") {
+		t.Errorf("gitleaks tuned run: %s", lines[0])
+	}
+	if !strings.Contains(lines[1], "--no-verification --no-update --no-color --results=verified,unknown,unverified,filtered_unverified") {
+		t.Errorf("trufflehog tuned run: %s", lines[1])
+	}
+	for _, l := range lines {
+		if !strings.Contains(l, "--network none") {
+			t.Errorf("tuned run with network: %s", l)
+		}
+	}
+	r.Tuned = nil
+	err = r.ToolRun(context.Background(), lock.RunID{Tool: lock.TruffleHog, Variant: lock.Tuned}, truth.TargetTree, "corpus/tree", out)
+	var te *ToolError
+	if !errors.As(err, &te) || te.Tool != lock.TruffleHog || !strings.Contains(err.Error(), "no tuned config") {
+		t.Fatalf("err = %v", err)
+	}
+	if err := r.ToolRun(context.Background(), lock.RunID{Tool: lock.TokenHound, Variant: lock.Tuned}, truth.TargetTree, "corpus/tree", out); err == nil {
+		t.Fatal("tokenhound tuned run accepted")
+	}
+}
+
+func TestRunFailsWithoutTunedConfig(t *testing.T) {
+	cfg := t.TempDir()
+	_ = os.WriteFile(filepath.Join(cfg, tuned.ArgsFile(lock.TruffleHog)), []byte("--max-decode-depth=10\n"), 0o644)
+	err := Run(context.Background(), Options{BuildDir: t.TempDir(), ConfigDir: cfg, Log: io.Discard})
+	if err == nil || !strings.Contains(err.Error(), "gitleaks: tuned config") {
+		t.Fatalf("err = %v", err)
 	}
 }

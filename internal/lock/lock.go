@@ -129,3 +129,41 @@ func (l *Lock) Version(tool string) string {
 	}
 	return ""
 }
+
+// Config variants. TokenHound runs once with its default config; each competitor
+// runs twice: its pinned default config and the committed tuned config under
+// configs/ (Story 4.11).
+const (
+	Default = "default"
+	Tuned   = "tuned"
+)
+
+// RunID is one tool run with one config variant.
+type RunID struct {
+	Tool    string
+	Variant string
+}
+
+// Dir is the run's directory under build/results: the tool name for the default
+// config, <tool>-<variant> otherwise.
+func (r RunID) Dir() string {
+	if r.Variant == Default {
+		return r.Tool
+	}
+	return r.Tool + "-" + r.Variant
+}
+
+// Runs lists every scored run in report order.
+var Runs = []RunID{
+	{TokenHound, Default},
+	{Gitleaks, Default}, {Gitleaks, Tuned},
+	{TruffleHog, Default}, {TruffleHog, Tuned},
+}
+
+// Variants returns the config variants a tool runs with, default first.
+func Variants(tool string) []string {
+	if tool == TokenHound {
+		return []string{Default}
+	}
+	return []string{Default, Tuned}
+}

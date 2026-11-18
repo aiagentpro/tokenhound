@@ -6,6 +6,9 @@
 //	bench fairness  [--discover]                     check competitor rules on one-key fixtures
 //	bench score                                      write build/summary.json
 //	bench selfscan  [--dir .]                        TokenHound scan of the repo itself: zero findings
+//	bench publish   [--date YYYY-MM-DD]              write results/<date>/summary.json and RESULTS.md (full run, published seed)
+//	bench published [--field path|seed|scale]        print the newest published summary's path, seed or scale
+//	bench compare   [--published FILE]               build/summary.json must equal the newest published summary
 //
 // Exit codes: 0 success, 1 a tool, fairness or I/O failure, 2 bad usage, seed,
 // template or lock file.
@@ -19,6 +22,7 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"syscall"
@@ -28,16 +32,18 @@ import (
 	"github.com/aiagentpro/agent-leak-benchmark/internal/fairness"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/normalize"
+	"github.com/aiagentpro/agent-leak-benchmark/internal/publish"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/run"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/score"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/thmod"
+	"github.com/aiagentpro/agent-leak-benchmark/internal/tuned"
 )
 
 // defaultToolTimeout bounds one container run: a full corpus takes well under a
 // minute per tool, so 20 minutes only stops a hung tool.
 const defaultToolTimeout = 20 * time.Minute
 
-const usage = `usage: bench <corpus|run|normalize|fairness|score|selfscan> [flags]`
+const usage = `usage: bench <corpus|run|normalize|fairness|score|selfscan|publish|published|compare> [flags]`
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -68,6 +74,12 @@ func mainCode(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		err = cmdScore(args[1:], stdout)
 	case "selfscan":
 		err = cmdSelfScan(ctx, args[1:], stdout)
+	case "publish":
+		err = cmdPublish(args[1:], stdout)
+	case "published":
+		err = cmdPublished(args[1:], stdout)
+	case "compare":
+		err = cmdCompare(args[1:], stdout)
 	case "-h", "--help", "help":
 		_, _ = fmt.Fprintln(stdout, usage)
 		return 0
@@ -81,7 +93,8 @@ func mainCode(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	_, _ = fmt.Fprintln(stderr, "bench "+args[0]+": "+err.Error())
 	switch {
 	case errors.Is(err, errUsage), errors.Is(err, corpus.ErrTemplate), errors.Is(err, corpus.ErrSeed),
-		errors.Is(err, lock.ErrInvalid), errors.Is(err, thmod.ErrBadInput), errors.Is(err, fairness.ErrRules):
+		errors.Is(err, lock.ErrInvalid), errors.Is(err, thmod.ErrBadInput), errors.Is(err, fairness.ErrRules),
+		errors.Is(err, publish.ErrInput):
 		return 2
 	}
 	return 1
@@ -148,6 +161,7 @@ func cmdRun(ctx context.Context, args []string, stdout io.Writer) error {
 	var c common
 	c.register(fs)
 	timeout := fs.Duration("tool-timeout", defaultToolTimeout, "longest a single container run may take (0 for no limit)")
+	configs := fs.String("configs", tuned.Dir, "directory of the committed tuned competitor configs")
 	if err := parse(fs, args); err != nil {
 		return err
 	}
@@ -155,7 +169,7 @@ func cmdRun(ctx context.Context, args []string, stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	return run.Run(ctx, run.Options{BuildDir: c.build, Lock: l, Log: stdout, Timeout: *timeout})
+	return run.Run(ctx, run.Options{BuildDir: c.build, Lock: l, Log: stdout, Timeout: *timeout, ConfigDir: *configs})
 }
 
 func cmdNormalize(args []string, stdout io.Writer) error {
@@ -246,3 +260,89 @@ func cmdSelfScan(ctx context.Context, args []string, stdout io.Writer) error {
 	_, _ = fmt.Fprintln(stdout, "selfscan: tokenhound scan "+*dir+" "+strings.Join(thmod.SelfScanFlags, " ")+" reports zero findings")
 	return nil
 }
+
+func cmdPublish(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("publish", flag.ContinueOnError)
+	var c common
+	c.register(fs)
+	date := fs.String("date", "", "run date YYYY-MM-DD (default today, UTC)")
+	results := fs.String("results", publish.ResultsDir, "published results directory")
+	md := fs.String("results-md", publish.ResultsMD, "results page to write")
+	seed := fs.Uint64("seed", publish.PublishedSeed, "the published seed the run must use")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	path, err := publish.Publish(publish.Options{BuildDir: c.build, ResultsDir: *results, ResultsMD: *md, Date: *date, Seed: *seed})
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stdout, "publish: wrote %s and %s (leak-checked)\n", filepathSlash(path), *md)
+	return nil
+}
+
+func cmdPublished(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("published", flag.ContinueOnError)
+	results := fs.String("results", publish.ResultsDir, "published results directory")
+	field := fs.String("field", "path", "what to print: path, seed or scale")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	path, err := publish.Newest(*results)
+	if err != nil {
+		return err
+	}
+	if *field == "path" {
+		_, _ = fmt.Fprintln(stdout, filepathSlash(path))
+		return nil
+	}
+	s, err := publish.ReadSummary(path)
+	if err != nil {
+		return err
+	}
+	switch *field {
+	case "seed":
+		_, _ = fmt.Fprintln(stdout, s.Seed)
+	case "scale":
+		_, _ = fmt.Fprintln(stdout, s.Scale)
+	default:
+		return fmt.Errorf("%w: --field must be path, seed or scale", errUsage)
+	}
+	return nil
+}
+
+func cmdCompare(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("compare", flag.ContinueOnError)
+	var c common
+	c.register(fs)
+	results := fs.String("results", publish.ResultsDir, "published results directory")
+	pub := fs.String("published", "", "published summary to compare against (default the newest under --results)")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	path := *pub
+	if path == "" {
+		var err error
+		if path, err = publish.Newest(*results); err != nil {
+			return err
+		}
+	}
+	want, err := os.ReadFile(path)
+	if err != nil {
+		return fmt.Errorf("%w: cannot read %s", publish.ErrInput, filepathSlash(path))
+	}
+	got, err := os.ReadFile(filepath.Join(c.build, score.SummaryFile))
+	if err != nil {
+		return fmt.Errorf("%w: no %s; run the bench first", publish.ErrInput, score.SummaryFile)
+	}
+	if err := publish.Compare(want, got); err != nil {
+		var d *publish.DiffError
+		if errors.As(err, &d) {
+			return fmt.Errorf("does not reproduce %s: %w", filepathSlash(path), err)
+		}
+		return err
+	}
+	_, _ = fmt.Fprintf(stdout, "compare: build/summary.json reproduces %s exactly (corpus hash and every number)\n", filepathSlash(path))
+	return nil
+}
+
+func filepathSlash(p string) string { return filepath.ToSlash(p) }

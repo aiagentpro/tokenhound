@@ -26,7 +26,7 @@ func TestEndToEndSmall(t *testing.T) {
 	rules := filepath.Join(root, "fairness", "rules.json")
 	steps := [][]string{
 		append([]string{"corpus", "--seed", "7", "--scale", "small"}, common...),
-		append([]string{"run"}, common...),
+		append([]string{"run", "--configs", filepath.Join(root, "configs")}, common...),
 		append([]string{"normalize", "--rules", rules}, common...),
 		append([]string{"fairness", "--rules", rules}, common...),
 		append([]string{"score"}, common...),
@@ -43,7 +43,7 @@ func TestEndToEndSmall(t *testing.T) {
 	}
 	var s struct {
 		Seed    uint64 `json:"seed"`
-		Results map[string]struct {
+		Results map[string]map[string]struct {
 			Overall struct {
 				TP     int      `json:"tp"`
 				Recall *float64 `json:"recall"`
@@ -60,17 +60,19 @@ func TestEndToEndSmall(t *testing.T) {
 	}
 	// Real normalization and scoring: TokenHound finds every planted key (the
 	// corpus is built from its registry) and each competitor finds some.
-	if r := s.Results["tokenhound"].Overall.Recall; r == nil || *r != 1 {
+	if r := s.Results["tokenhound"]["default"].Overall.Recall; r == nil || *r != 1 {
 		t.Errorf("tokenhound recall %v, want 1", r)
 	}
 	for _, tool := range []string{"gitleaks", "trufflehog"} {
-		if s.Results[tool].Overall.TP == 0 {
-			t.Errorf("%s has no TP: normalization or matching is broken", tool)
+		for _, v := range []string{"default", "tuned"} {
+			if s.Results[tool][v].Overall.TP == 0 {
+				t.Errorf("%s %s has no TP: normalization or matching is broken", tool, v)
+			}
 		}
 	}
 	// The normalized outputs and the summary hold no planted key.
 	files, _ := filepath.Glob(filepath.Join(build, "results", "*", "normalized*"))
-	if len(files) != 6 {
+	if len(files) != 10 { // 5 runs (TokenHound, gitleaks and TruffleHog default and tuned) x 2 targets
 		t.Fatalf("normalized outputs: %v", files)
 	}
 	cases, err := truth.ReadJSONL(filepath.Join(build, "ground_truth.jsonl"))

@@ -1,7 +1,9 @@
 name: CI
 
-# Unit tests, the TokenHound self-scan of this repository, and a small-seed bench
-# with all three tools in containers with --network none.
+# Unit tests, the TokenHound self-scan of this repository, a small-seed bench
+# with all three tools in containers with --network none, and the reproduce job:
+# a clean full run at the published seed that must match the newest committed
+# results/<date>/summary.json exactly (the release-gate job, Story 4.18).
 #
 # TokenHound is fetched as a Go module at the commit pinned in tools.lock. While
 # github.com/aiagentpro/tokenhound is private, the repository secret
@@ -69,8 +71,9 @@ jobs:
         run: make bench SEED=7 SCALE=small
       - name: Summary is scored, not just written
         run: |
-          jq -e '.results.tokenhound.overall.recall == 1' build/summary.json
-          jq -e '.results.gitleaks.overall.tp > 0 and .results.trufflehog.overall.tp > 0' build/summary.json
+          jq -e '.schema_version == 2' build/summary.json
+          jq -e '.results.tokenhound.default.overall.recall == 1' build/summary.json
+          jq -e '[.results.gitleaks.default, .results.gitleaks.tuned, .results.trufflehog.default, .results.trufflehog.tuned] | all(.overall.tp > 0)' build/summary.json
           jq -e '.fairness.pass == true' build/summary.json
       - name: Corpus is reproducible on this runner
         run: |
@@ -86,6 +89,30 @@ jobs:
             build/fairness.json
             build/corpus.sha256
           if-no-files-found: error
+
+  # Clean clone, fresh runner: regenerate the corpus at the newest published
+  # summary's seed and scale, rerun every tool and require the corpus hash and
+  # every number to match the committed summary. Recorded by TokenHound's release
+  # gates (Story 4.18).
+  reproduce:
+    name: reproduce the published results
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Read access to the private TokenHound module
+        env:
+          TOKENHOUND_READ_TOKEN: ${{ secrets.TOKENHOUND_READ_TOKEN }}
+        run: |
+          git config --global url."https://x-access-token:${TOKENHOUND_READ_TOKEN}@github.com/aiagentpro/tokenhound".insteadOf "https://github.com/aiagentpro/tokenhound"
+      - name: make reproduce
+        run: make reproduce
 
   # The same seed must give the same corpus hash on every OS. Each runner
   # generates the CI corpus and uploads only its hash; the compare job diffs them.

@@ -163,3 +163,23 @@ func TestWriteRead(t *testing.T) {
 		t.Fatalf("round trip %v %+v", err, out)
 	}
 }
+
+// TestRunTagsTheVariant: a tuned run is read from its own results directory and
+// its records carry the variant.
+func TestRunTagsTheVariant(t *testing.T) {
+	build := t.TempDir()
+	dir := filepath.Join(build, "results", "gitleaks-tuned")
+	_ = os.MkdirAll(dir, 0o755)
+	raw := `[{"RuleID":"openai-api-key","File":"/work/corpus/tree/a/b.env","StartLine":3,"EndLine":3,"Commit":""}]`
+	_ = os.WriteFile(filepath.Join(dir, RawFile("gitleaks", "tree")), []byte(raw), 0o644)
+	recs, err := Run(build, lock.RunID{Tool: lock.Gitleaks, Variant: lock.Tuned}, "tree", func(string, string) string { return "openai" })
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(recs) != 1 || recs[0].Variant != lock.Tuned || recs[0].Path != "a/b.env" || recs[0].Tool != lock.Gitleaks {
+		t.Fatalf("records %+v", recs)
+	}
+	if _, err := Run(build, lock.RunID{Tool: lock.TruffleHog, Variant: lock.Tuned}, "tree", nil); err == nil || !strings.Contains(err.Error(), "trufflehog-tuned") {
+		t.Fatalf("missing raw output: %v", err)
+	}
+}

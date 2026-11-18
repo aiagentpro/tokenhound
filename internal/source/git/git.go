@@ -54,6 +54,8 @@ type Source struct {
 	dir    string
 	name   string
 	since  string // resolved full commit id, history only
+	until  string // resolved full commit id, history only
+	remote bool   // exclude refs/remotes/*, history only
 	staged bool
 	target model.Target
 	limit  int64
@@ -62,7 +64,8 @@ type Source struct {
 	commits atomic.Int64 // commits walked
 }
 
-// NewHistory returns the git-history source for spec.Path, limited by spec.Since.
+// NewHistory returns the git-history source for spec.Path, limited by spec.Since,
+// spec.Until and spec.ExcludeRemotes.
 func NewHistory(spec source.Spec) (source.Source, error) { return build(spec, false) }
 
 // NewStaged returns the git-staged source for spec.Path.
@@ -103,6 +106,14 @@ func build(spec source.Spec, staged bool) (source.Source, error) {
 		}
 		s.since = id
 	}
+	if !staged && spec.Until != "" {
+		id, err := g.ValidateRef(ctx, abs, spec.Until)
+		if err != nil {
+			return nil, err
+		}
+		s.until = id
+	}
+	s.remote = !staged && spec.ExcludeRemotes
 	if s.target, err = fssource.RepoTarget(abs); err != nil {
 		return nil, err
 	}
@@ -148,7 +159,7 @@ func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn
 		err = s.g.StreamStaged(ctx, s.dir, s.limit, handle)
 	} else {
 		err = s.g.StreamLog(ctx, s.dir, gitx.LogOptions{
-			Since: s.since, MaxBytes: s.limit, OnCommit: func() { s.commits.Add(1) },
+			Since: s.since, Until: s.until, ExcludeRemotes: s.remote, MaxBytes: s.limit, OnCommit: func() { s.commits.Add(1) },
 		}, handle)
 		// git started if it walked a commit or ended without a failure; a stop by the
 		// caller counts, a failure to start (no git) does not.

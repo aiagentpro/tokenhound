@@ -254,7 +254,8 @@ func gatePass(t *testing.T, g *leakGate, c gateCorpus, include bool) tokenhound.
 	live := newGateEnv(t)
 	offline := withEnv(scanDeps(t), map[string]string{"TOKENHOUND_LIMITS_MAX_FILE_BYTES": strconv.Itoa(gateMaxFileBytes)})
 	tmp := t.TempDir()
-	base := []string{"scan", c.dir, "--history", "--staged", "--new-only"}
+	// --staged scans only the index, so it gets a pass of its own below.
+	base := []string{"scan", c.dir, "--history", "--new-only"}
 	if include {
 		base = append(base, "--include-test-keys")
 	}
@@ -289,6 +290,18 @@ func gatePass(t *testing.T, g *leakGate, c gateCorpus, include bool) tokenhound.
 	for _, mode := range [][]string{nil, {"--plain", "-v"}, {"--quiet"}, {"--all", "-v"}} {
 		label, r := scan(false, mode...)
 		g.check(findings, streams(label, "terminal", r)...)
+	}
+	// The staged changes alone (what the pre-commit hook scans), JSON and terminal.
+	for _, f := range []string{"json", "terminal"} {
+		args := []string{"scan", c.dir, "--staged", "--format", f, "-v"}
+		if include {
+			args = append(args, "--include-test-keys")
+		}
+		sr := gateRun(t, offline, false, args...)
+		g.check(include, streams(strings.Join(args, " "), f, sr)...)
+		if f == "json" && include && !hasLocationKind(decodeReport(t, sr.stdout), "staged") {
+			t.Errorf("%s: no staged location", strings.Join(args, " "))
+		}
 	}
 	// Not-verified through the flag as well.
 	label, r = liveScan("--no-verify", "--format", "json")
@@ -346,6 +359,18 @@ func fixTargets(rep tokenhound.Report) []string {
 	return ids
 }
 
+// hasLocationKind reports whether rep has a location of kind.
+func hasLocationKind(rep tokenhound.Report, kind string) bool {
+	for _, f := range rep.Findings {
+		for _, l := range f.Locations {
+			if string(l.Kind) == kind {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // assertStatusClasses fails unless rep holds every status class the gate covers.
 func assertStatusClasses(t *testing.T, rep tokenhound.Report) {
 	t.Helper()
@@ -364,7 +389,7 @@ func assertStatusClasses(t *testing.T, rep tokenhound.Report) {
 	}
 	for _, want := range []string{
 		"live", "dead", "rate-limited", "unknown", "not-verified", "suppressed", "baselined", "new",
-		"location commit", "location staged", "location notebook", "warning file_too_large",
+		"location commit", "location notebook", "warning file_too_large",
 	} {
 		if !has[want] {
 			t.Errorf("the saved Report has no %s finding", want)

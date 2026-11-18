@@ -1,0 +1,6 @@
+lefthook manages this repo's git hooks. Add this to .config/lefthook.yml:
+pre-push:
+  commands:
+    tokenhound:
+      run: tokenhound scan --pre-push
+      use_stdin: true

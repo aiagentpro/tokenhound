@@ -1,0 +1,2 @@
+core.hooksPath manages this repo's git hooks. Add this line to /opt/hooks/pre-push:
+tokenhound scan --pre-push

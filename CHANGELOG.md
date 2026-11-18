@@ -249,9 +249,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registered format, the terminal modes, `report --from`, `fix`, the baseline file and
   the debug log over the full generated corpus with the shared `tools/testkeys/leakcheck`
   checker (raw, JSON-escaped, URL-encoded and base64 forms).
+- `tokenhound hook install|uninstall --pre-commit|--pre-push` installs git hooks that
+  run `tokenhound scan --staged` before each commit and `tokenhound scan --pre-push`
+  before each push. Single owner: the hook is written to the repository's hooks
+  directory (the common dir in a linked worktree) only when no manager owns the hooks;
+  with Husky, lefthook, the pre-commit framework or any `core.hooksPath`, nothing is
+  written and the manager's snippet is printed. An existing hook is chained through
+  `<hook>.tokenhound-chained` and restored byte for byte on uninstall. Without
+  `tokenhound` on `PATH` the hook prints one line and exits 0. See `docs/hooks/`.
+- `scan --pre-push` scans only the commits being pushed, from git's pre-push lines on
+  standard input or `PRE_COMMIT_FROM_REF`/`PRE_COMMIT_TO_REF`; invalid input exits 2.
+- `.pre-commit-hooks.yaml` with the `tokenhound` and `tokenhound-pre-push` hooks.
+- Library (additive): `HistoryOptions.Until` (the tip commit) and
+  `HistoryOptions.ExcludeRemotes` (leave out commits reachable from `refs/remotes/*`).
 
 ### Changed
 
+- `--staged` on `scan`, `baseline`, `fix` and `report` now scans only the staged changes (plus
+  history with `--history` or `--since`), not the working tree, and reads the index in
+  `GIT_INDEX_FILE` when git sets it for a hook. The bare `tokenhound` command is
+  unchanged.
 - The terminal summary follows the EXPERIENCE.md layout: meta line, blank line, the
   headline, rows and `Why`/`Next` sections indented two spaces and separated by blank
   lines, dollars right-aligned, the partial-results banner first, and thousands

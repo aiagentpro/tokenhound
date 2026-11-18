@@ -56,6 +56,8 @@ loopback verification server.
 | `Path(p)` | the directory `p` as a working tree (inside git: what git would commit), or the single file `p` |
 | `Staged(repo)` | the added lines of the staged changes |
 | `History(repo, HistoryOptions{Since: ref})` | the added lines of every commit, or of the commits after `ref` |
+| `History(repo, HistoryOptions{Since: a, Until: b})` | the commits reachable from `b` but not from `a` (`Until` alone: every ancestor of `b`) |
+| `History(repo, HistoryOptions{Until: b, ExcludeRemotes: true})` | the commits of `b` (HEAD when empty) that no `refs/remotes/*` ref has: what a push of a new branch adds |
 | `Since(repo, ref)` | the same as `History(repo, HistoryOptions{Since: ref})` |
 | `AgentSurfaces()` | the agent files in the home directory (same as `MachineSurfaces()`) |
 | `ProjectSurfaces(root)` | the agent files below a project root (`.env`, `.claude/settings.local.json` and so on) |
@@ -140,7 +142,7 @@ specific sentinel when there is one:
 | an invalid ignore rule | `ErrInvalidIgnoreRule` |
 | an invalid or newer baseline | `ErrInvalidBaseline` |
 
-Other errors: `ErrInvalidRef` (a `Since` ref that does not resolve), `ErrGitNotFound`,
+Other errors: `ErrInvalidRef` (a `Since` or `Until` ref that does not resolve), `ErrGitNotFound`,
 `ErrNotGitRepo` and `ErrRegistry` (a defect of the build). Error messages name a
 field or an index, never a value, so they cannot carry a key.
 

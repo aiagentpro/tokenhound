@@ -290,10 +290,10 @@ func TestFixRescanFlags(t *testing.T) {
 		t.Errorf("no plan:\n%s", r.stdout)
 	}
 
-	// --staged and --since reach the sources too.
+	// --staged and --since reach the sources too; --staged replaces the working tree.
 	calls = 0
 	r = runWith(t, d, "fix", id, fx.dir, "--since", "v1", "--staged")
-	wantSources = []tokenhound.Source{tokenhound.Path(fx.dir), tokenhound.History(fx.dir, tokenhound.HistoryOptions{Since: "v1"}), tokenhound.Staged(fx.dir)}
+	wantSources = []tokenhound.Source{tokenhound.History(fx.dir, tokenhound.HistoryOptions{Since: "v1"}), tokenhound.Staged(fx.dir)}
 	if r.code != ExitOK || calls != 1 || !slices.Equal(got.Sources, wantSources) {
 		t.Errorf("code=%d calls=%d sources=%v", r.code, calls, got.Sources)
 	}

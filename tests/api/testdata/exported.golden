@@ -79,7 +79,9 @@ field FailOn.NewOnly
 field FailOn.Statuses
 field FailOn.Warnings
 field GradeOptions.FThresholdUSDPerDay
+field HistoryOptions.ExcludeRemotes
 field HistoryOptions.Since
+field HistoryOptions.Until
 field HookOptions.Mode
 field HookOptions.OnError
 field Limits.ArchiveMaxBytes

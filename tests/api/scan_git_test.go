@@ -309,3 +309,54 @@ func TestHistoryMetaCommitsScanned(t *testing.T) {
 		t.Errorf("since meta = scanned %v commits %d, want true 2", since.Meta.HistoryScanned, since.Meta.CommitsScanned)
 	}
 }
+
+// TestHistoryUntilAndExcludeRemotes: Until ends the range at a tip commit, and
+// ExcludeRemotes leaves out what a remote-tracking ref already has (a pre-push of a
+// new branch). Overlapping ranges report each location once.
+func TestHistoryUntilAndExcludeRemotes(t *testing.T) {
+	pushedKey, newKey, laterKey := gitKey(t, "openai", 31), gitKey(t, "anthropic", 32), gitKey(t, "groq", 33)
+	r := gitxtest.New(t)
+	r.Write("pushed.env", "K="+pushedKey+"\n")
+	pushed := r.Commit("pushed", "A", gitDay0)
+	r.Write("new.env", "K="+newKey+"\n")
+	tip := r.Commit("new", "A", gitDay0.Add(time.Hour))
+	r.Write("later.env", "K="+laterKey+"\n")
+	r.Commit("later", "A", gitDay0.Add(2*time.Hour))
+	r.Git("update-ref", "refs/remotes/origin/main", pushed)
+
+	paths := func(rep *tokenhound.Report) []string {
+		var out []string
+		for _, f := range rep.Findings {
+			for _, l := range f.Locations {
+				out = append(out, l.Path)
+			}
+		}
+		return out
+	}
+	for name, srcs := range map[string][]tokenhound.Source{
+		"since until": {tokenhound.History(r.Dir, tokenhound.HistoryOptions{Since: pushed, Until: tip})},
+		"remotes":     {tokenhound.History(r.Dir, tokenhound.HistoryOptions{Until: tip, ExcludeRemotes: true})},
+		"overlap": {
+			tokenhound.History(r.Dir, tokenhound.HistoryOptions{Since: pushed, Until: tip}),
+			tokenhound.History(r.Dir, tokenhound.HistoryOptions{Until: tip, ExcludeRemotes: true}),
+		},
+	} {
+		rep := scanGit(t, tokenhound.Options{Sources: srcs})
+		if got := paths(rep); len(got) != 1 || got[0] != "new.env" {
+			t.Errorf("%s: locations = %v, want only new.env", name, got)
+		}
+	}
+	if got := paths(scanGit(t, tokenhound.Options{Sources: []tokenhound.Source{
+		tokenhound.History(r.Dir, tokenhound.HistoryOptions{Until: tip}),
+	}})); len(got) != 2 {
+		t.Errorf("until alone: locations = %v, want pushed.env and new.env", got)
+	}
+	for _, ref := range []string{"-x", "nonexistent"} {
+		_, err := tokenhound.Scan(context.Background(), tokenhound.Options{Sources: []tokenhound.Source{
+			tokenhound.History(r.Dir, tokenhound.HistoryOptions{Until: ref}),
+		}})
+		if !errors.Is(err, tokenhound.ErrInvalidRef) {
+			t.Errorf("Until %q: %v", ref, err)
+		}
+	}
+}

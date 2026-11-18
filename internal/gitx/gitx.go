@@ -235,8 +235,16 @@ func (g *Git) ListFiles(ctx context.Context, dir string) ([]string, error) {
 // LogOptions configures StreamLog.
 type LogOptions struct {
 	// Since is a full commit id (from ValidateRef): history is limited to commits
-	// reachable from HEAD but not from it. Empty means every ref (--all).
+	// reachable from Until but not from it. Empty means every ref (--all), unless
+	// Until or ExcludeRemotes is set.
 	Since string
+	// Until is a full commit id (from ValidateRef), the tip the history ends at.
+	// Empty means HEAD when Since or ExcludeRemotes is set, else every ref.
+	Until string
+	// ExcludeRemotes also leaves out every commit reachable from a remote-tracking
+	// ref (refs/remotes/*). With an empty Since the walk is Until (or HEAD) minus
+	// the remotes, instead of every ref.
+	ExcludeRemotes bool
 	// MaxBytes is the largest post-image one file of one commit may take; larger
 	// ones come back with TooLarge set. 0 or less means 10 MiB.
 	MaxBytes int64
@@ -249,39 +257,73 @@ type LogOptions struct {
 // per commit, through fn, which returns false to stop. It reads git's output through
 // a bufio.Reader and never holds more than one file of one commit.
 func (g *Git) StreamLog(ctx context.Context, dir string, opt LogOptions, fn func(Entry) bool) error {
-	rev := "--all"
-	if opt.Since != "" {
-		if !isHex(opt.Since, 40, 64) {
-			return ErrBadRef
-		}
-		rev = opt.Since + "..HEAD"
+	rev, err := logRevs(opt)
+	if err != nil {
+		return err
 	}
 	args := []string{"log", "-p", "-U0", "--full-history", "--diff-merges=first-parent", "--no-show-signature",
 		"--format=" + logFormat}
 	args = append(args, diffArgs()...)
-	args = append(args, rev, "--")
-	return g.stream(ctx, dir, args, func(r io.Reader) error {
+	args = append(args, rev...)
+	args = append(args, "--")
+	return g.stream(ctx, dir, nil, args, func(r io.Reader) error {
 		return parseDiffCommits(r, opt.MaxBytes, true, opt.OnCommit, fn)
 	})
 }
 
+// logRevs returns the revision arguments of StreamLog for opt.
+func logRevs(opt LogOptions) ([]string, error) {
+	for _, id := range []string{opt.Since, opt.Until} {
+		if id != "" && !isHex(id, 40, 64) {
+			return nil, ErrBadRef
+		}
+	}
+	if opt.Since == "" && opt.Until == "" && !opt.ExcludeRemotes {
+		return []string{"--all"}, nil
+	}
+	until := opt.Until
+	if until == "" {
+		until = "HEAD"
+	}
+	rev := []string{until}
+	if opt.Since != "" {
+		rev = []string{opt.Since + ".." + until}
+	}
+	if opt.ExcludeRemotes {
+		rev = append(rev, "--not", "--remotes")
+	}
+	return rev, nil
+}
+
+// indexEnv is the environment variable git sets for a hook when the commit uses a
+// temporary index (commit -a, commit <paths>). StreamStaged passes it through, so a
+// pre-commit hook reads the index that is being committed.
+const indexEnv = "GIT_INDEX_FILE"
+
 // StreamStaged streams the added lines of the index against HEAD, one Entry per file,
 // through fn, which returns false to stop. Deleted and binary files give no Entry.
+// GIT_INDEX_FILE, when set, selects the index (as git sets it for a hook).
 func (g *Git) StreamStaged(ctx context.Context, dir string, maxBytes int64, fn func(Entry) bool) error {
 	args := []string{"diff", "--cached", "-U0", "--no-renames"}
 	args = append(args, diffArgs()...)
 	args = append(args, "--")
-	return g.stream(ctx, dir, args, func(r io.Reader) error {
+	var extra []string
+	if v, ok := os.LookupEnv(indexEnv); ok && v != "" {
+		extra = append(extra, indexEnv+"="+v)
+	}
+	return g.stream(ctx, dir, extra, args, func(r io.Reader) error {
 		return parseDiff(r, maxBytes, false, fn)
 	})
 }
 
 // stream runs git and hands its stdout to consume. When consume returns (it stops
 // early or fails), git is killed and reaped.
-func (g *Git) stream(ctx context.Context, dir string, args []string, consume func(io.Reader) error) error {
+// extra is added to the environment of git.
+func (g *Git) stream(ctx context.Context, dir string, extra, args []string, consume func(io.Reader) error) error {
 	ictx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	cmd := g.command(ictx, dir, args...)
+	cmd.Env = append(cmd.Env, extra...)
 	out, err := cmd.StdoutPipe()
 	if err != nil {
 		return ErrGit

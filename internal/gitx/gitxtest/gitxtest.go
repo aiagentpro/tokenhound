@@ -4,6 +4,7 @@
 package gitxtest
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -95,4 +96,34 @@ func (r *Repo) Commit(msg, author string, when time.Time) string {
 func (r *Repo) Stage(rel string) {
 	r.t.Helper()
 	r.Git("add", "--", rel)
+}
+
+// Result is the outcome of Exec.
+type Result struct {
+	Stdout, Stderr string
+	// Code is the exit code (-1 when the process did not exit normally).
+	Code int
+}
+
+// Exec runs name with args in dir for an end-to-end test, with env as its whole
+// environment (nil inherits the test's) and stdin as its standard input. A failure to
+// start fails the test; a non-zero exit does not.
+func Exec(t testing.TB, dir string, env []string, stdin, name string, args ...string) Result {
+	t.Helper()
+	cmd := exec.Command(name, args...)
+	cmd.Dir = dir
+	cmd.Env = env
+	cmd.Stdin = strings.NewReader(stdin)
+	var out, errOut strings.Builder
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
+	code := 0
+	if err != nil {
+		var ee *exec.ExitError
+		if !errors.As(err, &ee) {
+			t.Fatalf("%s: %v", name, err)
+		}
+		code = ee.ExitCode()
+	}
+	return Result{Stdout: out.String(), Stderr: errOut.String(), Code: code}
 }

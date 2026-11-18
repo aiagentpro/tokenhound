@@ -91,6 +91,14 @@ mode on `build/corpus/repo`.
 - **Default** rows run each competitor as shipped: gitleaks `dir` and `git` with
   `--redact`; TruffleHog `filesystem` and `git file://` with
   `--no-verification` and its default result types.
+- One flag is added to every TruffleHog run, default included:
+  `--allow-verification-overlap`. Without it, when two detectors find
+  overlapping values in the same chunk, TruffleHog drops one of the results and
+  which one depends on Go map iteration order, so the same corpus gives
+  different counts from run to run (at seed 20261113 one `AzureOpenAI` location
+  in `encoded` came and went between runs). With verification off, the flag only
+  keeps both results. It can only raise TruffleHog's numbers, and it makes every
+  number reproducible.
 - **Tuned** rows add the committed config under `configs/`, which follows the
   tool's own documentation for the widest coverage it offers within
   `--network none`. Each file cites the documentation it follows.
@@ -101,7 +109,7 @@ mode on `build/corpus/repo`.
     `--ignore-gitleaks-allow`.
   - TruffleHog ([configs/trufflehog-tuned.args](configs/trufflehog-tuned.args)):
     all four documented result types (`verified,unknown,unverified,filtered_unverified`),
-    `--allow-verification-overlap`, deeper decoding and archive traversal.
+    deeper decoding and archive traversal.
 - What tuning does not include: custom rules or custom regex detectors. Both
   tools document them, but the providers they have no rule for could only be
   covered by the benchmark author writing those rules, and the only patterns at

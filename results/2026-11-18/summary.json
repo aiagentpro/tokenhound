@@ -62,11 +62,10 @@
         ],
         "args": [
           "--results=verified,unknown,unverified,filtered_unverified",
-          "--allow-verification-overlap",
           "--max-decode-depth=10",
           "--archive-max-depth=10"
         ],
-        "sha256": "9737f8d83b72dd3aced26b1de1cf3ba7ed9ba13a9719e0922d43df9f9cf23ed7"
+        "sha256": "1179869ad15da8a35572fe2b32555ed245da74a49be7b76a764da325e48aecbe"
       }
     }
   },

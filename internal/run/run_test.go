@@ -85,7 +85,7 @@ func TestEveryToolRunsOffline(t *testing.T) {
 	for _, want := range []string{
 		"--history", "TOKENHOUND_BENCH_TRUTH=/work/bench-truth.json", "--entrypoint /work/bin/tb",
 		"dir /work/corpus/tree", "git /work/corpus/repo", "--redact",
-		"filesystem /work/corpus/tree", "git file:///work/corpus/repo", "--no-verification",
+		"filesystem /work/corpus/tree", "git file:///work/corpus/repo", "--no-verification", "--allow-verification-overlap",
 	} {
 		if !strings.Contains(all, want) {
 			t.Errorf("no run used %q", want)
@@ -182,7 +182,7 @@ func TestTunedRunsAppendTheCommittedConfig(t *testing.T) {
 	if !strings.Contains(lines[0], "--redact --config=/work/configs/gitleaks-tuned.toml --max-decode-depth=10") {
 		t.Errorf("gitleaks tuned run: %s", lines[0])
 	}
-	if !strings.Contains(lines[1], "--no-verification --no-update --no-color --results=verified,unknown,unverified,filtered_unverified") {
+	if !strings.Contains(lines[1], "--no-verification --allow-verification-overlap --no-update --no-color --results=verified,unknown,unverified,filtered_unverified") {
 		t.Errorf("trufflehog tuned run: %s", lines[1])
 	}
 	for _, l := range lines {

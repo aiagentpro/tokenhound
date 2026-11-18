@@ -67,7 +67,7 @@ var refused = map[string][]string{
 		"--exit-code", "-b", "--baseline-path", "-i", "--gitleaks-ignore-path", "--enable-rule"},
 	lock.TruffleHog: {"-j", "--json", "--no-json", "--json-legacy", "--github-actions", "--sarif",
 		"--no-verification", "--no-no-verification", "--verifier", "--custom-verifiers-only", "--fail",
-		"--no-update"},
+		"--no-update", "--allow-verification-overlap", "--no-allow-verification-overlap"},
 }
 
 var refRe = regexp.MustCompile(regexp.QuoteMeta(Placeholder) + `/([A-Za-z0-9._-]+)`)

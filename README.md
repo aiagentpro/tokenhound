@@ -149,9 +149,10 @@ mode on `build/corpus/tree` and git mode on `build/corpus/repo`:
 - gitleaks: `dir` and `git`, `--redact`; once with the default config and once
   with the tuned config in `configs/gitleaks-tuned.args` (and
   `configs/gitleaks-tuned.toml`).
-- TruffleHog: `filesystem` and `git file://`, `--no-verification`; once with the
-  default results and once with the tuned config in
-  `configs/trufflehog-tuned.args`.
+- TruffleHog: `filesystem` and `git file://`, `--no-verification`
+  `--allow-verification-overlap` (without it TruffleHog's results vary from run to
+  run; see METHOD.md); once with the default results and once with the tuned
+  config in `configs/trufflehog-tuned.args`.
 
 Tuned configs follow each tool's own documentation (each file cites it) and are
 appended to the default invocation; flags the harness relies on (output,

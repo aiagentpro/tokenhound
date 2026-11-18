@@ -78,7 +78,7 @@ TP / FP / FN per category. Duplicates (further findings on an already found key)
 | TruffleHog | `3.99.9` | `trufflehog 3.99.9` | `trufflesecurity/trufflehog:3.99.9@sha256:2ec535840f860aa27f11fee20222fb790326ecd66325c96bd49d02ec6af46eca` |
 
 - gitleaks tuned config ([configs/gitleaks-tuned.args](configs/gitleaks-tuned.args), [configs/gitleaks-tuned.toml](configs/gitleaks-tuned.toml), SHA-256 `b0bc0d961591cb626c6894ef11f0e9c07c810fc37d612915f62a404068b27c03`): `--config={configs}/gitleaks-tuned.toml --max-decode-depth=10 --max-archive-depth=10 --ignore-gitleaks-allow`
-- TruffleHog tuned config ([configs/trufflehog-tuned.args](configs/trufflehog-tuned.args), SHA-256 `9737f8d83b72dd3aced26b1de1cf3ba7ed9ba13a9719e0922d43df9f9cf23ed7`): `--results=verified,unknown,unverified,filtered_unverified --allow-verification-overlap --max-decode-depth=10 --archive-max-depth=10`
+- TruffleHog tuned config ([configs/trufflehog-tuned.args](configs/trufflehog-tuned.args), SHA-256 `1179869ad15da8a35572fe2b32555ed245da74a49be7b76a764da325e48aecbe`): `--results=verified,unknown,unverified,filtered_unverified --max-decode-depth=10 --archive-max-depth=10`
 
 The default rows run each competitor exactly as shipped; the tuned rows add the committed config, which follows the tool's own documentation for the widest coverage within `--network none`.
 

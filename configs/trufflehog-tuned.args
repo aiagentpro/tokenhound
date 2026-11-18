@@ -9,13 +9,14 @@
 #     and filtered_unverified ("unverified but would have been filtered out");
 #     the default leaves out filtered_unverified, the tuned config asks for all
 #     four.
-#   - --allow-verification-overlap: report and keep results that more than one
-#     detector matched.
 #   - --max-decode-depth and --archive-max-depth: deeper iterative decoding and
 #     archive traversal than the defaults.
 #
 # Verification stays off (--no-verification is set by the harness): the
-# containers have no network, so no tuned config can verify a key.
+# containers have no network, so no tuned config can verify a key. The harness
+# also sets --allow-verification-overlap on every TruffleHog run, default
+# included, because without it TruffleHog's results are not reproducible (see
+# METHOD.md, Tools and configs).
 #
 # Not tuned: custom regex detectors (--config). Writing them for the providers
 # TruffleHog has no detector for would mean the benchmark author writing them
@@ -24,6 +25,5 @@
 #
 # One argument per line.
 --results=verified,unknown,unverified,filtered_unverified
---allow-verification-overlap
 --max-decode-depth=10
 --archive-max-depth=10

@@ -160,7 +160,7 @@ jobs:
           new-only: true      # fail only on keys that are not in the baseline
 ```
 
-프로덕션에서는 두 액션 모두 커밋 SHA로 고정하세요. 입력과 출력은 [packaging/github-action](../../packaging/github-action/README.md)에서 확인할 수 있습니다. 다른 CI 시스템에서는 `tokenhound scan --format sarif` 또는 `--format json`을 실행하고 종료 코드를 사용하면 됩니다.
+프로덕션에서는 두 액션 모두 커밋 SHA로 고정하세요. 입력과 출력은 [dist/github-action](../../dist/github-action/README.md)에서 확인할 수 있습니다. 다른 CI 시스템에서는 `tokenhound scan --format sarif` 또는 `--format json`을 실행하고 종료 코드를 사용하면 됩니다.
 
 <a id="hooks"></a>
 ### 훅

@@ -125,7 +125,7 @@ image pulls ship. The build never dials, for any purpose.
   `go tool nm` must not list the sentinel symbol (when the binary has a symbol table),
   and the bytes must not hold the sentinel string (which survives `-s -w`). Each
   failure names the binary.
-- It runs on `dist/` in the release `goreleaser` job before any upload, in the CI
+- It runs on `bin/release/` in the release `goreleaser` job before any upload, in the CI
   `snapshot` job and in `make release-check` (`make no-benchmark-tag` after
   `make snapshot`).
 - `scripts/no-benchmark-tag-selftest.sh` (CI `workflow lint`, `make ci`) builds a

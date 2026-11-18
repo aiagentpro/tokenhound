@@ -11,7 +11,7 @@ import (
 	"testing"
 )
 
-var repoTemplate = filepath.Join("..", "..", "packaging", "scoop", "tokenhound.json.tmpl")
+var repoTemplate = filepath.Join("..", "..", "dist", "scoop", "tokenhound.json.tmpl")
 
 func digest(s string) string {
 	sum := sha256.Sum256([]byte(s))

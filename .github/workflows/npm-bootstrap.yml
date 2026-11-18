@@ -35,7 +35,7 @@ jobs:
         with:
           node-version: ${{ env.NODE_VERSION }}
           registry-url: https://registry.npmjs.org
-      # The pin lives in packaging/npm/package.json so Dependabot updates it.
+      # The pin lives in dist/npm/package.json so Dependabot updates it.
       - name: Upgrade npm
         run: |
           npm_version=$(sh scripts/tool-pins.sh npm)
@@ -49,4 +49,4 @@ jobs:
             echo "secret NPM_BOOTSTRAP_TOKEN is not set; see docs/releasing.md" >&2
             exit 1
           fi
-          node packaging/npm/publish.mjs bootstrap --work bin/npm-bootstrap
+          node dist/npm/publish.mjs bootstrap --work bin/npm-bootstrap

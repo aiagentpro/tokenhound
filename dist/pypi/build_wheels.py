@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the eight TokenHound PyPI wheels from a release's archives (AD-17).
 
-    python3 packaging/pypi/build_wheels.py --dist <dir> --archive-version X.Y.Z \
+    python3 dist/pypi/build_wheels.py --dist <dir> --archive-version X.Y.Z \
         [--version X.Y.Z] --out <dir>
 
 <dir> from --dist holds the GoReleaser archives tokenhound_<archive-version>_<os>_<arch>

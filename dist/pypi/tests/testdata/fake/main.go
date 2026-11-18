@@ -1,5 +1,5 @@
 // Command fake stands in for the native tokenhound binary in the PyPI launcher tests
-// (packaging/pypi/tests/test_main.py). It lives under testdata so `go build ./...`,
+// (dist/pypi/tests/test_main.py). It lives under testdata so `go build ./...`,
 // vet and lint skip it; the tests build it with `go build -o <dir>/tokenhound[.exe]`.
 //
 // Commands (the first argument):

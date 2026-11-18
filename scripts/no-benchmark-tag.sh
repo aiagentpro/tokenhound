@@ -4,7 +4,7 @@
 # ground truth instead of the providers. A release must never ship one.
 #
 # It checks every file named tokenhound or tokenhound.exe under <dir> and, when
-# <dir>/checksums.txt exists (a GoReleaser dist/), the binary inside every .tar.gz and
+# <dir>/checksums.txt exists (a GoReleaser bin/release/), the binary inside every .tar.gz and
 # .zip archive it lists: exactly 6 archived binaries must be checked, and archives
 # without a checksums.txt fail. For each binary:
 #   - `go version -m`: the binary has Go build info and its build tags hold no

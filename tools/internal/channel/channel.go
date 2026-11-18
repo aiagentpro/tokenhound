@@ -25,7 +25,7 @@ const ReleaseBase = "https://github.com/aiagentpro/tokenhound/releases/download"
 const Project = "tokenhound"
 
 // Metadata both channels must carry; .goreleaser.yaml (homebrew_casks) and
-// packaging/scoop/tokenhound.json.tmpl hold the same values.
+// dist/scoop/tokenhound.json.tmpl hold the same values.
 const (
 	Description = "Find the AI keys your coding agents have spread and see which are live"
 	Homepage    = "https://github.com/aiagentpro/tokenhound"
@@ -100,7 +100,7 @@ type Target struct {
 	Hash string
 }
 
-// ScoopData is what packaging/scoop/tokenhound.json.tmpl receives.
+// ScoopData is what dist/scoop/tokenhound.json.tmpl receives.
 type ScoopData struct {
 	Version string
 	AMD64   Target

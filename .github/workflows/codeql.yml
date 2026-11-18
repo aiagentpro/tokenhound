@@ -30,10 +30,10 @@ jobs:
           # The Go module, built with autobuild.
           - language: go
             build-mode: autobuild
-          # The npm launcher and packaging scripts (packaging/npm); nothing to build.
+          # The npm launcher and packaging scripts (dist/npm); nothing to build.
           - language: javascript-typescript
             build-mode: none
-          # The PyPI wheel builder and launcher shim (packaging/pypi); nothing to build.
+          # The PyPI wheel builder and launcher shim (dist/pypi); nothing to build.
           - language: python
             build-mode: none
     steps:

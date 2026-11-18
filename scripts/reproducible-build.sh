@@ -2,7 +2,7 @@
 # Reproducible-build check for the six release binaries (AD-17).
 #
 #   sh scripts/reproducible-build.sh digests <out>     write "sha256  target/binary" for
-#                                                      every dist/*/tokenhound* binary
+#                                                      every bin/release/*/tokenhound* binary
 #   sh scripts/reproducible-build.sh compare <a> <b>   fail naming every target whose
 #                                                      digest differs or is missing
 #   sh scripts/reproducible-build.sh local             build twice with goreleaser and
@@ -26,10 +26,10 @@ sha256() {
 
 digests() {
 	out=$1
-	(cd dist && sha256 */tokenhound*) | LC_ALL=C sort -k2 >"$out"
+	(cd bin/release && sha256 */tokenhound*) | LC_ALL=C sort -k2 >"$out"
 	n=$(wc -l <"$out" | tr -d ' ')
 	if [ "$n" -ne "$WANT" ]; then
-		echo "reproducible-build: dist/ holds $n binaries, want $WANT" >&2
+		echo "reproducible-build: bin/release/ holds $n binaries, want $WANT" >&2
 		exit 1
 	fi
 }

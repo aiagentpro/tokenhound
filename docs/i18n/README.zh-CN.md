@@ -160,7 +160,7 @@ jobs:
           new-only: true      # fail only on keys that are not in the baseline
 ```
 
-在生产环境中请用 commit SHA 固定这两个 action。输入与输出说明见 [packaging/github-action](../../packaging/github-action/README.md)。其他 CI 系统可以运行 `tokenhound scan --format sarif` 或 `--format json`，并根据退出码判断结果。
+在生产环境中请用 commit SHA 固定这两个 action。输入与输出说明见 [dist/github-action](../../dist/github-action/README.md)。其他 CI 系统可以运行 `tokenhound scan --format sarif` 或 `--format json`，并根据退出码判断结果。
 
 <a id="hooks"></a>
 ### Hooks

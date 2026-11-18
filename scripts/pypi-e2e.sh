@@ -3,7 +3,7 @@
 #
 #   sh scripts/pypi-e2e.sh [dist-dir]       (make pypi-install-test)
 #
-# Builds the eight wheels from a GoReleaser dist/ (default: dist, from `make snapshot`
+# Builds the eight wheels from a GoReleaser bin/release/ (default: bin/release, from `make snapshot`
 # or `goreleaser release --snapshot --clean --skip=publish,sign`) and checks that a
 # second build is byte-identical, then runs the pinned `twine check --strict` and
 # `check-wheel-contents` on them. In a fresh venv it installs this host's wheel with
@@ -17,7 +17,7 @@
 # Exit codes: 0 pass, 1 a check failed, 2 usage error or missing tools.
 set -eu
 
-# Pins come from packaging/pypi/requirements-tools.txt through scripts/tool-pins.sh
+# Pins come from dist/pypi/requirements-tools.txt through scripts/tool-pins.sh
 # (updated by Dependabot, also read by release.yml); TWINE_VERSION and
 # CHECK_WHEEL_CONTENTS_VERSION override them.
 pins="$(cd "$(dirname "$0")" && pwd)/tool-pins.sh"
@@ -30,7 +30,7 @@ fi
 
 # A relative dist-dir is taken from the caller's directory; everything else runs
 # from the repository root.
-dist=${1:-dist}
+dist=${1:-bin/release}
 case $dist in
 /*) ;;
 *) dist=$(pwd)/$dist ;;
@@ -71,8 +71,8 @@ export SOURCE_DATE_EPOCH
 echo "pypi-e2e: archive version $archive_version, wheel version $version"
 
 rm -rf "$out" "$out-again"
-"$PYTHON" packaging/pypi/build_wheels.py --dist "$dist" --archive-version "$archive_version" --version "$version" --out "$out"
-"$PYTHON" packaging/pypi/build_wheels.py --dist "$dist" --archive-version "$archive_version" --version "$version" --out "$out-again" >/dev/null
+"$PYTHON" dist/pypi/build_wheels.py --dist "$dist" --archive-version "$archive_version" --version "$version" --out "$out"
+"$PYTHON" dist/pypi/build_wheels.py --dist "$dist" --archive-version "$archive_version" --version "$version" --out "$out-again" >/dev/null
 names=$(cd "$out" && ls)
 names_again=$(cd "$out-again" && ls)
 [ "$names" = "$names_again" ] || fail "the two builds wrote different files"

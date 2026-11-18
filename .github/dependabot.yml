@@ -25,9 +25,9 @@ updates:
     commit-message:
       prefix: chore
       include: scope
-  # packaging/npm/package.json pins the npm CLI the npm-publish job installs.
+  # dist/npm/package.json pins the npm CLI the npm-publish job installs.
   - package-ecosystem: npm
-    directory: /packaging/npm
+    directory: /dist/npm
     target-branch: dev
     schedule:
       interval: weekly
@@ -37,9 +37,9 @@ updates:
     commit-message:
       prefix: chore
       include: scope
-  # packaging/pypi/requirements-tools.txt pins twine and check-wheel-contents.
+  # dist/pypi/requirements-tools.txt pins twine and check-wheel-contents.
   - package-ecosystem: pip
-    directory: /packaging/pypi
+    directory: /dist/pypi
     target-branch: dev
     schedule:
       interval: weekly

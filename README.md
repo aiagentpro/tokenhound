@@ -190,7 +190,7 @@ jobs:
 ```
 
 Pin both actions by commit SHA in production. Inputs and outputs:
-[packaging/github-action](packaging/github-action/README.md). Other CI systems run
+[dist/github-action](dist/github-action/README.md). Other CI systems run
 `tokenhound scan --format sarif` or `--format json` and use the exit code.
 
 ### Hooks

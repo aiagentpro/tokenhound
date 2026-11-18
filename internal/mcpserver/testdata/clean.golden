@@ -1,0 +1,121 @@
+=== scan (error: false)
+--- text
+No AI keys found in 1 file. Grade A.
+--- structured
+{
+  "baselined": 0,
+  "dead": 0,
+  "dollars_at_risk_per_day": 0,
+  "findings": [],
+  "grade": "A",
+  "grade_reasons": [
+    "clean: In repo repo: No findings."
+  ],
+  "headline": "No AI keys found in 1 file. Grade A.",
+  "live": 0,
+  "partial": false,
+  "suppressed": 0,
+  "unverified": 0,
+  "warnings": []
+}
+=== verify_status (error: false)
+--- text
+No AI keys found in 1 file. Grade A.
+--- structured
+{
+  "findings": []
+}
+=== report json (error: false)
+--- text
+{
+  "meta": {
+    "schema_version": 1,
+    "tool_version": "1.2.3",
+    "registry_snapshot": "2026.11.17",
+    "generated_at": "1970-01-01T00:00:00Z",
+    "duration_ms": 0,
+    "files_scanned": 1,
+    "verification": "on"
+  },
+  "targets": [
+    {
+      "kind": "repo",
+      "id": "repo",
+      "visibility": "unknown"
+    }
+  ],
+  "providers": {},
+  "detectors": {},
+  "findings": [],
+  "warnings": [],
+  "grades": [
+    {
+      "target": {
+        "kind": "repo",
+        "id": "repo",
+        "visibility": "unknown"
+      },
+      "grade": "A",
+      "reasons": [
+        "clean: No findings."
+      ]
+    }
+  ],
+  "grade": "A",
+  "grade_reasons": [
+    "clean: In repo repo: No findings."
+  ]
+}
+--- structured
+{
+  "bytes": 701,
+  "format": "json",
+  "mime_type": "application/json"
+}
+=== report sarif (error: false)
+--- text
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "TokenHound",
+          "version": "1.2.3",
+          "informationUri": "https://github.com/aiagentpro/tokenhound",
+          "rules": []
+        }
+      },
+      "automationDetails": {
+        "id": "tokenhound/repo/repo/"
+      },
+      "results": []
+    }
+  ]
+}
+--- structured
+{
+  "bytes": 468,
+  "format": "sarif",
+  "mime_type": "application/sarif+json"
+}
+=== report badge (error: false)
+--- text
+<svg xmlns="http://www.w3.org/2000/svg" width="134" height="20" role="img" aria-label="tokenhound: A &#183; 0 live"><title>No AI keys found in 1 file. Grade A.</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="134" height="20" rx="4" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="75" height="20" fill="#555"/><rect x="75" width="59" height="20" fill="#2EA043"/><rect width="134" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110"><text aria-hidden="true" x="375" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="650">tokenhound</text><text x="375" y="140" transform="scale(.1)" fill="#fff" textLength="650">tokenhound</text><text aria-hidden="true" x="1045" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="490">A &#183; 0 live</text><text x="1045" y="140" transform="scale(.1)" fill="#fff" textLength="490">A &#183; 0 live</text></g></svg>
+--- structured
+{
+  "bytes": 1162,
+  "format": "badge",
+  "mime_type": "image/svg+xml"
+}
+=== report card (error: false)
+--- image image/png
+--- text
+0 live keys, $0 a day at risk, grade A
+--- structured
+{
+  "bytes": 52175,
+  "format": "card",
+  "mime_type": "image/png"
+}

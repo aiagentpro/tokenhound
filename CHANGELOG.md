@@ -249,6 +249,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   registered format, the terminal modes, `report --from`, `fix`, the baseline file and
   the debug log over the full generated corpus with the shared `tools/testkeys/leakcheck`
   checker (raw, JSON-escaped, URL-encoded and base64 forms).
+- `tokenhound mcp`: a stdio Model Context Protocol server (official Go SDK v1.8.0) with
+  exactly four tools, `scan`, `verify_status`, `fix_plan` and `report` (json, sarif,
+  badge, card as a PNG image), each with JSON input and output schemas. Results carry
+  only redacted keys, locations, ids, counts and dollars; scans stay inside the
+  client's roots (or the working directory); the last Report of each session lives in
+  memory only; a second concurrent scan returns `scan_in_progress` and a cancelled scan
+  keeps the previous results. `--config` and `--no-verify` apply to every scan. Install
+  snippets for Claude Code, Codex, Cursor, Claude Desktop and VS Code are in
+  `docs/mcp.md`; `server.json` is the MCP registry manifest. `make leak-test` covers
+  every tool output, progress notification and the debug log (`TestLeakMCP`).
 
 ### Changed
 

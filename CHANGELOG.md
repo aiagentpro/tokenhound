@@ -551,6 +551,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   does, and every other block or prevent claim says "live and high-confidence keys".
 - The distribution channel sources moved from `packaging/` to `dist/` (npm, PyPI, Scoop,
   the GitHub Action). GoReleaser now writes its build output to `bin/release/`.
+- The GitHub Action is used by path from this repository,
+  `uses: aiagentpro/tokenhound/dist/github-action@vX.Y.Z` (or a commit SHA), instead of
+  a separate `aiagentpro/tokenhound-action` repository. There is no moving `@v1` tag
+  and no Marketplace listing. Its self-test moved from the nested
+  `dist/github-action/.github/workflows/test.yml` to the `action-selftest` job of
+  `.github/workflows/ci.yml` (`uses: ./dist/github-action`), and `communitycheck`
+  requires the example workflow to pin the path to a release tag or a commit SHA.
 - The public Go packages moved under `pkg/`: the library is now imported as
   `github.com/aiagentpro/tokenhound/pkg/tokenhound` (still package `tokenhound`), and
   `model`, `report` and `config` as `pkg/model`, `pkg/report` and `pkg/config`. No Go

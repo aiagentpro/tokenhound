@@ -106,6 +106,93 @@ are annotated git tags only, with no GitHub Release and no artefacts, and the
 manifest starts at `0.3.0` so release-please never proposes one of those versions
 again. The launch release is cut with a `Release-As: 1.0.0` footer.
 
+## Release gates
+
+`.github/workflows/release-gates.yml` runs on every release-please pull request
+(head branch `release-please--*`) and blocks its merge, so no tag is created, until
+every v1.0 gate passes (Story 4.18, NFR11). It checks out the pull request head (the
+release commit); each gate job records what it measured with
+`go run ./tools/gates run -gate <name> -o metrics -- <command>`, and the
+`release-gates` job evaluates everything with `go run ./tools/gates evaluate`. The
+thresholds are in `tools/gates`, whose tests feed metric files just above and just
+below each one. The job uploads `gates-summary.json` (gate, status, measured value,
+threshold), writes the same table to the job summary, and fails with one line per
+failing gate: `release gate <gate> failed: measured <value>, threshold <threshold>`.
+
+| Gate | Passes when |
+| --- | --- |
+| `benchmark:reproduce`, `benchmark:precision_verified`, `benchmark:recall` | `make -C benchmark reproduce` regenerates the corpus from a clean checkout and matches the published summary, `precision_verified >= 0.95`, and TokenHound's recall is at least the recall of the gitleaks and TruffleHog union. Until `benchmark/` is in the repository (Story 4.22) the gate is `pending: benchmark not in repo yet`, which fails it. |
+| `coverage:<package>` | Each core package has at least 85% statement coverage, compared as `go test` reports it (one decimal: 85.0 passes, 84.9 fails): `tools/covercore` (the public `pkg/report` and `pkg/config` packages, `internal/{engine,decode,detect,suppress,verify,enrich,grade,fixplan,secret,netx,registry,gitx,candidate,warnx}` and the rest of its list) and `scripts/cover-library.sh` for the root library package. A listed package that was not measured fails. |
+| `scorecard` | Always: the OpenSSF Scorecard score from the Scorecard API is recorded, or `unavailable`. The 8.0 threshold is Story 5.16. |
+| `leak-test` | The AD-3 leak test (`make leak-test`) passes. |
+| `dash-lint` | `go run ./tools/dashlint` passes. |
+| `no-benchmark-tag` | No binary of a snapshot build of the release commit is a benchmark build. |
+| `reproducible-build` | Two independent builds of the release commit give identical binaries. |
+| `golden-inventory` | Every provider pattern has a line in `internal/registry/testdata/detect.golden` and every surface appears in an `internal/engine/testdata/surfaces-*.golden`. |
+| `golden-inventory:e2e-ubuntu`, `-macos`, `-windows` | `go test ./...` (unit, black-box and end-to-end suites) passed on that OS for the release commit. |
+
+A gate whose job did not run or did not record a result fails (`not measured`), and a
+record from another commit fails (`gates evaluate` requires `-commit`). Making `release-gates` a required check is a
+maintainer setting ([security setup](security-setup.md), section 3). The release PR
+only triggers it when release-please runs with `RELEASE_PLEASE_TOKEN` (see Maintainer
+setup); otherwise start it by hand (close and reopen the PR). Every other pull request
+into `main` skips the workflow's jobs, which a required check counts as passing.
+
+## Post-publish install check
+
+`.github/workflows/post-publish.yml` runs when the Release workflow finishes on
+`main` and that run's commit carries a `v*` tag (also when the run failed, so a
+partly published release is checked), daily as a retry over every open post-publish
+issue (each version in one run), and by hand for one version (`workflow_dispatch`,
+input `version`; a manual run ignores the 7-day window and an earlier final state). For each v1.0 row
+of `docs/data/install-matrix.yaml` it installs exactly `X.Y.Z` on every listed runner
+(linux on `ubuntu-latest` and `ubuntu-24.04-arm`, macOS on `macos-latest` (arm64) and
+`macos-15-intel`, Windows on `windows-latest` and `windows-11-arm`, where the row lists
+that OS and arch) with `scripts/post-publish-install.sh`:
+
+| Channel | Method |
+| --- | --- |
+| npm | `npx --yes tokenhound@X.Y.Z` |
+| PyPI | `uvx --from tokenhound==X.Y.Z tokenhound` and `pipx run --spec tokenhound==X.Y.Z tokenhound` |
+| Homebrew | `brew install aiagentpro/tap/tokenhound` once the tap's cask is at `X.Y.Z` |
+| Scoop | `scoop install aiagentpro/tokenhound` once the bucket's manifest is at `X.Y.Z` |
+| Docker | `docker run ghcr.io/aiagentpro/tokenhound:X.Y.Z` (linux amd64 and arm64) |
+| Go | `go install github.com/aiagentpro/tokenhound/cmd/tokenhound@vX.Y.Z` |
+| GitHub Action | `uses: ./dist/github-action` from the release tag checkout (the Action as users reference it, `aiagentpro/tokenhound/dist/github-action@vX.Y.Z`) with `version: X.Y.Z`; it verifies the release with cosign and sha256, and its installed binary is checked |
+| Binaries | the release archive, after `cosign verify-blob` of `checksums.txt` against the release workflow identity and the archive's sha256 (`gh attestation verify` joins in Story 5.16) |
+
+Each install then runs `tokenhound version --format json`, which must report `X.Y.Z`
+and the registry snapshot the tag embeds, and
+`scan <fixture> --history --no-verify --include-test-keys --format json` over a
+fixture repository generated at run time (`go run ./tools/gates fixture`: an AD-16
+test key committed by a fixed author at a fixed date, then removed). The scan must
+exit 0 with exactly that key, on a commit location with the planted commit, author
+and date, and no output may hold more of the key than its redacted form.
+
+Pending rules:
+
+- A row whose channel has not caught up is `pending`: npm, PyPI or the Go module proxy
+  without the version, or a tap or bucket still at an older version. A pending row is never marked passed; only a real install that
+  passes the version and scan checks is `pass`.
+- Any row that is not `pass` opens or updates one issue labelled `release-blocker`,
+  titled `Post-publish install check: vX.Y.Z`, with a table of channel, method, OS,
+  arch, runner, status, failing step (`probe`, `install`, `verify`, `version`,
+  `history-scan`, or `job` when a leg did not finish) and reason. The same table is in
+  the run's job summary. The issue body carries the state of every row.
+- The daily run reads every open post-publish issue and retries, per version, only
+  the rows that have not passed, for up to 7 days after that release was published.
+  After that, a row still pending is a failure and retries stop; the issue stays open
+  until a maintainer resolves it (fix forward with a new release, or run the workflow
+  by hand for that version once the channel is fixed: a manual run retries the rows
+  that have not passed whatever their age).
+- When every row has passed, the issue is updated and closed.
+- An open post-publish `release-blocker` issue blocks the launch announcement.
+
+`make workflow-check` and the CI `workflow lint` job run
+`scripts/post-publish-install-selftest.sh`, which drives the script with fake channel
+tools through pass, pending and fail rows for every method and then a real binary
+built from the checkout.
+
 ## Release tag signatures
 
 release-please creates the release tag through the GitHub API as a lightweight tag on
@@ -600,3 +687,6 @@ Pull request CI and `make ci` run these on every change:
   `goreleaser release --snapshot --clean --skip=publish,sign,sbom` and a third
   compares the sha256 of all six binaries, naming any target that differs
   (`make release-check` does the same locally).
+- On the release PR itself, the release gates run as well ([Release gates](#release-gates)),
+  and after the release the post-publish install check
+  ([Post-publish install check](#post-publish-install-check)).

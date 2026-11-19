@@ -1,0 +1,21 @@
+# Recording parameters of the launch video (docs/launch/video-script.md). The only
+# numbers here are recording parameters; benchmark numbers come from
+# docs/benchmark/results.json. tools/launchrender checks that the shots run back to
+# back from the start to length_seconds.
+length_seconds: 30
+terminal:
+  cols: 100
+  rows: 30
+shots:
+  scan:
+    start: 0
+    end: 5
+  allowlist:
+    start: 5
+    end: 15
+  fix:
+    start: 15
+    end: 22
+  hook:
+    start: 22
+    end: 30

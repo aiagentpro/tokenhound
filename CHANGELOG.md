@@ -507,6 +507,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The MCP server now writes every JSON-RPC error response as a fixed line without
   data: errors the SDK builds itself (an unknown method, a malformed request, an
   unknown prompt or resource) used to echo the method name or a parameter.
+- Release gates and post-publish install checks (Story 4.18).
+  `.github/workflows/release-gates.yml` runs on release-please pull requests and fails
+  naming the gate, the measured value and the threshold unless every v1.0 gate passes:
+  the benchmark reproduced from a clean checkout with `precision_verified >= 0.95` and
+  TokenHound recall at or above the gitleaks and TruffleHog union (pending until
+  `benchmark/` is in the repository), at least 85% coverage on each core package,
+  the OpenSSF Scorecard score (recorded only), the AD-3 leak test, the dash lint,
+  `no-benchmark-tag`, the reproducible build, and the golden inventory (every provider
+  pattern and surface has a golden; `go test ./...` passed on ubuntu, macos and
+  windows for the release commit). It uploads `gates-summary.json`; making it a
+  required check is in `docs/security-setup.md`. `.github/workflows/post-publish.yml`
+  runs after a release, daily as a retry and by hand: it installs exactly the release
+  from every v1.0 row of the new `docs/data/install-matrix.yaml` on each listed runner
+  (npm `npx`, PyPI `uvx` and `pipx run`, Homebrew, Scoop, Docker, `go install`, the
+  GitHub Action from `dist/github-action` at the release tag and the `cosign verify-blob`-checked download), runs `version` and a
+  fixture history scan, marks a channel that has not caught up `pending` (never
+  passed), retries it daily for up to 7 days, and opens or updates a `release-blocker`
+  issue and the job summary table. The logic is the new `tools/gates`
+  (`run`, `evaluate`, `plan`, `report`, `fixture`, `check-version`, `check-scan`)
+  with threshold edge tests; each install is `scripts/post-publish-install.sh`, with a
+  self-test on fake channel tools (`scripts/post-publish-install-selftest.sh`, in
+  `make workflow-check`). `tools/covercore` also gates `pkg/report`,
+  `internal/fixplan`, `internal/candidate` and `internal/warnx` and gains `-json`;
+  `scripts/cover-library.sh` can write its total (`COVER_TOTAL_OUT`); the dotenv
+  surface gets a golden (`surfaces-project.golden`); `tools/workflowcheck` allows
+  no write scope in `release-gates.yml` and only `issues: write` in
+  `post-publish.yml`.
 - Generated and checked README (Story 4.16): `make readme-gen` (`tools/readmegen`)
   regenerates the badge row (a fixed list plus `docs/data/badges.yaml`; a badge whose
   status is `pending` is not shown, so the OpenSSF Scorecard badge is hidden until its
@@ -543,6 +570,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   secrets, UUID API keys and other keys that only share a prefix (Stripe `sk_live_`,
   `sk-ant-oat01-`, `sk-None-`, proxy `sk-` keys) are still found. Provider detectors
   are unchanged. See `docs/detection.md`.
+- Launch artefacts (Story 4.17), drafts only, under `docs/launch/`: the benchmark
+  write-up, "What your coding agent remembers" (`tools/genremembers`, generated from
+  the surface registry: files per OS, format, fields that can hold keys and the
+  registry note of every agent surface), the launch video shot list and recording
+  checklist, and post drafts for Show HN, X, LinkedIn, dev.to, emails to TLDR Sec,
+  TLDR AI, Latent Space and Changelog, and pull request texts for awesome-security,
+  awesome-devsecops, awesome-claude-code and MCP server lists. `make launch-render`
+  (`tools/launchrender`) renders them from `docs/launch/templates/`, where every
+  number is a placeholder read from `docs/benchmark/results.json`, the registry or
+  the share card (the video recording parameters in `templates/video.yaml` are
+  readable only by the video script, and that file accepts only those keys), and
+  renders the share card `docs/launch/share-card.png` (totals only, no repository
+  name, labelled "Demo scan, generated test keys"; its alt text, starting "Demo:",
+  is in every draft) from the demo fixture scan: the README demo sandbox seeded with
+  generated test keys and scanned by a benchmark build. Rendering exits 2 naming the
+  template when `results.json` no longer supports a comparison its prose states
+  (TokenHound's precision below TruffleHog's, more false alarms, recall at or above
+  the combined recall, an identical gitleaks tuned row). `make launch-check`, part
+  of `make ci` and the CI `workflow lint` job, fails on drift, on a literal number
+  in launch prose no placeholder produced (dates, versions, list numbering, code and
+  URLs excepted, except that a percentage, dollar amount or multiplier in code in a
+  post or the write-up still fails), on a block, prevent, stop, deny or protect
+  claim without the policy's "live and high-confidence keys" or an absolute claim
+  such as "stops every leak" (a negation counts only when it governs the verb), on a
+  key-shaped string, a dash, an emoji or other non-ASCII text, and on a draft that
+  does not lead with numbers, does not state the benchmark's bias in the paragraph
+  of its first cited result or the next one, lacks the share card alt text, or
+  names an event or a launch date. The README hook-claims and leak checks moved to
+  `tools/mdcheck`, shared by `tools/readmegen` and `tools/launchrender`, with a
+  stricter split: a numbered list item is now its own unit, as bulleted items were,
+  so a claim in one is reported on its own line.
 - Benchmark republished at a new seed (Story 4.21): the agent leak benchmark ran
   again on 2026-11-19 at seed 20261119, which the generic rules were never tested
   against, with TokenHound pinned to the commit carrying them. TokenHound

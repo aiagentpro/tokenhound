@@ -444,6 +444,8 @@ jobs:
         run: sh scripts/tool-pins-selftest.sh
       - name: Container image context, tags and smoke checks self-test (fake docker)
         run: sh scripts/docker-smoke-selftest.sh
+      - name: Post-publish install script self-test (fake channel tools, pass, pending and fail legs)
+        run: sh scripts/post-publish-install-selftest.sh
       - name: no-benchmark-tag self-test (a benchmark binary fails the check)
         run: sh scripts/no-benchmark-tag-selftest.sh
       - name: Every test, job, lint rule and file the threat model cites exists
@@ -456,6 +458,8 @@ jobs:
         run: go run ./tools/linkcheck
       - name: Demo sandbox script seeds keys from env and prints none (demo-env self-test)
         run: sh scripts/demo-env-selftest.sh
+      - name: Launch files rendered from results.json and the registry; no unsourced number, overclaim, dash or key (launch-check)
+        run: make launch-check
 
   community:
     name: community files

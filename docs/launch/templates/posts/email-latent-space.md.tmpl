@@ -1,0 +1,25 @@
+<!-- Draft only: the maintainer posts it and adds any date at posting time. Edit this template, then run make launch-render. -->
+
+# Email draft: Latent Space
+
+**To:** Latent Space (the editors' contact address on their site)
+**Subject:** TokenHound: {{bench.results.tokenhound.default.overall.recall|pct}} recall on AI keys in coding agent files, open benchmark
+
+{{bench.results.tokenhound.default.overall.recall|pct}} recall on {{bench.counts.keys}} planted AI keys, against {{bench.union_recall.value|pct}} for gitleaks and TruffleHog combined, and {{bench.results.tokenhound.default.categories.agent-surface.tp}} of {{bench.counts.categories.agent-surface}} keys found in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall.
+
+A short pitch for a segment or a link: what coding agents remember. Claude Code's "don't ask again" allowlist stores whole commands, keys included, and MCP configs and transcripts keep keys too. TokenHound is an open source scanner that reads those agent files, verifies which keys are live and shows what each could cost per day.
+
+TokenHound's precision is {{bench.results.tokenhound.default.overall.precision|pct}}, below TruffleHog's {{bench.results.trufflehog.default.overall.precision|pct}}: it raises more false alarms ({{bench.results.tokenhound.default.overall.fp}} against {{bench.results.trufflehog.default.overall.fp}}). Method: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md. Raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/{{bench.run_date}}/summary.json.
+
+The Claude Code hook blocks live and high-confidence keys in Bash commands, file writes, edits and MCP calls before they run, and keeps a blocked command out of the "don't ask again" allowlist. It does not see keys pasted into a prompt or keys the agent reads into its context.
+
+Repository: https://github.com/aiagentpro/tokenhound. One command to try it: `npx tokenhound`.
+
+![{{card.alt}}](../share-card.png)
+
+**Share card alt text:** {{card.alt}}
+
+(The share card is `docs/launch/share-card.png`: a demo scan on generated test keys, totals only, no repository name.)
+
+Thanks for reading,
+the TokenHound maintainer

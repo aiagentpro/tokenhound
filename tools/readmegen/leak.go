@@ -2,15 +2,13 @@ package main
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"image/gif"
 	"os"
 	"path/filepath"
-	"slices"
 	"time"
 
-	"github.com/aiagentpro/tokenhound/pkg/tokenhound"
+	"github.com/aiagentpro/tokenhound/tools/mdcheck"
 )
 
 // Demo GIF limits (UX: at most 15 seconds and under 5 MB).
@@ -19,39 +17,9 @@ const (
 	maxGIFDuration = 15 * time.Second
 )
 
-// leakCheck is the AD-3 leak check over the README and the demo tape output log: it
-// scans each with the embedded registry, verification off, test keys and inline
-// allow markers included, and reports every key-shaped match by file, line and
-// detector, never by its text. Only redacted forms such as "sk-pro...a1b2 (51)" may
-// appear, and the registry patterns never match those.
-func leakCheck(files map[string][]byte) []string {
-	names := make([]string, 0, len(files))
-	for n := range files {
-		names = append(names, n)
-	}
-	slices.Sort(names)
-	var errs []string
-	for _, n := range names {
-		res, err := tokenhound.Scan(context.Background(), tokenhound.Options{
-			Sources:         []tokenhound.Source{tokenhound.Reader(n, bytes.NewReader(files[n]))},
-			IncludeTestKeys: true,
-			NoInlineAllow:   true,
-			Deterministic:   true,
-			Verify:          tokenhound.VerifyOptions{Disabled: true},
-		})
-		if err != nil {
-			errs = append(errs, n+": leak check: the scan could not start")
-			continue
-		}
-		for f := range res.Findings {
-			for _, loc := range f.Locations {
-				errs = append(errs, fmt.Sprintf("%s:%d: key-shaped string (%s); only the redacted form may appear", n, loc.Line, f.Detector))
-			}
-		}
-	}
-	slices.Sort(errs)
-	return errs
-}
+// leakCheck is the AD-3 leak check over the README and the demo tape output log
+// (mdcheck.Leaks, shared with tools/launchrender).
+func leakCheck(files map[string][]byte) []string { return mdcheck.Leaks(files) }
 
 // leakFiles reads the files the leak check covers: README.md and, when recorded, the
 // tape output log.

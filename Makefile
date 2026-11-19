@@ -22,7 +22,7 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci community-check docs-walkthrough examples-test social-preview bench-sync bench-check cross build test test-benchmark no-benchmark-tag no-benchmark-tag-selftest lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan threat-model-check fuzz cover cover-core cover-library snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test docker-smoke tools release-tools fuzz-list fuzz-selftest readme-gen readme-check link-check demo-env-selftest
+.PHONY: help ci community-check docs-walkthrough examples-test social-preview bench-sync bench-check cross build test test-benchmark no-benchmark-tag no-benchmark-tag-selftest lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan threat-model-check fuzz cover cover-core cover-library snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test docker-smoke tools release-tools fuzz-list fuzz-selftest readme-gen readme-check link-check demo-env-selftest launch-render launch-check
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -30,7 +30,7 @@ help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-18s %s\n", $$1, $$2 }'
 
 ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
-	$(MAKE) build lint lint-selftest fuzz-selftest dash-lint cross test test-benchmark no-benchmark-tag-selftest registry-test registry-ids leak-test skill-lint self-scan threat-model-check bench-check cover-core cover-library workflow-check community-check examples-test go-install-check npm-test pypi-test readme-check link-check demo-env-selftest
+	$(MAKE) build lint lint-selftest fuzz-selftest dash-lint cross test test-benchmark no-benchmark-tag-selftest registry-test registry-ids leak-test skill-lint self-scan threat-model-check bench-check cover-core cover-library workflow-check community-check examples-test go-install-check npm-test pypi-test readme-check link-check demo-env-selftest launch-check
 	@if command -v $(GORELEASER) >/dev/null 2>&1; then $(MAKE) release-check; else echo "release-check skipped: goreleaser not found (make release-tools)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(NODE) >/dev/null 2>&1; then $(MAKE) npm-install-test; else echo "npm-install-test skipped: needs goreleaser and node (release-check leaves bin/release/ for it)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(PYTHON) >/dev/null 2>&1 && command -v uvx >/dev/null 2>&1; then $(MAKE) pypi-install-test; else echo "pypi-install-test skipped: needs goreleaser, python3 and uvx (release-check leaves bin/release/ for it)"; fi
@@ -53,6 +53,15 @@ readme-check: ## Fail on README block drift, section order, quickstart, preventi
 
 link-check: ## Fail on a broken relative link or #anchor in any tracked Markdown file (offline; external URLs are not checked)
 	$(GO) run ./tools/linkcheck
+
+launch-render: ## Render docs/launch/ (write-up, remembers post, video script, drafts, share card) from templates, results.json and the registry
+	$(GO) run ./tools/genremembers
+	GO=$(GO) $(GO) run ./tools/launchrender
+
+launch-check: ## Fail on docs/launch/ drift, an unsourced number, a claim beyond docs/hooks/policy.md, a key-shaped string, a dash or a draft rule
+	$(GO) run ./tools/genremembers -check
+	GO=$(GO) $(GO) run ./tools/launchrender -check
+	$(GO) run ./tools/dashlint $$(find docs/launch -type f -name '*.md' -o -type f -name '*.tmpl' -o -type f -name '*.yaml')
 
 demo-env-selftest: ## Prove scripts/demo-env.sh seeds the demo sandbox from env keys and prints no key (generated test keys only)
 	GO=$(GO) sh scripts/demo-env-selftest.sh

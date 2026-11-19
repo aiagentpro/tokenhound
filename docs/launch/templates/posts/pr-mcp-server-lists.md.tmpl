@@ -1,0 +1,28 @@
+<!-- Draft only: the maintainer posts it and adds any date at posting time. Edit this template, then run make launch-render. -->
+
+# Pull request draft: MCP server lists
+
+**List:** awesome-mcp-servers and the community servers list of the MCP servers repository (check each README for the current repository and contributing guide)
+**Section:** Security
+**PR title:** Add TokenHound
+**Before opening:** read the list's contributing guide and match its entry format and section.
+
+**Entry:** `[TokenHound](https://github.com/aiagentpro/tokenhound) - MCP server that scans repos and agent files for leaked AI keys and reports which are live, keys redacted.`
+
+## PR description
+
+{{bench.results.tokenhound.default.overall.recall|pct}} recall on {{bench.counts.keys}} planted AI keys, against {{bench.union_recall.value|pct}} for gitleaks and TruffleHog combined, and {{bench.results.tokenhound.default.categories.agent-surface.tp}} of {{bench.counts.categories.agent-surface}} keys found in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall.
+
+TokenHound ships an MCP server (`tokenhound mcp`) listed in the MCP registry, so an agent can scan its workspace for leaked AI keys and get redacted results with live or dead status.
+
+TokenHound's precision is {{bench.results.tokenhound.default.overall.precision|pct}}, below TruffleHog's {{bench.results.trufflehog.default.overall.precision|pct}}: it raises more false alarms ({{bench.results.tokenhound.default.overall.fp}} against {{bench.results.trufflehog.default.overall.fp}}). Method: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md. Raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/{{bench.run_date}}/summary.json.
+
+The Claude Code hook blocks live and high-confidence keys in Bash commands, file writes, edits and MCP calls before they run, and keeps a blocked command out of the "don't ask again" allowlist. It does not see keys pasted into a prompt or keys the agent reads into its context.
+
+Licence: Apache-2.0. Repository: https://github.com/aiagentpro/tokenhound.
+
+![{{card.alt}}](../share-card.png)
+
+**Share card alt text:** {{card.alt}}
+
+(The share card is `docs/launch/share-card.png`: a demo scan on generated test keys, totals only, no repository name.)

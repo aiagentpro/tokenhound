@@ -1,0 +1,19 @@
+<!-- Draft only: the maintainer posts it and adds any date at posting time. Edit this template, then run make launch-render. -->
+
+# X thread draft
+
+1. {{bench.results.tokenhound.default.overall.recall|pct}} recall on {{bench.counts.keys}} planted AI keys vs {{bench.union_recall.value|pct}} for gitleaks and TruffleHog combined (corpus built from TokenHound's own patterns, which favours its recall). Find leaked AI keys in repos and agent files: https://github.com/aiagentpro/tokenhound
+2. Where keys hide: Claude Code's "don't ask again" allowlist stores whole commands, MCP configs keep keys in `env`, transcripts and shell history keep what was typed. TokenHound reads {{registry.surfaces}} places keys hide (agent configs, transcripts, shell history, dotenv files).
+3. It checks which keys are live, with one read-only call per provider, and shows what each live key could cost per day. Keys are only ever shown redacted.
+4. Honest caveat: the corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall. TokenHound's precision is {{bench.results.tokenhound.default.overall.precision|pct}}, below TruffleHog's {{bench.results.trufflehog.default.overall.precision|pct}}: it raises more false alarms ({{bench.results.tokenhound.default.overall.fp}} against {{bench.results.trufflehog.default.overall.fp}}).
+5. Method and raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md
+6. The Claude Code hook blocks live and high-confidence keys in Bash commands, file writes, edits and MCP calls before they run, and keeps a blocked command out of the "don't ask again" allowlist. It does not see keys pasted into a prompt or keys the agent reads into its context.
+7. Try it: `npx tokenhound`. Then `npx tokenhound fix <finding-id>` and `npx tokenhound hook install --claude-code`.
+
+Image for the first post:
+
+![{{card.alt}}](../share-card.png)
+
+**Share card alt text:** {{card.alt}}
+
+(The share card is `docs/launch/share-card.png`: a demo scan on generated test keys, totals only, no repository name.)

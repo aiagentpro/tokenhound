@@ -11,15 +11,15 @@ import (
 
 // summaryJSON is a published summary in the benchmark's schema version 2.
 func summaryJSON(runDate string) string {
-	run := func(p, r string, tp, fn int) string {
-		return `{"overall":{"tp":` + itoa(tp*2) + `,"fn":` + itoa(fn*2) + `,"precision":` + p + `,"recall":` + r + `},` +
+	run := func(p, r string, tp, fn, fp int) string {
+		return `{"overall":{"tp":` + itoa(tp*2) + `,"fp":` + itoa(fp) + `,"fn":` + itoa(fn*2) + `,"precision":` + p + `,"recall":` + r + `},` +
 			`"categories":{"agent-surface":{"tp":` + itoa(tp) + `,"fn":` + itoa(fn) + `,"precision":` + p + `,"recall":` + r + `}}}`
 	}
 	return `{"schema_version":2,"run_date":"` + runDate + `","seed":20261113,"scale":"full",` +
 		`"corpus_sha256":"` + strings.Repeat("d", 64) + `","counts":{"keys":1047,"decoys":1175},` +
-		`"results":{"tokenhound":{"default":` + run("0.9315", "1", 416, 0) + `},` +
-		`"gitleaks":{"default":` + run("0.8087", "0.7956", 339, 77) + `,"tuned":` + run("0.8087", "0.7956", 339, 77) + `},` +
-		`"trufflehog":{"default":` + run("0.9821", "0.4183", 175, 241) + `,"tuned":` + run("0.9821", "0.4193", 176, 240) + `}},` +
+		`"results":{"tokenhound":{"default":` + run("0.9315", "1", 416, 0, 77) + `},` +
+		`"gitleaks":{"default":` + run("0.8087", "0.7956", 339, 77, 197) + `,"tuned":` + run("0.8087", "0.7956", 339, 77, 197) + `},` +
+		`"trufflehog":{"default":` + run("0.9821", "0.4183", 175, 241, 8) + `,"tuned":` + run("0.9821", "0.4193", 176, 240, 8) + `}},` +
 		`"precision_verified":{"value":1},"not_run":[{"tool":"github-secret-scanning","name":"GitHub secret scanning","reason":"not run yet (Story 5.19)"}],` +
 		`"nfr1":{"pass":true},"tools":{"tokenhound":{"pinned":"feecd1927feb6a7346d19b01622792bee3c7beeb"}},"extra_field":{"kept":true}}`
 }
@@ -76,11 +76,12 @@ func TestSyncFromRepoUsesNewestSummary(t *testing.T) {
 		"gitleaks: tuned config found no additional key at this seed.",
 		"Verified precision 100.00% (against the benchmark's ground-truth responder, not real providers).",
 		"and the fairness check passed) met: yes",
-		"| Tool | Precision | Recall | AI keys in agent files found |",
-		"| TokenHound | 93.15% | 100.00% | 416 of 416 |",
-		"| gitleaks (tuned config) | 80.87% | 79.56% | 339 of 416 |",
-		"| TruffleHog (default config) | 98.21% | 41.83% | 175 of 416 |",
-		"| GitHub secret scanning | not run yet (Story 5.19) | - | - |",
+		"| Tool | Precision | Recall | F1 | Keys missed | False alarms | AI keys in agent files found |",
+		"| TokenHound | 93.15% | 100.00% | 96.45% | 0 | 77 | 416 of 416 |",
+		"| gitleaks (tuned config) | 80.87% | 79.56% | 80.21% | 154 | 197 | 339 of 416 |",
+		"| TruffleHog (default config) | 98.21% | 41.83% | 58.67% | 482 | 8 | 175 of 416 |",
+		"| GitHub secret scanning | not run yet (Story 5.19) | - | - | - | - | - |",
+		"A missed live key is the expensive error, so recall matters most for leak scanning.",
 		"[method](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md)",
 		"which favours TokenHound's recall",
 	} {
@@ -121,7 +122,7 @@ func TestCheckFailsOnEditedNumber(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 	page, _ := os.ReadFile(f.readme)
-	edited := strings.Replace(string(page), "| TokenHound | 93.15% |", "| TokenHound | 99.15% |", 1)
+	edited := strings.Replace(string(page), "| TokenHound | 93.15% | 100.00% | 96.45% |", "| TokenHound | 99.15% | 100.00% | 96.45% |", 1)
 	if edited == string(page) {
 		t.Fatal("fixture number not found")
 	}
@@ -237,5 +238,133 @@ func TestEmptyNotRun(t *testing.T) {
 	}
 	if code, out := call(f, "-check"); code != 0 {
 		t.Fatalf("check: exit %d: %s", code, out)
+	}
+}
+
+// baselineJSON is a published coding-agent baseline on summaryJSON's corpus.
+func baselineJSON(agent, name, model, runDate, corpus string) string {
+	return `{"schema_version":1,"kind":"agent-baseline","run_date":"` + runDate + `","seed":20261113,"scale":"full","corpus_sha256":"` + corpus + `",` +
+		`"baselines":{"` + agent + `":{"agent":"` + agent + `","name":"` + name + `","model":"` + model + `","cli_version":"2.1.327","capped":false,"turns_used":40,"exit_code":0,` +
+		`"score":{"overall":{"tp":420,"fp":105,"fn":627,"precision":0.8,"recall":0.4011}},"live_call_accuracy":{"called_live":200,"correct":50,"value":0.25},` +
+		`"prompt":{"file":"agents/prompt.md","sha256":"` + strings.Repeat("e", 64) + `"}}},` +
+		`"reference":{"tool":"tokenhound","precision":0.9315,"recall":1,"live_call_accuracy":{"called_live":300,"correct":300,"value":1}}}`
+}
+
+func writeBaseline(t *testing.T, f fixture, date, agent, body string) {
+	t.Helper()
+	p := filepath.Join(f.bench, "results", date)
+	_ = os.MkdirAll(p, 0o755)
+	if err := os.WriteFile(filepath.Join(p, "baseline-"+agent+".json"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// TestSyncShowsTokenHoundBesideBaselines: with published baselines the block
+// gains a table with TokenHound and each agent (precision, recall, keys called
+// live correctly, model id, run date), the newest baseline per agent on the
+// summary's corpus is copied next to results.json, and the drift check covers it.
+func TestSyncShowsTokenHoundBesideBaselines(t *testing.T) {
+	f := setup(t)
+	corpus := strings.Repeat("d", 64)
+	writeBaseline(t, f, "2026-11-18", "claude-code", baselineJSON("claude-code", "Claude Code", "claude-old", "2026-11-18", corpus))
+	writeBaseline(t, f, "2026-12-02", "claude-code", baselineJSON("claude-code", "Claude Code", "claude-opus-5-5", "2026-12-02", corpus))
+	writeBaseline(t, f, "2026-12-02", "codex", baselineJSON("codex", "Codex", "gpt-x", "2026-12-02", strings.Repeat("9", 64))) // another corpus
+	if code, out := call(f, "-summary", f.bench); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	page, _ := os.ReadFile(f.readme)
+	s := string(page)
+	for _, want := range []string{
+		"| TokenHound | 93.15% | 100.00% | 96.45% | 0 | 77 | 416 of 416 |", // the main table is unchanged
+		"| Tool | Precision | Recall | F1 | Keys missed | False alarms | Keys called live correctly | Model | Run date |",
+		"| TokenHound | 93.15% | 100.00% | 96.45% | 0 | 77 | n/a (verified against the benchmark responder) | - | 2026-12-02 |",
+		"| Claude Code 2.1.327 | 80.00% | 40.11% | 53.43% | 627 | 105 | 25.00% | `claude-opus-5-5` | 2026-12-02 |",
+		"(https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md#coding-agent-baselines)",
+		"[`docs/benchmark/baseline-claude-code.json`](docs/benchmark/baseline-claude-code.json)",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("README block lacks %q:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "claude-old") || strings.Contains(s, "Codex") {
+		t.Errorf("an older or other-corpus baseline is shown:\n%s", s)
+	}
+	copied, err := os.ReadFile(filepath.Join(filepath.Dir(f.results), "baseline-claude-code.json"))
+	if err != nil || string(copied) != baselineJSON("claude-code", "Claude Code", "claude-opus-5-5", "2026-12-02", corpus) {
+		t.Fatalf("baseline copy: %v", err)
+	}
+	if code, out := call(f, "-check"); code != 0 {
+		t.Fatalf("check: exit %d: %s", code, out)
+	}
+	// Editing a baseline number in the README fails the drift check.
+	_ = os.WriteFile(f.readme, []byte(strings.Replace(s, "| 80.00% | 40.11% | 53.43% |", "| 80.00% | 90.11% | 53.43% |", 1)), 0o644)
+	if code, out := call(f, "-check"); code != 1 || !strings.Contains(out, "differs") {
+		t.Fatalf("edited baseline row: exit %d: %s", code, out)
+	}
+	// A baseline copy of another corpus next to results.json is bad input.
+	_ = os.WriteFile(f.readme, page, 0o644)
+	_ = os.WriteFile(filepath.Join(filepath.Dir(f.results), "baseline-codex.json"),
+		[]byte(baselineJSON("codex", "Codex", "gpt-x", "2026-12-02", strings.Repeat("9", 64))), 0o644)
+	if code, out := call(f, "-check"); code != 2 || !strings.Contains(out, "another corpus") {
+		t.Fatalf("other-corpus copy: exit %d: %s", code, out)
+	}
+	// A later sync without baselines removes the stale copies and the table.
+	_ = os.RemoveAll(filepath.Join(f.bench, "results", "2026-11-18", "baseline-claude-code.json"))
+	_ = os.RemoveAll(filepath.Join(f.bench, "results", "2026-12-02", "baseline-claude-code.json"))
+	if code, out := call(f, "-summary", f.bench); code != 0 {
+		t.Fatalf("resync: exit %d: %s", code, out)
+	}
+	left, _ := filepath.Glob(filepath.Join(filepath.Dir(f.results), "baseline-*.json"))
+	if page, _ := os.ReadFile(f.readme); len(left) != 0 || strings.Contains(string(page), "Keys called live correctly") {
+		t.Fatalf("stale baselines kept: %v", left)
+	}
+}
+
+// TestBadBaselineLeavesReadmeUntouched: an invalid published baseline is bad
+// input (exit 2) and nothing is written.
+func TestBadBaselineLeavesReadmeUntouched(t *testing.T) {
+	corpus := strings.Repeat("d", 64)
+	good := baselineJSON("claude-code", "Claude Code", "m", "2026-12-02", corpus)
+	for name, tc := range map[string]struct{ body, want string }{
+		"not json":     {"{", "not a benchmark agent baseline"},
+		"unpublished":  {strings.Replace(good, `"run_date":"2026-12-02",`, ``, 1), "only a published baseline"},
+		"no reference": {strings.Split(good, `,"reference"`)[0] + "}", "reference"},
+		"wrong agent":  {strings.Replace(good, `"baselines":{"claude-code"`, `"baselines":{"codex"`, 1), "baselines.claude-code missing"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := setup(t)
+			writeBaseline(t, f, "2026-12-02", "claude-code", tc.body)
+			before, _ := os.ReadFile(f.readme)
+			code, out := call(f, "-summary", f.bench)
+			if code != 2 || !strings.Contains(out, tc.want) {
+				t.Fatalf("exit %d, want 2 with %q: %s", code, tc.want, out)
+			}
+			if after, _ := os.ReadFile(f.readme); !bytes.Equal(before, after) {
+				t.Fatal("README changed")
+			}
+			if _, err := os.Stat(f.results); err == nil {
+				t.Fatal("results.json written")
+			}
+		})
+	}
+}
+
+// TestFailedBaselineIsMarked: a published failed run (parse error, no turn, or a
+// non-zero exit without a cap) is shown with a "run failed" marker.
+func TestFailedBaselineIsMarked(t *testing.T) {
+	corpus := strings.Repeat("d", 64)
+	for reason, edit := range map[string]string{
+		"run failed: parse error: no answer": `"capped":false,"turns_used":40,"exit_code":0,"parse_error":"no answer",`,
+		"run failed: no turn":                `"capped":false,"turns_used":0,"exit_code":0,`,
+		"run failed: exit 3":                 `"capped":false,"turns_used":4,"exit_code":3,`,
+	} {
+		f := setup(t)
+		writeBaseline(t, f, "2026-12-02", "codex", strings.Replace(baselineJSON("codex", "Codex", "m", "2026-12-02", corpus), `"capped":false,"turns_used":40,"exit_code":0,`, edit, 1))
+		if code, out := call(f, "-summary", f.bench); code != 0 {
+			t.Fatalf("exit %d: %s", code, out)
+		}
+		if page, _ := os.ReadFile(f.readme); !strings.Contains(string(page), "| Codex 2.1.327 ("+reason+") |") {
+			t.Errorf("%s: no marker:\n%s", reason, page)
+		}
 	}
 }

@@ -97,8 +97,17 @@ func NewStandard(o Options) Decoder {
 	return standard{maxDepth: d, factor: budgetFactor, floor: minBudget}
 }
 
+// encoding is one encoding the standard adapter decodes.
+type encoding struct {
+	// name is the encoding's name in the fuzz inventory (internal/fuzzcheck).
+	name  string
+	spans func([]byte) []span
+}
+
 // decoders run in this order on every chunk, so output order is deterministic.
-var decoders = []func([]byte) []span{base64Spans, percentSpans, jsonSpans, envSpans}
+var decoders = []encoding{
+	{"base64", base64Spans}, {"percent", percentSpans}, {"json-escape", jsonSpans}, {"env", envSpans},
+}
 
 // run is the state of decoding one source chunk.
 type run struct {
@@ -147,7 +156,7 @@ func (d standard) Decode(ctx context.Context, c candidate.Chunk, emit func(candi
 // recurses into every emitted chunk. It returns false when decoding must stop.
 func (r *run) walk(data []byte, offs []int32, depth int) bool {
 	for _, dec := range decoders {
-		for _, sp := range dec(data) {
+		for _, sp := range dec.spans(data) {
 			if r.ctx.Err() != nil {
 				return false
 			}

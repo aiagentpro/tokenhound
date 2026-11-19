@@ -17,13 +17,15 @@ Contents: [Corpus generation](#corpus-generation),
 [Bias by construction](#bias-by-construction),
 [Coding-agent baselines](#coding-agent-baselines),
 [GitHub secret scanning](#github-secret-scanning),
+[Published runs](#published-runs),
 [Reproducing](#reproducing), [Review](#review).
 
 ## Corpus generation
 
 - The corpus is generated at run time from a seed and the CC0 templates in
-  `templates/`, and is never committed. Published runs use seed `20261113` at
-  full scale (`make publish`).
+  `templates/`, and is never committed. Published runs use the published seed
+  (`20261119` since 2026-11-19, `20261113` before; see
+  [Published runs](#published-runs)) at full scale (`make publish`).
 - Keys come from TokenHound's `tools/testkeys` at the tokenhound commit pinned in
   `tools.lock`, exported from the same checkout (see the
   [README](README.md#tokenhound-is-built-from-this-checkout)). Each generated key matches its TokenHound registry pattern and
@@ -406,6 +408,35 @@ GitHub secret scanning is part of the method but is shown as **not run yet
 (Story 5.19)**. It scans only pushed repositories, so it needs a published
 corpus repository (with the marker kept, so no realistic key is ever pushed) and
 a separate run outside `--network none`.
+
+## Published runs
+
+Every published run stays in `results/<YYYY-MM-DD>/`; RESULTS.md shows the
+newest.
+
+| Run date | Seed | TokenHound commit | Note |
+| --- | --- | --- | --- |
+| 2026-11-18 | 20261113 | `feecd1927feb` | first published run |
+| 2026-11-19 | 20261119 | `b6aa45ed4bc9` | after the generic false positive change below |
+
+**2026-11-19: generic detector false positives (TokenHound Story 4.21).** At
+seed 20261113 all 77 TokenHound false positives came from its built-in generic
+keyword-plus-entropy detector, firing on UUIDs, bare hex digests and cut-short
+provider key shapes; no provider-specific detector produced one. TokenHound
+changed only that generic detector, with three general rules derived from the
+value's shape, the name it is assigned to and TokenHound's registry patterns
+(documented in TokenHound's `docs/detection.md`): bare hex of a sha224, sha384
+or sha512 length, or of an md5, sha1 or sha256 length under a name with a hash
+word; a UUID under a name with an id word; and a value that starts with a
+registry prefix, is shorter than that pattern allows and holds only the
+pattern's own characters after the prefix. Provider detectors, verification,
+scoring, the harness, the matcher and decoy generation did not change. The
+rules were written from these general shapes only, not from the corpus contents
+or the decoy templates: the only thing read from the seed 20261113 run was
+which detector produced the false positives. To show the change was not tuned
+to that corpus, the run was republished at a new seed, 20261119, that the change
+was never tested against. The 2026-11-18 result at seed 20261113 stays
+published as history; it reproduces from a checkout of the commit that published it.
 
 ## Reproducing
 

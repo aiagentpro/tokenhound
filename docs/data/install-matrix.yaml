@@ -1,0 +1,75 @@
+# Install channels. The README install table is generated from this file
+# (make readme-gen, Story 4.16, drift-checked by make readme-check); the install page
+# (Story 4.17) and the post-publish install job (Story 4.18) read it too.
+#
+# Fields of a channel:
+#   id        stable id, lowercase letters, digits and hyphens
+#   name      the Channel column of the README table
+#   commands  exact commands, shown as code (no "|" character); empty for a download
+#   join      how several commands read: "or" (alternatives, the default) or "then" (steps)
+#   text      Markdown shown instead of commands (only when commands is empty)
+#   os        macos, linux, windows
+#   arch      amd64, arm64
+#   scope     v1.0 or v1.x (a v1.x row is listed only once its Epic 5 story ships)
+# The README lists the rows in this order.
+channels:
+  - id: npm
+    name: npm (no install)
+    commands:
+      - npx tokenhound
+    os: [macos, linux, windows]
+    arch: [amd64, arm64]
+    scope: v1.0
+  - id: pypi
+    name: PyPI
+    commands:
+      - uvx tokenhound
+      - pipx run tokenhound
+      - pip install tokenhound
+    os: [macos, linux, windows]
+    arch: [amd64, arm64]
+    scope: v1.0
+  - id: homebrew
+    name: Homebrew
+    commands:
+      - brew install aiagentpro/tap/tokenhound
+    os: [macos, linux]
+    arch: [amd64, arm64]
+    scope: v1.0
+  - id: scoop
+    name: Scoop
+    commands:
+      - scoop bucket add aiagentpro https://github.com/aiagentpro/scoop-bucket
+      - scoop install tokenhound
+    join: then
+    os: [windows]
+    arch: [amd64, arm64]
+    scope: v1.0
+  - id: docker
+    name: Docker
+    commands:
+      - docker run --rm -v "$PWD:/src" ghcr.io/aiagentpro/tokenhound scan /src
+    os: [linux]
+    arch: [amd64, arm64]
+    scope: v1.0
+  - id: go
+    name: Go
+    commands:
+      - go install github.com/aiagentpro/tokenhound/cmd/tokenhound@latest
+    os: [macos, linux, windows]
+    arch: [amd64, arm64]
+    scope: v1.0
+  - id: github-action
+    name: GitHub Action
+    commands:
+      - "uses: aiagentpro/tokenhound-action@v1"
+    os: [macos, linux, windows]
+    arch: [amd64, arm64]
+    scope: v1.0
+  - id: binaries
+    name: Binaries
+    commands: []
+    text: "[Releases](https://github.com/aiagentpro/tokenhound/releases), with `checksums.txt` and its cosign bundle"
+    os: [macos, linux, windows]
+    arch: [amd64, arm64]
+    scope: v1.0

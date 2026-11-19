@@ -247,6 +247,12 @@ jobs:
         run: go run ./tools/threatmodelcheck
       - name: README benchmark block matches docs/benchmark/results.json (bench-check)
         run: go run ./tools/benchsync -check
+      - name: README blocks, order, quickstart, prevention claims, leak check and demo media (readme-check)
+        run: go run ./tools/readmegen -check
+      - name: Relative links and anchors in Markdown resolve (link-check)
+        run: go run ./tools/linkcheck
+      - name: Demo sandbox script seeds keys from env and prints none (demo-env self-test)
+        run: sh scripts/demo-env-selftest.sh
 
   community:
     name: community files

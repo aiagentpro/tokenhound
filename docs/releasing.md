@@ -616,6 +616,11 @@ CI never runs them.
    pull request review from code owners, so `.github/CODEOWNERS` takes effect
    (maintainer review for `internal/secret`, `internal/netx`, `.github/workflows/` and
    `.goreleaser.yaml`; registry reviewers for `registry/`).
+5. **Scorecard badge (launch).** After the first Scorecard run, set the Scorecard
+   badge `status: published` in `docs/data/badges.yaml` and run `make readme-gen`, so
+   the README badge row shows it (a `pending` badge is hidden; `make readme-check`
+   fails until the README is regenerated). Details:
+   [security-setup.md](security-setup.md#5-scorecard-results).
 
 ## Maintainer setup
 

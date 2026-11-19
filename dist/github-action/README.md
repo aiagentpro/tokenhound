@@ -33,10 +33,15 @@ jobs:
       - uses: actions/checkout@<sha> # pin by commit SHA
         with:
           fetch-depth: 0      # history since the base commit is scanned
-      - uses: aiagentpro/tokenhound-action@<sha> # v1
+      - uses: aiagentpro/tokenhound/dist/github-action@<commit-sha> # v1.0.0
         with:
           new-only: true      # fail only on keys that are not in the baseline
 ```
+
+The Action lives in the TokenHound repository at `dist/github-action`, so the
+reference is `aiagentpro/tokenhound/dist/github-action@<ref>`. Pin `<ref>` to a release
+tag (`v1.0.0`) or, better, that tag's commit SHA with the tag in a comment. There is
+no moving `@v1` tag: release tags never move.
 
 Without `fetch-depth: 0` the Action deepens a shallow checkout itself, which takes
 longer.
@@ -110,8 +115,9 @@ Release asset contract: tag `v<version>`; archives
 
 ### Test only: `signer-identity` and `TOKENHOUND_TEST_RELEASE_URL`
 
-The Action's own self-test (`.github/workflows/test.yml`) builds TokenHound from
-source, signs its test `checksums.txt` keyless with the self-test workflow's
+The Action's own self-test (the `action-selftest` job of
+[`.github/workflows/ci.yml`](../../.github/workflows/ci.yml), which runs it with
+`uses: ./dist/github-action`) builds TokenHound from source, signs its test `checksums.txt` keyless with the self-test workflow's
 identity, points the download at those files with the `TOKENHOUND_TEST_RELEASE_URL`
 environment variable and passes that identity as `signer-identity`. Both exist for the
 self-test only. The signature and checksum checks still run; do not set either in

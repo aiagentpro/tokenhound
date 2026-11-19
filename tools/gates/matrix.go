@@ -28,8 +28,9 @@ type Channel struct {
 }
 
 // V10Channels are the channels v1.0 ships; the matrix must list each of them as a
-// v1.0 row. Keep in sync with tools/readmegen.V10Channels (Story 4.16). winget, Nix and
-// cargo-binstall join in Story 5.23.
+// v1.0 row. tools/readmegen is a main package and cannot be imported, so this is a
+// copy of readmegen.V10Channels (Story 4.16); TestV10ChannelsMatchReadmegen fails when
+// the two differ. winget, Nix and cargo-binstall join in Story 5.23.
 var V10Channels = []string{"npm", "pypi", "homebrew", "scoop", "docker", "go", "github-action", "binaries"}
 
 // ChannelMethods are the install methods scripts/post-publish-install.sh runs for a

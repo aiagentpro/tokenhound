@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -49,6 +50,25 @@ func TestInstallMatrixCoversV10Channels(t *testing.T) {
 	}
 	if len(Runners) != 6 {
 		t.Errorf("runners = %v", Runners)
+	}
+}
+
+// TestV10ChannelsMatchReadmegen: the v1.0 channel list equals the README generator's.
+func TestV10ChannelsMatchReadmegen(t *testing.T) {
+	src, err := os.ReadFile(filepath.Join(repoRoot, "tools", "readmegen", "blocks.go"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := regexp.MustCompile(`(?m)^var V10Channels = \[\]string\{([^}]*)\}`).FindSubmatch(src)
+	if m == nil {
+		t.Fatal("no V10Channels in tools/readmegen/blocks.go")
+	}
+	var theirs []string
+	for _, f := range strings.Split(string(m[1]), ",") {
+		theirs = append(theirs, strings.Trim(strings.TrimSpace(f), `"`))
+	}
+	if !slices.Equal(theirs, V10Channels) {
+		t.Errorf("tools/readmegen V10Channels = %v, tools/gates = %v", theirs, V10Channels)
 	}
 }
 

@@ -7,16 +7,17 @@
 
 <h3 align="center">Find the AI keys your coding agents have spread, see which are live and what they cost, and stop them going public.</h3>
 
+<!-- badges:start -->
 <p align="center">
   <a href="https://github.com/aiagentpro/tokenhound/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/aiagentpro/tokenhound?sort=semver"></a>
   <a href="https://github.com/aiagentpro/tokenhound/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/aiagentpro/tokenhound/actions/workflows/ci.yml/badge.svg"></a>
-  <a href="https://scorecard.dev/viewer/?uri=github.com/aiagentpro/tokenhound"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/aiagentpro/tokenhound/badge"></a>
   <a href="LICENSE"><img alt="Licence: Apache-2.0" src="https://img.shields.io/badge/licence-Apache--2.0-blue.svg"></a>
   <a href="https://www.npmjs.com/package/tokenhound"><img alt="npm downloads" src="https://img.shields.io/npm/dm/tokenhound?label=npm"></a>
   <a href="https://pypi.org/project/tokenhound/"><img alt="PyPI downloads" src="https://img.shields.io/pypi/dm/tokenhound?label=PyPI"></a>
   <a href="https://pkg.go.dev/github.com/aiagentpro/tokenhound/pkg/tokenhound"><img alt="Go Reference" src="https://pkg.go.dev/badge/github.com/aiagentpro/tokenhound/pkg/tokenhound.svg"></a>
   <a href="https://github.com/aiagentpro/tokenhound/discussions"><img alt="Discussions" src="https://img.shields.io/github/discussions/aiagentpro/tokenhound"></a>
 </p>
+<!-- badges:end -->
 
 <p align="center">
   <b>Works with</b>
@@ -47,8 +48,9 @@ and session transcripts. TokenHound is a local scanner built for that:
 - **Prove** which keys are still live with one read-only call each, what each one puts
   at risk in **dollars per day**, and an **A to F grade** for every repository and
   machine.
-- **Prevent** new leaks: hooks block keys before Claude Code writes or runs them or git
-  commits them, and the GitHub Action fails pull requests that add one.
+- **Prevent** new leaks: hooks block live and high-confidence keys before Claude Code
+  writes or runs them or git commits them, and the GitHub Action fails pull requests
+  that add one.
 
 Every finding comes with a step-by-step fix plan.
 
@@ -79,7 +81,7 @@ $ npx tokenhound
 | **Live or dead** | Has to `curl` the key itself, which logs it again, and guess a safe endpoint. | One read-only call per key to a vetted endpoint from the [registry](registry/), for the 14 providers that support it. |
 | **What is at risk** | No way to know. | Dollars at risk per day and an A to F grade. |
 | **Same answer twice** | Varies from run to run; "looks clean" proves nothing. | Deterministic, with precision and recall published on an [open benchmark](docs/benchmark.md). |
-| **New leaks** | Caught only when someone remembers to ask. | Hooks block keys before they are written, run or committed; the Action checks every pull request. |
+| **New leaks** | Caught only when someone remembers to ask. | Hooks block live and high-confidence keys before they are written, run or committed; the Action checks every pull request. |
 | **Cost** | Tokens and minutes for every scan. | Seconds, free, and fully offline with `--no-verify`. |
 
 You can still use your agent: the [MCP server and agent skill](#mcp-server-and-agent-skill)
@@ -90,7 +92,7 @@ let it run TokenHound and get back redacted results instead of raw keys.
 ```sh
 npx tokenhound                                  # scan this machine's agent files and the current repo
 npx tokenhound fix <finding-id>                 # step-by-step fix plan for one key
-npx tokenhound hook install --claude-code       # block live keys before Claude Code writes or runs them
+npx tokenhound hook install --claude-code       # block live and high-confidence keys before Claude Code writes or runs them
 ```
 
 No account, no sign-up and no telemetry. Prefer another package manager? See
@@ -123,25 +125,33 @@ A missed live key is the expensive error, so recall matters most for leak scanni
 - **Standard input**, single files and saved reports.
 
 <!-- surfaces:start -->
-| Agent surface | Files read |
+| Agent surface | Files read (macOS paths) |
 | --- | --- |
-| Claude Code | `~/.claude/settings*.json`, `~/.claude.json`, transcripts under `~/.claude/projects/` |
-| Codex | `~/.codex/config.toml`, `~/.codex/auth.json`, session transcripts |
-| Cursor | `~/.cursor/mcp.json`, project `.cursor/mcp.json`, Cursor settings |
-| Gemini CLI | `~/.gemini/settings.json`, `~/.gemini/.env` |
-| Windsurf, Claude Desktop, VS Code MCP | their MCP server configs |
-| Jupyter | notebook checkpoints, `~/.jupyter/*.json` |
-| Shell history | Bash, Zsh, Fish, PowerShell |
-| Package and env files | `.npmrc`, `.yarnrc`, `.pypirc`, `.env` files |
+| Claude Code | `~/.claude/settings.json`, `~/.claude/settings.local.json`, `~/.claude.json`, `**/.claude/settings.local.json`, `~/.claude/projects/**/*.jsonl` |
+| Claude Desktop | `~/Library/Application Support/Claude/claude_desktop_config.json` |
+| Codex | `~/.codex/config.toml`, `~/.codex/auth.json`, `~/.codex/sessions/**/*.jsonl` |
+| Cursor | `~/.cursor/mcp.json`, `**/.cursor/mcp.json`, `~/Library/Application Support/Cursor/User/settings.json` |
+| dotenv files | `**/.env`, `**/.env.*` |
+| Gemini CLI | `~/.gemini/settings.json`, `**/.gemini/settings.json` |
+| Gemini CLI .env | `~/.gemini/.env`, `**/.gemini/.env` |
+| Jupyter notebooks | `**/.ipynb_checkpoints/*.ipynb` |
+| Jupyter config | `~/.jupyter/*.json`, `**/.jupyter/*.json` |
+| npmrc, yarnrc and pypirc | `~/.npmrc`, `**/.npmrc`, `~/.yarnrc`, `**/.yarnrc`, `~/.pypirc`, `**/.pypirc` |
+| Bash history | `~/.bash_history` |
+| Fish history | `~/.local/share/fish/fish_history` |
+| PowerShell history | `~/.local/share/powershell/PSReadLine/ConsoleHost_history.txt` |
+| Zsh history | `~/.zsh_history`, `~/.zhistory` |
+| VS Code MCP | `~/Library/Application Support/Code/User/mcp.json`, `~/Library/Application Support/Code/User/settings.json`, `**/.vscode/mcp.json`, `**/.vscode/settings.json` |
+| Windsurf | `~/.codeium/windsurf/mcp_config.json` |
+
+macOS paths shown; Linux and Windows: `tokenhound providers --surfaces` and
+[docs/surfaces.md](docs/surfaces.md).
 <!-- surfaces:end -->
 
-The full per-OS path list: `tokenhound providers --surfaces` and
-[docs/surfaces.md](docs/surfaces.md).
-
 <!-- providers:start -->
-| Verified live or dead | Detected |
+| Verified live or dead (14) | Detected (12) |
 | --- | --- |
-| OpenAI, Anthropic, Google Gemini, Google Vertex AI, Azure OpenAI, AWS (Bedrock), Mistral AI, Cohere, Groq, xAI, DeepSeek, OpenRouter, Perplexity, Hugging Face | Together AI, Fireworks AI, Replicate, ElevenLabs, Stability AI, Voyage AI, Jina AI, Pinecone, LangSmith, Langfuse, Helicone, Cerebras |
+| Anthropic, AWS (Amazon Bedrock), Azure OpenAI, Cohere, DeepSeek, Google Gemini, Google Vertex AI, Groq, Hugging Face, Mistral AI, OpenAI, OpenRouter, Perplexity, xAI | Cerebras, ElevenLabs, Fireworks AI, Helicone, Jina AI, Langfuse, LangSmith, Pinecone, Replicate, Stability AI, Together AI, Voyage AI |
 <!-- providers:end -->
 
 `tokenhound providers` lists every provider and detector in your binary. Missing one?
@@ -154,7 +164,7 @@ The full per-OS path list: `tokenhound providers --surfaces` and
 | Reads coding agent files and transcripts on your machine | Built in | Point them at the paths yourself |
 | Live or dead check | Read-only call per key | Varies by tool and detector |
 | Dollars at risk per day and an A to F grade | Yes | No |
-| Blocks keys in agent tool calls before they run | Claude Code hook | No |
+| Blocks live and high-confidence keys in agent tool calls before they run | Claude Code hook | No |
 | Fix plan with revoke, replace, purge and usage-check steps | Yes | No |
 
 TokenHound is focused on AI provider keys. Keep your general secret scanner for
@@ -175,16 +185,17 @@ Details: [docs/verification.md](docs/verification.md).
 
 ## Install
 
-| Channel | Command |
-| --- | --- |
-| npm (no install) | `npx tokenhound` |
-| PyPI | `uvx tokenhound`, `pipx run tokenhound` or `pip install tokenhound` |
-| Homebrew (macOS, Linux) | `brew install aiagentpro/tap/tokenhound` |
-| Scoop (Windows) | `scoop bucket add aiagentpro https://github.com/aiagentpro/scoop-bucket` then `scoop install tokenhound` |
-| Go | `go install github.com/aiagentpro/tokenhound/cmd/tokenhound@latest` |
-| Binaries | macOS, Linux and Windows, amd64 and arm64, from [Releases](https://github.com/aiagentpro/tokenhound/releases) |
-
 <!-- install-matrix:start -->
+| Channel | Command | Platforms |
+| --- | --- | --- |
+| npm (no install) | `npx tokenhound` | macOS, Linux and Windows; amd64 and arm64 |
+| PyPI | `uvx tokenhound`, `pipx run tokenhound` or `pip install tokenhound` | macOS, Linux and Windows; amd64 and arm64 |
+| Homebrew | `brew install aiagentpro/tap/tokenhound` | macOS and Linux; amd64 and arm64 |
+| Scoop | `scoop bucket add aiagentpro https://github.com/aiagentpro/scoop-bucket` then `scoop install tokenhound` | Windows; amd64 and arm64 |
+| Docker | `docker run --rm -v "$PWD:/src" ghcr.io/aiagentpro/tokenhound scan /src` | Linux; amd64 and arm64 |
+| Go | `go install github.com/aiagentpro/tokenhound/cmd/tokenhound@latest` | macOS, Linux and Windows; amd64 and arm64 |
+| GitHub Action | `uses: aiagentpro/tokenhound/dist/github-action@v1.0.0` | macOS, Linux and Windows; amd64 and arm64 |
+| Binaries | [Releases](https://github.com/aiagentpro/tokenhound/releases), with `checksums.txt` and its cosign bundle | macOS, Linux and Windows; amd64 and arm64 |
 <!-- install-matrix:end -->
 
 Every release is built reproducibly and ships with a cosign-signed `checksums.txt`
@@ -211,7 +222,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: aiagentpro/tokenhound-action@v1
+      - uses: aiagentpro/tokenhound/dist/github-action@v1.0.0
         with:
           new-only: true      # fail only on keys that are not in the baseline
 ```
@@ -223,7 +234,7 @@ Pin both actions by commit SHA in production. Inputs and outputs:
 ### Hooks
 
 ```sh
-tokenhound hook install --claude-code   # Claude Code: PreToolUse block plus a session-end scan
+tokenhound hook install --claude-code   # Claude Code: PreToolUse hook plus a session-end scan
 tokenhound hook install --pre-commit    # git pre-commit (or --pre-push)
 ```
 
@@ -236,11 +247,17 @@ The Claude Code hook prevents live and high-confidence keys in Bash commands, fi
 writes, edits, notebook edits and MCP calls from running or being written, and keeps
 a blocked command from being saved to Claude Code's "don't ask again" allowlist.
 
-It does not see keys the agent reads into its context (for example by opening a `.env`
-file), keys pasted into a prompt, warned keys (dead or lower-confidence) that you let
-through, or anything with `hook.mode: warn`, which only warns. The session-end scan
-reports keys like these after the session ends; it reports, it does not prevent. Full
-policy: [docs/hooks/policy.md](docs/hooks/policy.md).
+It does not see:
+
+- keys the agent reads into its context (for example by opening a `.env` file);
+- keys pasted into a prompt;
+- warned keys (dead or lower-confidence) that the user lets through, including with
+  "don't ask again";
+- anything with `hook.mode: warn`, which only warns.
+
+The session-end scan reports keys like these after the session, when they end up in
+Claude Code's settings files or the session's transcript. It reports; it does not
+prevent. Full policy: [docs/hooks/policy.md](docs/hooks/policy.md).
 
 ### MCP server and agent skill
 

@@ -20,7 +20,7 @@ func TestBuildIsGitignored(t *testing.T) {
 	if exec.Command("git", "-C", root, "rev-parse").Run() != nil {
 		t.Skip("not a git work tree")
 	}
-	for _, p := range []string{"build/corpus/tree/x/.env", "build/corpus/repo/a", "build/fairness/gitleaks/tree/k1.env", "build/results/x"} {
+	for _, p := range []string{"build/corpus/tree/x/.env", "build/corpus/repo/a", "build/fairness/gitleaks/tree/k1.env", "build/results/x", "build/agent/claude-code/transcript.jsonl"} {
 		if err := exec.Command("git", "-C", root, "check-ignore", "-q", "--no-index", p).Run(); err != nil {
 			t.Errorf("%s is not gitignored", p)
 		}

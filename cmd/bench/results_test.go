@@ -10,8 +10,9 @@ import (
 )
 
 // TestResultsMDIsGenerated: the committed RESULTS.md is exactly what bench
-// publish renders from the newest committed summary, so neither is edited by
-// hand.
+// publish (and bench publish-baseline) renders from the newest committed summary
+// and the newest published coding-agent baselines on its corpus, so neither is
+// edited by hand.
 func TestResultsMDIsGenerated(t *testing.T) {
 	root := filepath.Join("..", "..")
 	path, err := publish.Newest(filepath.Join(root, publish.ResultsDir))
@@ -26,7 +27,18 @@ func TestResultsMDIsGenerated(t *testing.T) {
 		t.Fatalf("%s: run_date %q does not match its directory", path, s.RunDate)
 	}
 	rel, _ := filepath.Rel(root, path)
-	want := publish.Render(s, filepath.ToSlash(rel))
+	bls, err := publish.NewestBaselines(filepath.Join(root, publish.ResultsDir), s.CorpusSHA256)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := publish.RenderPage(s, filepath.ToSlash(rel), bls)
+	// BENCH_UPDATE_RESULTS_MD=1 rewrites RESULTS.md from the committed files only
+	// (for a change of the page layout; numbers come from make publish).
+	if os.Getenv("BENCH_UPDATE_RESULTS_MD") == "1" {
+		if err := os.WriteFile(filepath.Join(root, publish.ResultsMD), want, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
 	got, err := os.ReadFile(filepath.Join(root, publish.ResultsMD))
 	if err != nil {
 		t.Fatal(err)

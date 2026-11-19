@@ -1,5 +1,8 @@
 // Package lock reads tools.lock: the pinned TokenHound commit and the gitleaks,
-// TruffleHog and runner images, each pinned by digest.
+// TruffleHog and runner images, each pinned by digest, and the coding agents of
+// the agent baseline (Story 4.20): base image by digest, CLI package and exact
+// version (agents/<agent>/package-lock.json pins every tarball by integrity) and
+// the model the baseline asks for.
 package lock
 
 import (
@@ -30,6 +33,20 @@ type Lock struct {
 	TokenHound    TokenHoundPin `json:"tokenhound"`
 	Gitleaks      ImagePin      `json:"gitleaks"`
 	TruffleHog    ImagePin      `json:"trufflehog"`
+	// Agents pins the coding agents of the agent baseline, by agent name.
+	Agents map[string]AgentPin `json:"agents,omitempty"`
+}
+
+// AgentPin pins one coding agent of the agent baseline.
+type AgentPin struct {
+	// BaseImage is the image agents/<agent>/Dockerfile builds on, by digest.
+	BaseImage string `json:"base_image"`
+	// CLIPackage and CLIVersion name the npm package agents/<agent>/package.json
+	// depends on, at an exact version.
+	CLIPackage string `json:"cli_package"`
+	CLIVersion string `json:"cli_version"`
+	// Model is the model id the baseline passes to the CLI (MODEL= overrides it).
+	Model string `json:"model"`
 }
 
 // TokenHoundPin pins the TokenHound module and the image its benchmark binary runs in.
@@ -50,6 +67,9 @@ var (
 	digestRe = regexp.MustCompile(`@sha256:[0-9a-f]{64}$`)
 	commitRe = regexp.MustCompile(`^([0-9a-f]{40}|v[0-9]+\.[0-9]+\.[0-9]+)$`)
 	sumRe    = regexp.MustCompile(`^h1:[A-Za-z0-9+/]{43}=$`)
+
+	agentNameRe    = regexp.MustCompile(`^[a-z][a-z0-9-]{0,31}$`)
+	exactVersionRe = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+$`)
 )
 
 // ErrInvalid marks a lock file that does not parse or validate.
@@ -100,6 +120,18 @@ func Parse(data []byte) (*Lock, error) {
 	}
 	if l.Gitleaks.Version == "" || l.TruffleHog.Version == "" {
 		return nil, fmt.Errorf("%w: every competitor needs a version", ErrInvalid)
+	}
+	for name, a := range l.Agents {
+		switch {
+		case !agentNameRe.MatchString(name):
+			return nil, fmt.Errorf("%w: agent name %q must be lower-case letters, digits and dashes", ErrInvalid, name)
+		case !digestRe.MatchString(a.BaseImage):
+			return nil, fmt.Errorf("%w: agents.%s.base_image must be pinned by @sha256 digest", ErrInvalid, name)
+		case a.CLIPackage == "" || !exactVersionRe.MatchString(a.CLIVersion):
+			return nil, fmt.Errorf("%w: agents.%s needs a cli_package and an exact X.Y.Z cli_version", ErrInvalid, name)
+		case a.Model == "":
+			return nil, fmt.Errorf("%w: agents.%s.model is empty", ErrInvalid, name)
+		}
 	}
 	return &l, nil
 }

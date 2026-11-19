@@ -309,118 +309,14 @@ func Compute(in Input) *Summary {
 		s.Tools[tool] = info
 	}
 
-	planted := map[locKey][]int{} // location -> planted case indexes
-	decoys := map[locKey]int{}    // location -> decoy case index
-	commits := map[string]bool{}
-	nPlanted := map[string]int{}
-	for i, c := range in.Cases {
-		if c.Commit != "" {
-			commits[c.Commit] = true
-		}
-		k := locKey{c.Target, c.Path, c.Line, c.Commit}
-		if c.Decoy {
-			decoys[k] = i
-			continue
-		}
-		nPlanted[c.Category]++
-		planted[k] = append(planted[k], i)
-		for _, pl := range c.PartLines {
-			pk := locKey{c.Target, c.Path, pl, c.Commit}
-			planted[pk] = append(planted[pk], i)
-		}
-	}
-	fullCommit := func(c string) string {
-		if c == "" || commits[c] {
-			return c
-		}
-		if len(c) < 7 {
-			return c
-		}
-		for _, k := range sortedKeys(commits) { // sorted: the same answer every run
-			if strings.HasPrefix(k, c) {
-				return k
-			}
-		}
-		return c
-	}
+	m := newMatcher(in.Cases)
+	planted, nPlanted, fullCommit := m.planted, m.nPlanted, m.fullCommit
 
 	detected := map[string]map[int]bool{} // per run directory
 	for _, id := range lock.Runs {
 		rd := id.Dir()
-		detected[rd] = map[int]bool{}
-		ts := &ToolScore{Categories: map[string]Counts{}}
-		cat := map[string]*Counts{}
-		for _, c := range truth.Categories {
-			cat[c] = &Counts{}
-		}
-		get := func(c string) *Counts {
-			if cat[c] == nil {
-				cat[c] = &Counts{}
-			}
-			return cat[c]
-		}
-		// Group records by location; one location is one reported finding.
-		type locRecs struct {
-			end int
-		}
-		locs := map[locKey]*locRecs{}
-		var order []locKey
-		for _, r := range in.Records[rd] {
-			if r.Unmapped {
-				ts.Unmapped++
-				continue
-			}
-			k := locKey{r.Target, r.Path, r.Line, fullCommit(r.Commit)}
-			lr, ok := locs[k]
-			if !ok {
-				lr = &locRecs{}
-				locs[k] = lr
-				order = append(order, k)
-			}
-			lr.end = max(lr.end, r.EndLine)
-		}
-		sort.Slice(order, func(i, j int) bool { return keyLess(order[i], order[j]) })
-		for _, k := range order {
-			lr := locs[k]
-			// Planted cases on the location's line, or on any line of its span.
-			var idx []int
-			for line := k.line; line <= max(k.line, lr.end); line++ {
-				idx = append(idx, planted[locKey{k.target, k.path, line, k.commit}]...)
-			}
-			if len(idx) > 0 {
-				// One finding is at most one TP: the first case not yet found.
-				hit := false
-				for _, ci := range idx {
-					if !detected[rd][ci] {
-						detected[rd][ci] = true
-						get(in.Cases[ci].Category).TP++
-						hit = true
-						break
-					}
-				}
-				if !hit {
-					get(in.Cases[idx[0]].Category).Duplicates++
-				}
-				continue
-			}
-			if di, ok := decoys[k]; ok {
-				get(in.Cases[di].Category).FP++
-				ts.FPOnDecoys++
-				continue
-			}
-			get(categoryOf(k)).FP++
-		}
-		for _, c := range sortedKeys(cat) {
-			cc := cat[c]
-			cc.FN = nPlanted[c] - cc.TP
-			finish(cc)
-			ts.Categories[c] = *cc
-			ts.Overall.TP += cc.TP
-			ts.Overall.FP += cc.FP
-			ts.Overall.FN += cc.FN
-			ts.Overall.Duplicates += cc.Duplicates
-		}
-		finish(&ts.Overall)
+		ts, det := m.score(in.Records[rd])
+		detected[rd] = det
 		if s.Results[id.Tool] == nil {
 			s.Results[id.Tool] = map[string]*ToolScore{}
 		}
@@ -491,6 +387,170 @@ func Compute(in Input) *Summary {
 		s.NFR1.TokenHoundRecall != nil && s.NFR1.UnionRecall != nil &&
 		s.Results[lock.TokenHound][lock.Default].Overall.TP >= s.UnionRecall.TP // same denominator: exact
 	return s
+}
+
+// matcher indexes the ground truth by location. One matcher scores every run,
+// the coding-agent baselines included, so all are matched the same way.
+type matcher struct {
+	cases    []truth.Case
+	planted  map[locKey][]int // location -> planted case indexes (key and part lines)
+	decoys   map[locKey]int   // location -> decoy case index
+	commits  map[string]bool
+	sorted   []string // commits, sorted
+	nPlanted map[string]int
+}
+
+func newMatcher(cases []truth.Case) *matcher {
+	m := &matcher{cases: cases, planted: map[locKey][]int{}, decoys: map[locKey]int{}, commits: map[string]bool{}, nPlanted: map[string]int{}}
+	for i, c := range cases {
+		if c.Commit != "" {
+			m.commits[c.Commit] = true
+		}
+		k := locKey{c.Target, c.Path, c.Line, c.Commit}
+		if c.Decoy {
+			m.decoys[k] = i
+			continue
+		}
+		m.nPlanted[c.Category]++
+		m.planted[k] = append(m.planted[k], i)
+		for _, pl := range c.PartLines {
+			pk := locKey{c.Target, c.Path, pl, c.Commit}
+			m.planted[pk] = append(m.planted[pk], i)
+		}
+	}
+	m.sorted = sortedKeys(m.commits)
+	return m
+}
+
+// fullCommit expands a commit prefix of at least 7 characters to the planted
+// commit it starts (sorted: the same answer every run).
+func (m *matcher) fullCommit(c string) string {
+	if c == "" || m.commits[c] {
+		return c
+	}
+	if len(c) < 7 {
+		return c
+	}
+	for _, k := range m.sorted {
+		if strings.HasPrefix(k, c) {
+			return k
+		}
+	}
+	return c
+}
+
+// score matches one run's records and returns its scores and the planted case
+// indexes it found.
+func (m *matcher) score(recs []normalize.Record) (*ToolScore, map[int]bool) {
+	detected := map[int]bool{}
+	ts := &ToolScore{Categories: map[string]Counts{}}
+	cat := map[string]*Counts{}
+	for _, c := range truth.Categories {
+		cat[c] = &Counts{}
+	}
+	get := func(c string) *Counts {
+		if cat[c] == nil {
+			cat[c] = &Counts{}
+		}
+		return cat[c]
+	}
+	// Group records by location; one location is one reported finding.
+	type locRecs struct {
+		end int
+	}
+	locs := map[locKey]*locRecs{}
+	var order []locKey
+	for _, r := range recs {
+		if r.Unmapped {
+			ts.Unmapped++
+			continue
+		}
+		k := locKey{r.Target, r.Path, r.Line, m.fullCommit(r.Commit)}
+		lr, ok := locs[k]
+		if !ok {
+			lr = &locRecs{}
+			locs[k] = lr
+			order = append(order, k)
+		}
+		lr.end = max(lr.end, r.EndLine)
+	}
+	sort.Slice(order, func(i, j int) bool { return keyLess(order[i], order[j]) })
+	for _, k := range order {
+		lr := locs[k]
+		// Planted cases on the location's line, or on any line of its span.
+		var idx []int
+		for line := k.line; line <= max(k.line, lr.end); line++ {
+			idx = append(idx, m.planted[locKey{k.target, k.path, line, k.commit}]...)
+		}
+		if len(idx) > 0 {
+			// One finding is at most one TP: the first case not yet found.
+			hit := false
+			for _, ci := range idx {
+				if !detected[ci] {
+					detected[ci] = true
+					get(m.cases[ci].Category).TP++
+					hit = true
+					break
+				}
+			}
+			if !hit {
+				get(m.cases[idx[0]].Category).Duplicates++
+			}
+			continue
+		}
+		if di, ok := m.decoys[k]; ok {
+			get(m.cases[di].Category).FP++
+			ts.FPOnDecoys++
+			continue
+		}
+		get(categoryOf(k)).FP++
+	}
+	for _, c := range sortedKeys(cat) {
+		cc := cat[c]
+		cc.FN = m.nPlanted[c] - cc.TP
+		finish(cc)
+		ts.Categories[c] = *cc
+		ts.Overall.TP += cc.TP
+		ts.Overall.FP += cc.FP
+		ts.Overall.FN += cc.FN
+		ts.Overall.Duplicates += cc.Duplicates
+	}
+	finish(&ts.Overall)
+	return ts, detected
+}
+
+// LiveCalls is the share of the keys a tool called live that are live: of its
+// distinct finding locations marked live, those on a planted key whose ground
+// truth status is live. A location on a decoy, on no key or on a dead or
+// rate-limited key is a wrong live call.
+type LiveCalls struct {
+	CalledLive int      `json:"called_live"`
+	Correct    int      `json:"correct"`
+	Value      *float64 `json:"value"`
+}
+
+func (m *matcher) liveCalls(recs []normalize.Record, isLive func(normalize.Record) bool) LiveCalls {
+	var lc LiveCalls
+	seen := map[locKey]bool{}
+	for _, r := range recs {
+		if r.Unmapped || !isLive(r) {
+			continue
+		}
+		k := locKey{r.Target, r.Path, r.Line, m.fullCommit(r.Commit)}
+		if seen[k] {
+			continue
+		}
+		seen[k] = true
+		lc.CalledLive++
+		for _, ci := range m.planted[k] {
+			if m.cases[ci].ExpectedStatus == truth.StatusLive {
+				lc.Correct++
+				break
+			}
+		}
+	}
+	lc.Value = ratio(lc.Correct, lc.CalledLive)
+	return lc
 }
 
 // categoryOf names the category of an unplanted location: git history for the

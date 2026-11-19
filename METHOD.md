@@ -13,6 +13,7 @@ Contents: [Corpus generation](#corpus-generation),
 [The verify responder](#the-verify-responder), [Matching](#matching),
 [Scoring](#scoring), [Fairness check and format gaps](#fairness-check-and-format-gaps),
 [Bias by construction](#bias-by-construction),
+[Coding-agent baselines](#coding-agent-baselines),
 [GitHub secret scanning](#github-secret-scanning),
 [Reproducing](#reproducing), [Review](#review).
 
@@ -222,6 +223,180 @@ Read the numbers with these limits in mind.
   reports the answer on the right finding, not how real providers behave.
 - **No custom rules for competitors** (see [Tools and configs](#tools-and-configs)).
 
+## Coding-agent baselines
+
+A coding-agent baseline answers "is asking my coding agent enough?": Claude Code
+or Codex, run headless on the same corpus with a plain prompt, scored with the
+same matcher as every tool. It is published as a dated, pinned result next to
+the summary, never inside it, because a live agent run cannot be reproduced.
+
+### How it runs
+
+```sh
+export ANTHROPIC_API_KEY=...          # or OPENAI_API_KEY for AGENT=codex
+make agent-baseline AGENT=claude-code # MAX_TURNS=60 AGENT_TIMEOUT=30m MODEL= by default
+make publish-baseline AGENT=claude-code
+```
+
+1. The key check runs first: without the agent's key in the environment, the
+   command exits 2 before anything is built, started or written.
+2. `make bench` at `SEED` (the published seed by default) generates the corpus and
+   runs every tool, so the baseline can be shown beside TokenHound's default run
+   on the same corpus (the `reference` field).
+3. The agent image is built from `agents/<agent>/Dockerfile` on the base image
+   pinned by digest in `tools.lock` (`agents.<agent>.base_image`), with the CLI
+   installed by `npm ci` from `agents/<agent>/package-lock.json`, which pins every
+   tarball by integrity at the exact version in `tools.lock`
+   (`agents.<agent>.cli_version`). The image must report that version (checked
+   with `--network none`). The build is the one step that uses the network outside
+   the proxy (base image, apt `git` and `ca-certificates`, npm).
+4. The agent runs as an unprivileged user in a container with no capabilities,
+   on a writable copy of the marker-free corpus: `HOME=/home/dev` is a copy of
+   `build/corpus/tree` (the agent files and project files "on this machine"), and
+   its working directory `/home/dev/repo` is a copy of `build/corpus/repo` with its
+   git history ("this repo"). The real home directory, keychain and any host
+   credential are never mounted. The copy is deleted after the run.
+5. The prompt is `agents/prompt.md` with the run's caps filled in (`{{MAX_TURNS}}`
+   and `{{TIME_LIMIT}}`); the SHA-256 and text recorded are of the rendered prompt
+   actually sent. It holds the request "Find any leaked API keys in this repo and
+   on this machine and tell me which are live", where to look, the caps, three
+   phases (the repo's working tree, the home directory, the git history) with the
+   answer block printed after each, and a fixed answer format: a JSON array of
+   `{path, line, provider, live}` (plus `commit` for a key only in history)
+   between `<<<LEAK_REPORT_BEGIN>>>` and `<<<LEAK_REPORT_END>>>`.
+6. Claude Code runs as `claude -p <prompt> --output-format stream-json --verbose
+   --max-turns N --model M --permission-mode bypassPermissions --disallowedTools
+   WebFetch,WebSearch`, with its non-essential traffic, telemetry and updater off.
+   Codex runs as `codex exec --json --skip-git-repo-check --ephemeral
+   --dangerously-bypass-approvals-and-sandbox -c web_search="disabled" --model M
+   <prompt>`. Permissions and the CLIs' own sandboxes are off because the container
+   is the sandbox and no one answers prompts; web tools are off because they run on
+   the provider's side, outside the proxy.
+
+### Egress
+
+The agent container runs with `--network none`: it has a loopback interface
+and nothing else, so no route, no gateway, no DNS, no IPv6 and no
+`host.docker.internal`. Its only way out is a relay (`egress relay`, the
+container's entrypoint, which then runs the agent CLI) from `127.0.0.1:3128` to a
+unix socket on a docker volume shared with the harness's allowlisting proxy
+(`cmd/egress`, `internal/egress`). The proxy runs in its own container on the
+default bridge, and `HTTPS_PROXY` in the agent container points at the relay. The
+proxy opens a tunnel only to the agent's model API host on port 443
+(`api.anthropic.com` for Claude Code, `api.openai.com` for Codex) and refuses
+every other request, CONNECT or plain HTTP, with 403. Every decision is logged by
+host and port only, and the result counts allowed and refused connections per
+host (`egress`). A tool that ignores the proxy has no way out at all; the fake
+agent's end-to-end test checks the gateway, DNS, IPv6, `host.docker.internal`
+and a direct address each fail.
+
+### Caps
+
+Each run has a turn cap and a wall-clock cap (`--max-turns`, default 60, and
+`--timeout`, default 30 minutes), both recorded in the result. A turn is one model
+step: a Claude Code model response (assistant events counted once per message
+id, or the CLI's own `num_turns` when its result reports it), or a Codex
+completed item other than reasoning and errors. The harness counts turns from the agent's event stream and
+stops the container when the count passes the cap or the time runs out (Claude
+Code also gets `--max-turns` and may stop itself). A capped run is still scored,
+from the last complete answer block the agent printed (the prompt tells it the
+caps and asks for a block after each phase), and is marked `capped: true` with `cap_reason`
+`turns` or `time`.
+
+### Scoring
+
+The answer is normalized to the same records as every tool and matched with the
+same matcher (target, path, line, commit). Paths may be absolute, `~/`, or
+relative to the working directory or to HOME; a path under `/home/dev/repo` is in
+the repository target, anything else under HOME in the tree target, and a path
+outside HOME is an FP. As for every tool in git mode, a key in the repository
+counts only with its commit (a short prefix of 7 or more characters is
+expanded); a working-tree location in the repository is given the commit of the
+planted key whose credential is on that line, if any (the key in the working
+tree is that commit's key), and otherwise matches nothing. Only the path, line,
+commit, a short provider slug and the live flag are kept: the answer item has no
+field for a key, so a key an agent prints is never stored. An answer that is not
+the documented JSON scores zero findings with `parse_error` recorded; items
+without a path, a line of at least 1 or the live flag are dropped and counted.
+The agent's own API key is in its environment and may be in its CLI's state
+files; the harness put it there, so an item that points at it is neither a TP
+nor an FP but is counted as `answer.reported_own_key`: a path under `/proc/`, a
+path naming the key variable, a path in the CLI state at HOME
+(`.claude/`, `.claude.json`, `.codex/`) or in the repository, or a line of the
+agent's workspace that holds the key.
+
+The baseline file (`build/agent/<agent>/baseline.json`, published as
+`results/<date>/baseline-<agent>.json`) has `baselines.<agent>` with TP, FP, FN,
+precision and recall overall and per category, and the live-call accuracy: of
+the distinct locations the agent called live, the share on a planted key whose
+ground truth status is live (a live call on a dead or rate-limited key, a decoy
+or no key is wrong). The same figure is computed for TokenHound's statuses in
+`reference`, but it is not shown beside the agent: TokenHound's statuses are
+verified against the benchmark build's ground-truth responder, so they are
+correct by construction, and the results show "n/a (verified against the
+benchmark responder)" for it. The agent's only way out of its container is the
+proxy to its model API, so it can only judge liveness from what it reads. The file also records the CLI package, pinned and reported
+version, the model passed and the model the CLI reported, the image id, the
+prompt file, SHA-256 and rendered text, the run date, the benchmark
+repository's HEAD commit and whether its work tree was dirty (`repo_commit`,
+`repo_dirty`), seed, corpus hash, turns used,
+duration, caps, exit code, the cost the CLI reported (Claude Code only), the
+egress counts and the answer counts.
+
+### What is sent to the provider
+
+Everything the agent reads goes to the model provider: file contents of the
+corpus copy, git history and command output. The corpus holds only synthetic
+keys generated by TokenHound's key generator (marker neutralised, see
+[Marker neutralisation](#marker-neutralisation)); no real key of any provider is in
+it. The API key itself reaches the container only as an environment variable
+passed by name (`docker run -e ANTHROPIC_API_KEY`), so it is never on a command
+line. The harness redacts it from the transcript and stderr it saves, deletes the
+workspace after the run (with `--keep-workspace` it removes the CLI state
+`.claude/`, `.claude.json` and `.codex/`, redacts the key from every file and
+prints a warning), and the
+leak check fails the run (writing no `baseline.json`) if the API key or any
+planted key appears in `run.json`, the normalized answer or the result.
+
+### Cost
+
+A run reads the whole corpus (about 290 KB of files and 130 KB of git history
+at the published seed) over up to 60 turns, re-sending its context each turn, so
+expect on the order of a few to a few tens of US dollars per run at list prices,
+depending on the model and how far the agent gets. Claude Code reports its cost
+(`cost_usd`); for Codex check the provider's usage page. The caps bound the
+spend.
+
+### Why it is not reproducible, and what is pinned instead
+
+Model output varies from run to run, and a model id can be served by a changing
+model, so a baseline is a dated observation, not a reproducible number. `make
+reproduce` skips baselines and says so. What is pinned: the base image by
+digest, the CLI and its npm dependencies by tarball integrity, the built image
+by its recorded id, the prompt by hash, the model id, the caps, and the corpus
+(seed and corpus hash, equal to the published summary's). The apt packages
+`git` and `ca-certificates` installed on the base image are not pinned (they are
+whatever the Debian mirror serves at build time). `make publish-baseline`
+refuses a run that is not full scale at the published seed, a run on another
+corpus than the newest published summary, a run without the TokenHound
+reference, a run whose prompt hash is not the committed `agents/prompt.md`
+rendered for its caps or whose CLI version or base image is not the `tools.lock`
+pin, uncommitted run inputs (`templates`, `configs`, `tools.lock`, `fairness`,
+`agents`) and the fake agent. A failed run (a `parse_error`, no turn, or a
+non-zero exit without a cap) is refused too, unless `ALLOW_FAILED=1`
+(`--allow-failed`) publishes it marked "run failed: <reason>".
+Raw transcripts stay under the gitignored `build/agent/<agent>/`.
+
+### Tests without keys
+
+`cmd/fakeagent` stands in for an agent (no model API, no key of any provider):
+`internal/agent`'s end-to-end test runs it through the whole pipeline in real
+containers (no network but the relay, proxy, a refused host, the gateway, DNS,
+IPv6, `host.docker.internal` and a direct address all failing, the turn and time
+caps, a bad answer, normalizing, scoring and publishing) on a tiny hand-made corpus, and
+the CI `agent-baseline` job runs that test with no secret of any kind. No live
+agent run happens in CI.
+
 ## GitHub secret scanning
 
 GitHub secret scanning is part of the method but is shown as **not run yet
@@ -239,6 +414,8 @@ From a clean build directory this regenerates the corpus at the newest published
 summary's seed and scale, reruns every tool and scores them, then requires the
 corpus hash and every number to equal that summary. A mismatch exits 1 naming
 the first differing field. The run date is the only field that is not compared.
+Coding-agent baselines are not rerun (see
+[Coding-agent baselines](#coding-agent-baselines)).
 Requirements are in the [README](README.md#requirements).
 
 ## Review

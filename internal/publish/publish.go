@@ -56,8 +56,12 @@ var RunInputs = []string{"templates", "configs", "tools.lock", "fairness"}
 // CheckInputsCommitted fails unless
 // git status --porcelain --ignored -- templates configs tools.lock fairness
 // prints nothing in repoDir.
-func CheckInputsCommitted(repoDir string) error {
-	cmd := exec.Command("git", append([]string{"-C", repoDir, "status", "--porcelain", "--ignored", "--"}, RunInputs...)...)
+func CheckInputsCommitted(repoDir string) error { return CheckCommitted(repoDir, RunInputs) }
+
+// CheckCommitted fails unless git status --porcelain --ignored -- <inputs>
+// prints nothing in repoDir.
+func CheckCommitted(repoDir string, inputs []string) error {
+	cmd := exec.Command("git", append([]string{"-C", repoDir, "status", "--porcelain", "--ignored", "--"}, inputs...)...)
 	out, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("%w: cannot run git status in %s; publish needs the benchmark git repository", ErrInput, filepath.ToSlash(repoDir))
@@ -65,7 +69,7 @@ func CheckInputsCommitted(repoDir string) error {
 	if s := strings.TrimSpace(string(out)); s != "" {
 		first, _, _ := strings.Cut(s, "\n")
 		return fmt.Errorf("%w: run inputs are not all committed (git status --porcelain --ignored -- %s: %s); commit them and rerun make publish",
-			ErrInput, strings.Join(RunInputs, " "), strings.TrimSpace(first))
+			ErrInput, strings.Join(inputs, " "), strings.TrimSpace(first))
 	}
 	return nil
 }
@@ -112,7 +116,13 @@ func Publish(o Options) (string, error) {
 		return "", err
 	}
 	rel := ResultsDir + "/" + o.Date + "/" + score.SummaryFile
-	md := Render(s, rel)
+	// The top-level page carries the coding-agent baselines on this corpus; the
+	// dated page does not.
+	bls, err := NewestBaselines(o.ResultsDir, s.CorpusSHA256)
+	if err != nil {
+		return "", err
+	}
+	md := RenderPage(s, rel, bls)
 	dated := RenderAt(s, rel, "../../")
 	cases, err := truth.ReadJSONL(filepath.Join(o.BuildDir, corpus.GroundTruthFile))
 	if err != nil {

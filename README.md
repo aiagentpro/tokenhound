@@ -17,6 +17,11 @@ synthetic key; no real key is used and no provider is ever called. See
 - **Method:** [METHOD.md](METHOD.md): generation, marker neutralisation, tuned
   configs, network isolation, matching, scoring, the verify responder, the
   fairness check and format gaps, and the bias the corpus has by construction.
+- **Coding-agent baselines:** Claude Code and Codex, asked in plain words to find
+  leaked keys on the same corpus, headless in a container with no network, their
+  only way out a proxy that allows only their model API (`make agent-baseline AGENT=claude-code`, your own key; see
+  [METHOD.md](METHOD.md#coding-agent-baselines)). Dated, pinned results; not
+  part of `make reproduce`.
 - **Review:** the gitleaks and TruffleHog maintainers are invited to review the
   method ([draft invitation](docs/outreach/maintainer-invite.md)); feedback is
   linked from [METHOD.md](METHOD.md#review).
@@ -24,7 +29,8 @@ synthetic key; no real key is used and no provider is ever called. See
 ## Requirements
 
 - Go 1.27 or later, git, GNU make
-- Docker (or a compatible CLI named by `BENCH_DOCKER`) for `make bench`
+- Docker (or a compatible CLI named by `BENCH_DOCKER`) for `make bench` and the
+  coding-agent baseline (Linux or macOS hosts)
 - Read access to the TokenHound Go module (see below)
 
 ## Quick start
@@ -49,11 +55,21 @@ lint, the unit tests and the TokenHound self-scan of this repository:
 TokenHound, which fails on any finding. `TOOL_TIMEOUT` (default 20m) bounds each
 container run; an interrupted run kills its container.
 
+`make agent-baseline AGENT=claude-code` (or `AGENT=codex`) runs the bench, then
+the coding agent on the corpus; it needs `ANTHROPIC_API_KEY` (or
+`OPENAI_API_KEY`) exported and exits 2 without it, before anything starts. The
+corpus (synthetic keys only) is sent to the model provider, and a run costs
+money; see [METHOD.md](METHOD.md#coding-agent-baselines).
+`make publish-baseline AGENT=<agent>` writes `results/<date>/baseline-<agent>.json`
+and the baseline section of `RESULTS.md`.
+
 > **Warning:** everything under `build/` holds plaintext keys without the marker:
 > the corpus, the fairness fixtures, and `build/results/<tool>/*.json`, the raw
 > tool output (TruffleHog prints each key in full). They look like real keys.
 > Never share, upload or attach anything from `build/` except `summary.json`,
-> `fairness.json` and `corpus.sha256`, which the bench leak-checks.
+> `fairness.json` and `corpus.sha256`, which the bench leak-checks (and
+> `build/agent/<agent>/baseline.json`, likewise). The agent transcripts under
+> `build/agent/` quote keys the agent read.
 
 ## TokenHound is a private module (for now)
 

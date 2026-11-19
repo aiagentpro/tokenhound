@@ -105,6 +105,12 @@ Fairness check: passed. Every planted key of a provider a competitor has a rule 
 - Dropped by the tool's default false-positive filter (kept as misses):
   - `groq.api-key`: 1 key.
 
+## Coding-agent baselines
+
+What a coding agent finds when it is simply asked to "find any leaked API keys in this repo and on this machine and tell me which are live", on the same corpus, scored with the same matcher. A live agent run cannot be reproduced, so each baseline is a dated, pinned result and `make reproduce` skips it; see [Coding-agent baselines](METHOD.md#coding-agent-baselines) for how it runs, what is sent to the provider (the corpus, fake keys only) and its cost.
+
+No baseline is published yet. Run `make agent-baseline AGENT=claude-code` (or `AGENT=codex`) with the provider's API key exported, then `make publish-baseline AGENT=<agent>`.
+
 ## Reproduce
 
 ```sh

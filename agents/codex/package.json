@@ -1,0 +1,8 @@
+{
+  "name": "bench-agent-codex",
+  "private": true,
+  "description": "Pins the Codex CLI the agent baseline runs; package-lock.json pins every tarball by integrity.",
+  "dependencies": {
+    "@openai/codex": "0.170.0"
+  }
+}

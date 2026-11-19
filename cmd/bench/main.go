@@ -9,9 +9,12 @@
 //	bench publish   [--date YYYY-MM-DD]              write results/<date>/summary.json and RESULTS.md (full run, published seed)
 //	bench published [--field path|seed|scale]        print the newest published summary's path, seed or scale
 //	bench compare   [--published FILE]               build/summary.json must equal the newest published summary
+//	bench agent-baseline --agent claude-code|codex   run a coding agent on the corpus in a container and score it
+//	                     [--model M] [--max-turns N] [--timeout D] [--preflight]
+//	bench publish-baseline --agent A [--date D]       write results/<date>/baseline-<agent>.json and RESULTS.md
 //
 // Exit codes: 0 success, 1 a tool, fairness or I/O failure, 2 bad usage, seed,
-// template or lock file.
+// template or lock file, or a missing agent API key.
 package main
 
 import (
@@ -28,6 +31,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/aiagentpro/agent-leak-benchmark/internal/agent"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/corpus"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/fairness"
 	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
@@ -43,7 +47,7 @@ import (
 // minute per tool, so 20 minutes only stops a hung tool.
 const defaultToolTimeout = 20 * time.Minute
 
-const usage = `usage: bench <corpus|run|normalize|fairness|score|selfscan|publish|published|compare> [flags]`
+const usage = `usage: bench <corpus|run|normalize|fairness|score|selfscan|publish|published|compare|agent-baseline|publish-baseline> [flags]`
 
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
@@ -80,6 +84,10 @@ func mainCode(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 		err = cmdPublished(args[1:], stdout)
 	case "compare":
 		err = cmdCompare(args[1:], stdout)
+	case "agent-baseline":
+		err = cmdAgentBaseline(ctx, args[1:], stdout)
+	case "publish-baseline":
+		err = cmdPublishBaseline(args[1:], stdout)
 	case "-h", "--help", "help":
 		_, _ = fmt.Fprintln(stdout, usage)
 		return 0
@@ -94,7 +102,7 @@ func mainCode(ctx context.Context, args []string, stdout, stderr io.Writer) int 
 	switch {
 	case errors.Is(err, errUsage), errors.Is(err, corpus.ErrTemplate), errors.Is(err, corpus.ErrSeed),
 		errors.Is(err, lock.ErrInvalid), errors.Is(err, thmod.ErrBadInput), errors.Is(err, fairness.ErrRules),
-		errors.Is(err, publish.ErrInput):
+		errors.Is(err, publish.ErrInput), errors.Is(err, agent.ErrNoKey), errors.Is(err, agent.ErrUnknown):
 		return 2
 	}
 	return 1
@@ -343,7 +351,100 @@ func cmdCompare(args []string, stdout io.Writer) error {
 		return err
 	}
 	_, _ = fmt.Fprintf(stdout, "compare: build/summary.json reproduces %s exactly (corpus hash and every number)\n", filepathSlash(path))
+	_, _ = fmt.Fprintln(stdout, publish.ReproduceSkipsBaselines)
 	return nil
 }
 
 func filepathSlash(p string) string { return filepath.ToSlash(p) }
+
+func cmdAgentBaseline(ctx context.Context, args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("agent-baseline", flag.ContinueOnError)
+	var c common
+	c.register(fs)
+	name := fs.String("agent", "", "agent to run: "+strings.Join(agent.Names(), ", "))
+	model := fs.String("model", "", "model id (default the one pinned in tools.lock)")
+	maxTurns := fs.Int("max-turns", agent.DefaultMaxTurns, "turn cap: the agent is stopped after this many model steps")
+	timeout := fs.Duration("timeout", agent.DefaultTimeout, "wall-clock cap of the agent run")
+	preflight := fs.Bool("preflight", false, "only check the agent name and its API key, then exit")
+	keep := fs.Bool("keep-workspace", false, "keep build/agent/<agent>/home (the agent's copy of the corpus)")
+	repo := fs.String("repo", ".", "benchmark repository (agents/, cmd/egress, cmd/fakeagent)")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	if *name == "" {
+		return fmt.Errorf("%w: --agent is required (%s)", errUsage, strings.Join(agent.Names(), ", "))
+	}
+	d, err := agent.Lookup(*name)
+	if err != nil {
+		return err
+	}
+	// The key first: without it nothing is built, started or written.
+	key, err := d.Key(os.Getenv)
+	if err != nil {
+		return err
+	}
+	if *preflight {
+		_, _ = fmt.Fprintf(stdout, "agent-baseline: %s set, %s baseline can run\n", d.KeyEnv, d.Display)
+		return nil
+	}
+	if *maxTurns <= 0 || *timeout <= 0 {
+		return fmt.Errorf("%w: --max-turns and --timeout must be positive", errUsage)
+	}
+	l, err := lock.Load(c.lockPath)
+	if err != nil {
+		return err
+	}
+	br, err := agent.Run(ctx, agent.Options{Def: d, Lock: l, BuildDir: c.build, RepoDir: *repo, Model: *model,
+		MaxTurns: *maxTurns, Timeout: *timeout, Log: stdout, KeepWorkspace: *keep})
+	if err != nil {
+		return err
+	}
+	s, err := score.BaselineFromBuild(c.build, d.Name, l, []string{key})
+	if err != nil {
+		return err
+	}
+	b := s.Baselines[d.Name]
+	capped := ""
+	if br.Capped {
+		capped = " (capped: " + br.CapReason + ")"
+	}
+	perr := ""
+	if br.ParseError != "" {
+		perr = ", parse_error: " + br.ParseError
+	}
+	_, _ = fmt.Fprintf(stdout, "agent-baseline: %s %s, model %s: %d turns in %.0fs%s; precision %s recall %s live-call accuracy %s; egress refused %d%s\n",
+		d.Display, br.CLIVersion, br.Model, br.TurnsUsed, br.DurationSeconds, capped, fmtRatio(b.Score.Overall.Precision),
+		fmtRatio(b.Score.Overall.Recall), fmtRatio(b.LiveCallAccuracy.Value), br.Egress.Refused, perr)
+	_, _ = fmt.Fprintf(stdout, "agent-baseline: wrote %s (raw transcript under build/agent/%s, never committed)\n",
+		filepathSlash(filepath.Join(c.build, score.AgentDir, d.Name, score.BaselineFile)), d.Name)
+	return nil
+}
+
+func cmdPublishBaseline(args []string, stdout io.Writer) error {
+	fs := flag.NewFlagSet("publish-baseline", flag.ContinueOnError)
+	var c common
+	c.register(fs)
+	name := fs.String("agent", "", "agent whose build/agent/<agent>/baseline.json to publish")
+	date := fs.String("date", "", "results date YYYY-MM-DD (default the run's date)")
+	results := fs.String("results", publish.ResultsDir, "published results directory")
+	md := fs.String("results-md", publish.ResultsMD, "results page to write")
+	seed := fs.Uint64("seed", publish.PublishedSeed, "the published seed the run must use")
+	repo := fs.String("repo", ".", "benchmark repository whose run inputs must be committed")
+	allowFailed := fs.Bool("allow-failed", false, "publish a failed run (parse error, no turn, non-zero exit without a cap), marked as failed")
+	if err := parse(fs, args); err != nil {
+		return err
+	}
+	if *name == "" {
+		return fmt.Errorf("%w: --agent is required", errUsage)
+	}
+	if _, err := agent.Lookup(*name); err != nil {
+		return err
+	}
+	path, err := publish.PublishBaseline(publish.BaselineOptions{BuildDir: c.build, Agent: *name, ResultsDir: *results,
+		ResultsMD: *md, Date: *date, Seed: *seed, RepoDir: *repo, LockPath: c.lockPath, AllowFailed: *allowFailed})
+	if err != nil {
+		return err
+	}
+	_, _ = fmt.Fprintf(stdout, "publish-baseline: wrote %s and %s (leak-checked)\n", filepathSlash(path), *md)
+	return nil
+}

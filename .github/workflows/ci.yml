@@ -1,7 +1,8 @@
 name: CI
 
 # Unit tests, the TokenHound self-scan of this repository, a small-seed bench
-# with all three tools in containers with --network none, and the reproduce job:
+# with all three tools in containers with --network none, the coding-agent
+# baseline pipeline with the fake agent, and the reproduce job:
 # a clean full run at the published seed that must match the newest committed
 # results/<date>/summary.json exactly (the release-gate job, Story 4.18).
 #
@@ -89,6 +90,29 @@ jobs:
             build/fairness.json
             build/corpus.sha256
           if-no-files-found: error
+
+  # The coding-agent baseline pipeline end to end with the fake agent (Story
+  # 4.20): no network but the relay to the egress proxy (a refused host is
+  # counted; gateway, DNS, IPv6 and direct dials fail), workspace,
+  # turn and time caps, answer parsing, scoring and publishing, in real
+  # containers. No secret of any kind: the fake agent needs no model API, and
+  # the tiny test corpus needs no TokenHound module. Live agent runs never run in
+  # CI (the maintainer runs them with their own keys).
+  agent-baseline:
+    name: agent baseline pipeline (fake agent, no secrets)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Fake-agent pipeline (proxy, caps, normalize, score, publish)
+        env:
+          BENCH_REQUIRE_DOCKER: "1"
+        run: go test ./internal/agent ./internal/egress -count=1 -v -run 'TestFakeAgentPipeline|TestProxy|TestUnreachable'
 
   # Clean clone, fresh runner: regenerate the corpus at the newest published
   # summary's seed and scale, rerun every tool and require the corpus hash and

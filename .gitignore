@@ -57,6 +57,13 @@ go.work.sum
 # Note: testdata/fuzz/ corpora ARE committed (regression inputs)
 
 # ---------------------------------------------------------------
+# Agent leak benchmark (benchmark/): the generated corpus, ground truth and tool
+# output hold plaintext keys without the marker. Never committed (benchmark/.gitignore
+# ignores it too).
+# ---------------------------------------------------------------
+/benchmark/build/
+
+# ---------------------------------------------------------------
 # TokenHound runtime output written into a working tree
 # ---------------------------------------------------------------
 /tokenhound.json

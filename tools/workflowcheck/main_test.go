@@ -573,3 +573,99 @@ func TestDependabotDocker(t *testing.T) {
 		t.Errorf("dist/docker/Dockerfile has %d FROM lines, want 1", froms)
 	}
 }
+
+// TestCheckBenchmark: no workflow names the old private-module token or setup or
+// a model provider key, and a job that runs in benchmark/ checks out the full
+// history (Story 4.22).
+func TestCheckBenchmark(t *testing.T) {
+	job := func(with string) string {
+		return goodWorkflow + `  bench:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: benchmark
+    steps:
+      - uses: actions/checkout@` + sha + ` # v7.0.1
+` + with + `      - run: make test
+`
+	}
+	full := "        with:\n          fetch-depth: 0\n          persist-credentials: false\n"
+	cases := []struct {
+		name, yml string
+		want      []string
+	}{
+		{"full history", job(full), nil},
+		{"shallow", job("        with:\n          persist-credentials: false\n"),
+			[]string{`w.yml:22: job "bench": runs in benchmark/ but does not check out the full history`}},
+		{"depth 1", job("        with:\n          fetch-depth: 1\n"),
+			[]string{`job "bench": runs in benchmark/ but does not check out the full history`}},
+		{"other directory", strings.Replace(job(""), "working-directory: benchmark", "working-directory: docs", 1), nil},
+		{"dot-slash benchmark", strings.Replace(job(""), "working-directory: benchmark", "working-directory: ./benchmark/", 1),
+			[]string{`job "bench": runs in benchmark/`}},
+		{"read token", job(full) + "      - run: echo ${{ secrets.TOKENHOUND_READ_TOKEN }}\n",
+			[]string{`w.yml:29: TOKENHOUND_READ_TOKEN is referenced`}},
+		{"goprivate", strings.Replace(goodWorkflow, "on: [push]\n", "on: [push]\nenv:\n  GOPRIVATE: github.com/x/*\n", 1),
+			[]string{`w.yml:4: GOPRIVATE is referenced`}},
+		{"provider key", job(full) + "        env:\n          ANTHROPIC_API_KEY: ${{ secrets.K }}\n",
+			[]string{`ANTHROPIC_API_KEY is referenced`}},
+		{"lower-case secret name", job(full) + "      - run: echo ${{ secrets.anthropic_api_key }}\n",
+			[]string{`anthropic_api_key is referenced`}},
+		{"auth token", job(full) + "        env:\n          ANTHROPIC_AUTH_TOKEN: x\n",
+			[]string{`ANTHROPIC_AUTH_TOKEN is referenced`}},
+		{"oauth token", job(full) + "        env:\n          Claude_Code_OAuth_Token: x\n",
+			[]string{`Claude_Code_OAuth_Token is referenced`}},
+		{"step working-directory", goodWorkflow + `  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@` + sha + ` # v7.0.1
+      - run: make test
+        working-directory: benchmark
+`,
+			[]string{`job "bench": runs in benchmark/ but does not check out the full history`}},
+		{"make -C benchmark", goodWorkflow + `  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@` + sha + ` # v7.0.1
+      - run: make -C benchmark test
+`,
+			[]string{`job "bench": runs in benchmark/`}},
+		{"cd benchmark", goodWorkflow + `  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@` + sha + ` # v7.0.1
+      - run: |
+          cd benchmark && go test ./...
+`,
+			[]string{`job "bench": runs in benchmark/`}},
+		{"make -C benchmark with full history", goodWorkflow + `  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@` + sha + ` # v7.0.1
+        with:
+          fetch-depth: 0
+      - run: make -C benchmark reproduce
+`, nil},
+		{"other -C path", goodWorkflow + `  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@` + sha + ` # v7.0.1
+      - run: make -C benchmarks test && cd docs/benchmark
+`, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check("w.yml", []byte(tc.yml))
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			if len(probs) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(probs), probs, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(probs[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, probs[i].String(), w)
+				}
+			}
+		})
+	}
+}

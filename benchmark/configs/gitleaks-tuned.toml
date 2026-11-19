@@ -1,0 +1,15 @@
+# gitleaks tuned config for the pinned gitleaks v8.30.1 (tools.lock), used by
+# configs/gitleaks-tuned.args.
+#
+# Follows the README, Configuration section:
+# https://github.com/gitleaks/gitleaks#configuration
+# "useDefault" extends gitleaks' built-in default config, so every default rule
+# and its entropy and keyword settings stay as gitleaks ships them. No rule is
+# disabled and no custom rule is added (see the args file and METHOD.md for why).
+# Passing this file with --config also means no .gitleaks.toml inside a scanned
+# target can change the rule set.
+
+title = "agent-leak-benchmark tuned gitleaks config"
+
+[extend]
+useDefault = true

@@ -101,7 +101,7 @@ No account, no sign-up and no telemetry. Prefer another package manager? See
 ## Benchmark
 
 <!-- benchmark:start -->
-Results of the open [agent leak benchmark](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-18/RESULTS.md), run on 2026-11-18 against TokenHound commit `feecd1927feb` at seed 20261113: 1,047 planted AI keys and 1,175 decoys in agent files, repository files, git history, encoded values and notebooks. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall; read the [method](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md) before comparing.
+Results of the open [agent leak benchmark](benchmark/results/2026-11-18/RESULTS.md), run on 2026-11-18 against TokenHound commit `feecd1927feb` at seed 20261113: 1,047 planted AI keys and 1,175 decoys in agent files, repository files, git history, encoded values and notebooks. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall; read the [method](benchmark/METHOD.md) before comparing.
 
 | Tool | Precision | Recall | F1 | Keys missed | False alarms | AI keys in agent files found |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -112,7 +112,7 @@ Results of the open [agent leak benchmark](https://github.com/aiagentpro/agent-l
 | TruffleHog (tuned config) | 98.21% | 41.93% | 58.77% | 608 | 8 | 176 of 416 |
 | GitHub secret scanning | not run yet (Story 5.19) | - | - | - | - | - |
 
-A missed live key is the expensive error, so recall matters most for leak scanning. gitleaks: tuned config found no additional key at this seed. Verified precision 100.00% (against the benchmark's ground-truth responder, not real providers). Accuracy gate (verified precision of 95% or more, recall at or above gitleaks and TruffleHog combined, and the fairness check passed) met: yes. Per-category results, including every category where TokenHound scores lower: [RESULTS.md](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-18/RESULTS.md); method: [METHOD.md](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md); summary: [summary.json](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-18/summary.json). Data: [`docs/benchmark/results.json`](docs/benchmark/results.json).
+A missed live key is the expensive error, so recall matters most for leak scanning. gitleaks: tuned config found no additional key at this seed. Verified precision 100.00% (against the benchmark's ground-truth responder, not real providers). Accuracy gate (verified precision of 95% or more, recall at or above gitleaks and TruffleHog combined, and the fairness check passed) met: yes. Per-category results, including every category where TokenHound scores lower: [RESULTS.md](benchmark/results/2026-11-18/RESULTS.md); method: [METHOD.md](benchmark/METHOD.md); summary: [summary.json](benchmark/results/2026-11-18/summary.json). Data: [`docs/benchmark/results.json`](docs/benchmark/results.json).
 <!-- benchmark:end -->
 
 ## What it scans

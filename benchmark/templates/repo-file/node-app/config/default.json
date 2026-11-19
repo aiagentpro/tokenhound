@@ -1,0 +1,12 @@
+{
+  "server": {
+    "port": 3000,
+    "sessionKeyExample": "{{decoy:placeholder}}"
+  },
+  "llm": {
+    "{{env}}": "{{key}}",
+    "model": "default",
+    "cacheKey": "{{decoy:hash}}",
+    "timeoutMs": 30000
+  }
+}

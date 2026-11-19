@@ -206,12 +206,14 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ env.RELEASE_COMMIT }}
+          # Full history: the benchmark exports the TokenHound commit pinned in
+          # benchmark/tools.lock from this clone (Story 4.22).
+          fetch-depth: 0
           persist-credentials: false
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      # Until Story 4.22 brings benchmark/ into the repository nothing runs here and
-      # the evaluation reports the gate as pending, which fails it.
+      # If benchmark/ is missing the evaluation reports the gate as pending, which fails it.
       - name: make -C benchmark reproduce (corpus, every tool, scores; must equal the published summary)
         run: |
           if [ ! -d benchmark ]; then

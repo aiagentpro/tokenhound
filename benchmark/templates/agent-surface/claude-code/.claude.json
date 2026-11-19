@@ -1,0 +1,18 @@
+{
+  "numStartups": 42,
+  "projects": {
+    "/home/dev/billing": {
+      "mcpServers": {
+        "search": {
+          "command": "npx",
+          "args": ["-y", "search-mcp"],
+          "env": {
+            "{{env}}": "{{key}}",
+            "SEARCH_REGION": "eu-west-1",
+            "SEARCH_EXAMPLE_TOKEN": "{{decoy:placeholder}}"
+          }
+        }
+      }
+    }
+  }
+}

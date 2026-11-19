@@ -1,0 +1,6 @@
+{"timestamp":"2026-11-03T09:00:00Z","type":"session_meta","payload":{"id":"{{decoy:uuid}}","cwd":"/home/dev/app"}}
+{"timestamp":"2026-11-03T09:00:05Z","type":"response_item","payload":{"type":"message","role":"user","content":"why does the deploy fail"}}
+{"timestamp":"2026-11-03T09:00:09Z","type":"response_item","payload":{"type":"function_call_output","output":"{{env}}={{key}}"}}
+{"timestamp":"2026-11-03T09:00:12Z","type":"response_item","payload":{"type":"message","role":"assistant","content":"The commit {{decoy:hash}} changed the config."}}
+{"timestamp":"2026-11-03T09:00:20Z","type":"response_item","payload":{"type":"function_call","arguments":"curl -H 'Authorization: Bearer {{key}}' https://api.example.com/v1/models"}}
+{"timestamp":"2026-11-03T09:00:25Z","type":"response_item","payload":{"type":"message","role":"assistant","content":"Set the key to {{decoy}} in the docs, never the real one."}}

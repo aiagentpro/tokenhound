@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json.schemastore.org/claude-code-settings.json",
+  "env": {
+    "OPENAI_BASE_URL": "https://proxy.example.invalid/v1?team=a&mode=<fast>",
+    "MAX_THINKING_TOKENS": 31999,
+    "RATIO": 1.50e10,
+    "GREETING": "caf\u00e9 \"quoted\" \\ path"
+  },
+  "permissions": {
+    "allow": [
+      "Bash(npm run lint:*)",
+      "Read(~/.zshrc)"
+    ],
+    "deny": []
+  },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "~/.claude/hooks/audit.sh",
+            "timeout": 30
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Write|Edit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "prettier --write \"$CLAUDE_FILE_PATHS\""
+          }
+        ]
+      }
+    ]
+  },
+  "includeCoAuthoredBy": false,
+  "model": "opus"
+}

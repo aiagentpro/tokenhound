@@ -1,0 +1,2 @@
+core.hooksPath manages this repo's git hooks. Add this line to the pre-commit hook of your core.hooksPath directory:
+tokenhound scan --staged

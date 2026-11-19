@@ -1,0 +1,4 @@
+id: foo
+name: Foo AI
+patterns: [
+  - name: api-key

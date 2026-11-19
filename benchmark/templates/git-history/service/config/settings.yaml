@@ -1,0 +1,8 @@
+service:
+  name: reporting
+  region: eu-west-1
+llm:
+  {{env}}: "{{key}}"
+  model: default
+  cache_key: "{{decoy:hash}}"
+  example_key: "{{decoy}}"

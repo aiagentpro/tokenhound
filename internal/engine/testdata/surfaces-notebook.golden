@@ -1,0 +1,3 @@
+deepseek kind=surface path=proj/.vscode/mcp.json cell=0 line=3 surface=vscode-mcp field=servers.p.env
+huggingface kind=surface path=proj/sub/.ipynb_checkpoints/a-checkpoint.ipynb cell=5 line=2 surface=jupyter field=outputs[1]
+openai kind=surface path=proj/sub/.ipynb_checkpoints/a-checkpoint.ipynb cell=3 line=2 surface=jupyter field=source[1]

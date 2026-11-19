@@ -1,0 +1,19 @@
+LIVE  OpenAI  sk-pro...TEST (56)  $1,500/day
+How: 500 requests/min x $4.004 x 1,440 = $1,500/day, capped at $1,500/day (tier-3, verified)
+
+1. Revoke the key
+   Revoke the key now, before anything else. TokenHound never revokes keys itself.
+   https://platform.openai.com/api-keys
+
+2. Replace the key everywhere it is used
+   Create a new key and update every location below.
+   Store it in OPENAI_API_KEY.
+   - c.env:1
+
+3. Check usage for abuse
+   Look for usage you do not recognize since the key was first exposed.
+   https://platform.openai.com/usage
+
+4. Replace the raw key with a ScopeKeeper credential
+   Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.
+   https://github.com/aiagentpro/scopekeeper

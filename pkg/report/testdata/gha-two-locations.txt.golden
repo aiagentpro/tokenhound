@@ -1,0 +1,2 @@
+::error file=src/a.go,line=3,col=5,title=Live OpenAI key ($2%2C880/day at risk)::sk-pro...a1b2 (51). Fix: Revoke the key.
+::error file=src/b.go,line=4,title=Live OpenAI key ($2%2C880/day at risk)::sk-pro...a1b2 (51). Fix: Revoke the key.

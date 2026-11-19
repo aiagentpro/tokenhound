@@ -1,0 +1,261 @@
+name: Release gates
+
+# The v1.0 release gates (Story 4.18, NFR11, AD-28). On a release-please pull request
+# (head branch release-please--*), every gate job below measures one thing on the
+# release commit (the pull request head) and records it with `go run ./tools/gates
+# run`; the release-gates job then evaluates all of them with `go run ./tools/gates
+# evaluate`, uploads gates-summary.json and fails naming each gate, the measured value
+# and the threshold. Thresholds live in tools/gates (tested at the edges), not here.
+#
+# Gates: benchmark (`make -C benchmark reproduce` from a clean checkout,
+# precision_verified >= 0.95 and TokenHound recall >= the gitleaks and TruffleHog union;
+# pending, which fails, until benchmark/ is in the repository), coverage of each core
+# package >= 85% (tools/covercore and scripts/cover-library.sh), the OpenSSF Scorecard
+# score (recorded only; the 8.0 threshold is Story 5.16), the AD-3 leak test, the dash
+# lint, no-benchmark-tag, the reproducible build, and the golden inventory (every
+# provider pattern and surface has a golden, and the end-to-end suite, including the
+# v1.0 adoption suite in e2e/adoption, passed on ubuntu, macos and windows for the
+# release commit).
+#
+# Every other pull request into main skips all jobs, so a required `release-gates`
+# check passes there. Making it required is a maintainer setting
+# (docs/security-setup.md). The release PR only triggers workflows when release-please
+# runs with RELEASE_PLEASE_TOKEN (docs/releasing.md).
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-gates-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RELEASE_COMMIT: ${{ github.event.pull_request.head.sha }}
+
+jobs:
+  e2e:
+    name: e2e (${{ matrix.os }})
+    if: ${{ startsWith(github.head_ref, 'release-please--') }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu
+            runner: ubuntu-latest
+          - os: macos
+            runner: macos-latest
+          - os: windows
+            runner: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: End-to-end and unit suite plus the v1.0 adoption suite on the release commit
+        env:
+          GATE_OS: ${{ matrix.os }}
+        run: go run ./tools/gates run -gate "e2e-${GATE_OS}" -o metrics -commit "$RELEASE_COMMIT" -- sh -c 'go test -count=1 ./... && go test -count=1 -tags e2e ./e2e/adoption/'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: metrics-e2e-${{ matrix.os }}
+          path: metrics/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  checks:
+    name: coverage, leak test, dash lint and Scorecard
+    if: ${{ startsWith(github.head_ref, 'release-please--') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Metrics directory
+        run: mkdir -p metrics
+      - name: Coverage of each core package (tools/covercore)
+        if: ${{ always() }}
+        run: go run ./tools/gates run -gate coverage -o metrics -commit "$RELEASE_COMMIT" -- go run ./tools/covercore -min 85 -json metrics/coverage-packages.json
+      - name: Coverage of the root library package (scripts/cover-library.sh)
+        if: ${{ always() }}
+        run: COVER_TOTAL_OUT=metrics/coverage-root.txt go run ./tools/gates run -gate coverage-root -o metrics -commit "$RELEASE_COMMIT" -- sh scripts/cover-library.sh
+      - name: AD-3 leak test (same packages as make leak-test)
+        if: ${{ always() }}
+        run: go run ./tools/gates run -gate leak-test -o metrics -commit "$RELEASE_COMMIT" -- go test -count=1 -run '^TestLeak' ./internal/cli/ ./internal/engine/ ./internal/mcpserver/ ./internal/netx/ ./tools/testkeys/leakcheck/ ./tests/action/
+      - name: Dash lint
+        if: ${{ always() }}
+        run: go run ./tools/gates run -gate dash-lint -o metrics -commit "$RELEASE_COMMIT" -- go run ./tools/dashlint
+      # Recorded only (Story 5.16 sets the 8.0 threshold); no answer is recorded as
+      # unavailable.
+      - name: OpenSSF Scorecard score from the Scorecard API
+        if: ${{ always() }}
+        run: |
+          mkdir -p metrics
+          curl -fsSL --retry 3 -o metrics/scorecard-api.json "https://api.securityscorecards.dev/projects/github.com/${GITHUB_REPOSITORY}" ||
+            rm -f metrics/scorecard-api.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: metrics-checks
+          path: metrics/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  build:
+    name: release build (${{ matrix.build }})
+    if: ${{ startsWith(github.head_ref, 'release-please--') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # Two independent runners build the release commit; b also changes the time zone.
+        include:
+          - build: a
+            tz: UTC
+          - build: b
+            tz: Asia/Tokyo
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Build the six binaries
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        env:
+          TZ: ${{ matrix.tz }}
+        with:
+          distribution: goreleaser
+          version: v2.20.2
+          args: release --snapshot --clean --skip=publish,sign,sbom
+      - name: No release binary is a benchmark build
+        if: ${{ matrix.build == 'a' }}
+        run: go run ./tools/gates run -gate no-benchmark-tag -o metrics -commit "$RELEASE_COMMIT" -- sh scripts/no-benchmark-tag.sh bin/release
+      - name: Record sha256 of every binary
+        env:
+          BUILD: ${{ matrix.build }}
+        run: sh scripts/reproducible-build.sh digests "digests-${BUILD}.txt"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digests-${{ matrix.build }}
+          path: digests-${{ matrix.build }}.txt
+          if-no-files-found: error
+          retention-days: 7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() && matrix.build == 'a' }}
+        with:
+          name: metrics-no-benchmark-tag
+          path: metrics/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  reproducible:
+    name: reproducible build (compare)
+    needs: build
+    if: ${{ startsWith(github.head_ref, 'release-please--') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digests-*
+          merge-multiple: true
+      - name: Every binary digest matches; a mismatch names the target
+        run: go run ./tools/gates run -gate reproducible-build -o metrics -commit "$RELEASE_COMMIT" -- sh scripts/reproducible-build.sh compare digests-a.txt digests-b.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: metrics-reproducible-build
+          path: metrics/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  benchmark:
+    name: benchmark (reproduce from a clean checkout)
+    if: ${{ startsWith(github.head_ref, 'release-please--') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          # Full history: the benchmark exports the TokenHound commit pinned in
+          # benchmark/tools.lock from this clone (Story 4.22).
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # If benchmark/ is missing the evaluation reports the gate as pending, which fails it.
+      - name: make -C benchmark reproduce (corpus, every tool, scores; must equal the published summary)
+        run: |
+          if [ ! -d benchmark ]; then
+            echo "benchmark/ is not in the repository yet; the benchmark gate is pending"
+            exit 0
+          fi
+          go run ./tools/gates run -gate benchmark -o metrics -commit "$RELEASE_COMMIT" -- make -C benchmark reproduce
+          cp benchmark/build/summary.json metrics/benchmark-summary.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: metrics-benchmark
+          path: metrics/
+          if-no-files-found: ignore
+          retention-days: 30
+
+  release-gates:
+    name: release-gates
+    needs: [e2e, checks, build, reproducible, benchmark]
+    if: ${{ always() && startsWith(github.head_ref, 'release-please--') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ env.RELEASE_COMMIT }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: metrics-*
+          merge-multiple: true
+          path: metrics
+      - name: Evaluate every gate (fails naming the gate, the measured value and the threshold)
+        run: go run ./tools/gates evaluate -metrics metrics -commit "$RELEASE_COMMIT" -o gates-summary.json -summary "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: gates-summary
+          path: gates-summary.json
+          if-no-files-found: error
+          retention-days: 90

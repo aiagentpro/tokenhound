@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Pinecone keys. Provider id and pattern names are permanent once released.
+# Detect-only in v1.0: no verify block (verification is Story 5.3).
+id: pinecone
+name: Pinecone
+docs_url: https://docs.pinecone.io/guides/projects/manage-api-keys
+revoke_url: https://app.pinecone.io/organizations/-/projects/-/keys
+rotate_doc: https://docs.pinecone.io/guides/projects/manage-api-keys
+usage_url: https://app.pinecone.io/organizations/-/billing/usage
+env_vars: [PINECONE_API_KEY]
+
+patterns:
+  # API keys: pcsk_, a 6 character id, an underscore and 60 to 70 alphanumerics.
+  - name: api-key
+    regex: '\bpcsk_[A-Za-z0-9]{6}_[A-Za-z0-9]{60,70}\b'
+    confidence: high
+    prefix: pcsk_
+    keywords: [pinecone]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "PINECONE_API_KEY=pcsk_your-pinecone-key-here"

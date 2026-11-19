@@ -1,0 +1,8 @@
+::error title=Live Anthropic key ($220/day at risk)::sk-pro...a1b2 (164) in surface claude-code ~/.claude.json.
+::error title=Live Anthropic key ($220/day at risk)::sk-pro...a1b2 (164) in image layer sha256:abc app/.env.
+::error title=Live Anthropic key ($220/day at risk)::sk-pro...a1b2 (164) in image app/.env.
+::error title=Live Anthropic key ($220/day at risk)::sk-pro...a1b2 (164) in dist.zip!/conf/.env:2.
+::error title=Live Anthropic key ($220/day at risk)::sk-pro...a1b2 (164) in nb.ipynb:5.
+::error title=Live Anthropic key ($220/day at risk)::sk-pro...a1b2 (164) in stdin:1.
+::error title=Live OpenAI key ($10/day at risk)::sk-pro...a1b2 (164).
+::error file=d.env,line=1,title=Live OpenAI key::sk-pro...a1b2 (164).

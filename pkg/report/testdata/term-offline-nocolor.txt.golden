@@ -1,0 +1,10 @@
+TokenHound 1.2.3  registry 2026.11.13  scanned fixture-repo (12 files) in 1.3s
+  verification off  history not scanned: add --history
+
+  No live keys confirmed. 2 keys not verified, potential $1,295.50 a day at risk, grade C.
+
+  UNVER  OpenAI     gsk_ab...cdef (56)        potential $95/day  a.env:1
+  UNVER  Anthropic  gsk_ab...cdef (56)  potential $1,200.50/day  b.env:2
+
+  Why C: In repo fixture-repo: 2 high-confidence keys not verified live or dead.
+  Next:  tokenhound scan .

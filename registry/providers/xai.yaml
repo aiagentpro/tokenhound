@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# xAI API keys. Provider id and pattern names are permanent once released.
+id: xai
+name: xAI
+docs_url: https://docs.x.ai/docs/overview
+revoke_url: https://console.x.ai/
+rotate_doc: https://docs.x.ai/docs/overview
+usage_url: https://console.x.ai/
+env_vars: [XAI_API_KEY]
+
+patterns:
+  # API keys: xai- followed by 80 alphanumerics.
+  - name: api-key
+    regex: '\bxai-[A-Za-z0-9]{80}\b'
+    confidence: high
+    prefix: xai-
+    keywords: [xai, grok]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "XAI_API_KEY=xai-your-xai-key-here"
+
+# Read-only: lists the models the key can use. Never a generation call.
+verify:
+  method: GET
+  url: https://api.x.ai/v1/models
+  auth: {scheme: bearer}
+  live_when: {status: [200]}
+  dead_when: {status: [400, 401, 403]}
+  rate: {per_second: 2, burst: 2}

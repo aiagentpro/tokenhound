@@ -1,0 +1,23 @@
+{
+  "providers": [
+    {
+      "id": "alpha",
+      "name": "Alpha",
+      "detectors": [
+        "admin-key",
+        "secret-key"
+      ],
+      "verify_host": "api.alpha.example.com:8443",
+      "revoke_url": "https://alpha.example.com/keys"
+    },
+    {
+      "id": "zeta",
+      "name": "Z\u00e9ta \ud83d\ude00",
+      "detectors": [
+        "token"
+      ],
+      "verify_host": "",
+      "revoke_url": "https://zeta.example.com/keys"
+    }
+  ]
+}

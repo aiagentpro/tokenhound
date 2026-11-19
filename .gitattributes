@@ -1,8 +1,56 @@
+# Normalize all text to LF so every OS checks out identical bytes.
 * text=auto eol=lf
+
+# Go sources are always LF text.
+*.go text eol=lf diff=golang
+*.golden text eol=lf
+
+# Test data: LF for text, with git's NUL detection kept (text=auto) so binary
+# fixtures are never converted. Diffs stay on; linguist-vendored keeps fixtures out of
+# the repository language stats.
+testdata/** text=auto eol=lf linguist-vendored
+**/testdata/** text=auto eol=lf linguist-vendored
+
+# Windows-only scripts keep CRLF.
 *.bat text eol=crlf
+*.cmd text eol=crlf
 *.ps1 text eol=crlf
+
+# Binary formats (these override the rules above, including inside testdata).
 *.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.pdf binary
 *.gz binary
+*.tgz binary
 *.zip binary
 *.tar binary
-testdata/** -text -diff linguist-vendored
+*.jar binary
+*.whl binary
+*.7z binary
+*.xz binary
+*.bz2 binary
+*.zst binary
+*.woff binary
+*.woff2 binary
+*.ttf binary
+*.otf binary
+*.db binary
+*.sqlite binary
+*.vscdb binary
+*.bin binary
+*.der binary
+*.wasm binary
+*.pyc binary
+*.docx binary
+*.xlsx binary
+
+# The determinism golden is compared byte for byte (LF) on every OS: never converted,
+# whatever core.autocrlf says.
+**/testdata/determinism/*.json -text !eol
+
+# Byte-exact fixtures (for example CRLF or mixed line endings under test): no
+# conversion at all.
+**/testdata/**/raw/** -text !eol

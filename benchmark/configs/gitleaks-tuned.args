@@ -1,0 +1,24 @@
+# gitleaks tuned config for the pinned gitleaks v8.30.1 (tools.lock).
+#
+# Follows gitleaks' own documentation for the widest coverage the tool offers
+# within the benchmark's --network none:
+#   - README, Configuration: https://github.com/gitleaks/gitleaks#configuration
+#     (an explicit --config takes precedence over any .gitleaks.toml in the
+#     scanned tree; the committed config extends the default rule set)
+#   - README, Decoding: https://github.com/gitleaks/gitleaks#decoding
+#     (--max-decode-depth: recursive decoding of base64, hex and percent-encoded
+#     text; the pinned default is 5)
+#   - README, Archive Scanning: https://github.com/gitleaks/gitleaks#archive-scanning
+#     (--max-archive-depth; the pinned default is 0, no archive traversal)
+#   - `gitleaks dir --help` of the pinned version (--ignore-gitleaks-allow:
+#     report findings even on lines with a gitleaks:allow comment)
+#
+# Not tuned: custom rules. Writing gitleaks rules for the providers it has no
+# rule for would mean the benchmark author writing them from TokenHound's own
+# registry patterns, which measures those patterns, not gitleaks. See METHOD.md.
+#
+# One argument per line; {configs} is where configs/ is mounted in the container.
+--config={configs}/gitleaks-tuned.toml
+--max-decode-depth=10
+--max-archive-depth=10
+--ignore-gitleaks-allow

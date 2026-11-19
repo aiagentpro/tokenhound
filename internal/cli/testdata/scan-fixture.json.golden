@@ -1,0 +1,3429 @@
+{
+  "meta": {
+    "schema_version": 1,
+    "tool_version": "1.2.3",
+    "registry_snapshot": "2026.11.17",
+    "generated_at": "1970-01-01T00:00:00Z",
+    "duration_ms": 0,
+    "files_scanned": 5,
+    "verification": "off"
+  },
+  "targets": [
+    {
+      "kind": "repo",
+      "id": "fixture-repo",
+      "visibility": "unknown"
+    }
+  ],
+  "providers": {
+    "anthropic": {
+      "name": "Anthropic",
+      "revoke_url": "https://console.anthropic.com/settings/keys",
+      "rotate_doc": "https://support.anthropic.com/en/articles/9767949-api-key-best-practices-keeping-your-keys-safe-and-secure",
+      "verify_host": "api.anthropic.com",
+      "verify_note": "read-only GET call to api.anthropic.com (models)",
+      "env_var": "ANTHROPIC_API_KEY"
+    },
+    "aws": {
+      "name": "AWS (Amazon Bedrock)",
+      "revoke_url": "https://console.aws.amazon.com/iam/home#/security_credentials",
+      "rotate_doc": "https://docs.aws.amazon.com/IAM/latest/UserGuide/id-credentials-access-keys-update.html",
+      "verify_host": "bedrock.us-east-1.amazonaws.com",
+      "verify_note": "read-only GET call to bedrock.us-east-1.amazonaws.com (foundation models)",
+      "env_var": "AWS_ACCESS_KEY_ID"
+    },
+    "azure-openai": {
+      "name": "Azure OpenAI",
+      "revoke_url": "https://portal.azure.com/",
+      "rotate_doc": "https://learn.microsoft.com/en-us/azure/ai-services/rotate-keys",
+      "verify_host": "*.openai.azure.com",
+      "verify_note": "read-only GET call to *.openai.azure.com (models)",
+      "env_var": "AZURE_OPENAI_API_KEY"
+    },
+    "cerebras": {
+      "name": "Cerebras",
+      "revoke_url": "https://cloud.cerebras.ai/platform",
+      "rotate_doc": "https://inference-docs.cerebras.ai/introduction",
+      "env_var": "CEREBRAS_API_KEY"
+    },
+    "cohere": {
+      "name": "Cohere",
+      "revoke_url": "https://dashboard.cohere.com/api-keys",
+      "rotate_doc": "https://docs.cohere.com/reference/about",
+      "verify_host": "api.cohere.com",
+      "verify_note": "read-only GET call to api.cohere.com (models)",
+      "env_var": "CO_API_KEY"
+    },
+    "deepseek": {
+      "name": "DeepSeek",
+      "revoke_url": "https://platform.deepseek.com/api_keys",
+      "rotate_doc": "https://api-docs.deepseek.com/",
+      "verify_host": "api.deepseek.com",
+      "verify_note": "read-only GET call to api.deepseek.com (models)",
+      "env_var": "DEEPSEEK_API_KEY"
+    },
+    "elevenlabs": {
+      "name": "ElevenLabs",
+      "revoke_url": "https://elevenlabs.io/app/settings/api-keys",
+      "rotate_doc": "https://elevenlabs.io/docs/api-reference/authentication",
+      "env_var": "ELEVENLABS_API_KEY"
+    },
+    "fireworks": {
+      "name": "Fireworks AI",
+      "revoke_url": "https://app.fireworks.ai/settings/users/api-keys",
+      "rotate_doc": "https://docs.fireworks.ai/getting-started/quickstart",
+      "env_var": "FIREWORKS_API_KEY"
+    },
+    "generic": {
+      "name": "Generic"
+    },
+    "google-gemini": {
+      "name": "Google Gemini",
+      "revoke_url": "https://aistudio.google.com/app/apikey",
+      "rotate_doc": "https://cloud.google.com/docs/authentication/api-keys-best-practices",
+      "verify_host": "generativelanguage.googleapis.com",
+      "verify_note": "read-only GET call to generativelanguage.googleapis.com (models)",
+      "env_var": "GEMINI_API_KEY"
+    },
+    "google-vertex": {
+      "name": "Google Vertex AI",
+      "revoke_url": "https://console.cloud.google.com/apis/credentials",
+      "rotate_doc": "https://cloud.google.com/docs/authentication/api-keys-best-practices",
+      "verify_host": "aiplatform.googleapis.com",
+      "verify_note": "read-only GET call to aiplatform.googleapis.com (models)"
+    },
+    "groq": {
+      "name": "Groq",
+      "revoke_url": "https://console.groq.com/keys",
+      "rotate_doc": "https://console.groq.com/docs/quickstart",
+      "verify_host": "api.groq.com",
+      "verify_note": "read-only GET call to api.groq.com (models)",
+      "env_var": "GROQ_API_KEY"
+    },
+    "helicone": {
+      "name": "Helicone",
+      "revoke_url": "https://us.helicone.ai/developer",
+      "rotate_doc": "https://docs.helicone.ai/helicone-headers/helicone-auth",
+      "env_var": "HELICONE_API_KEY"
+    },
+    "huggingface": {
+      "name": "Hugging Face",
+      "revoke_url": "https://huggingface.co/settings/tokens",
+      "rotate_doc": "https://huggingface.co/docs/hub/security-tokens",
+      "verify_host": "huggingface.co",
+      "verify_note": "read-only GET call to huggingface.co (whoami v2)",
+      "env_var": "HF_TOKEN"
+    },
+    "jina": {
+      "name": "Jina AI",
+      "revoke_url": "https://jina.ai/api-dashboard/key-manager",
+      "rotate_doc": "https://jina.ai/api-dashboard/key-manager",
+      "env_var": "JINA_API_KEY"
+    },
+    "langfuse": {
+      "name": "Langfuse",
+      "revoke_url": "https://cloud.langfuse.com/",
+      "rotate_doc": "https://langfuse.com/faq/all/where-are-langfuse-api-keys",
+      "env_var": "LANGFUSE_SECRET_KEY"
+    },
+    "langsmith": {
+      "name": "LangSmith",
+      "revoke_url": "https://smith.langchain.com/settings",
+      "rotate_doc": "https://docs.smith.langchain.com/administration/how_to_guides/organization_management/create_account_api_key",
+      "env_var": "LANGSMITH_API_KEY"
+    },
+    "mistral": {
+      "name": "Mistral AI",
+      "revoke_url": "https://console.mistral.ai/api-keys",
+      "rotate_doc": "https://docs.mistral.ai/getting-started/quickstart/",
+      "verify_host": "api.mistral.ai",
+      "verify_note": "read-only GET call to api.mistral.ai (models)",
+      "env_var": "MISTRAL_API_KEY"
+    },
+    "openai": {
+      "name": "OpenAI",
+      "revoke_url": "https://platform.openai.com/api-keys",
+      "rotate_doc": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
+      "verify_host": "api.openai.com",
+      "verify_note": "read-only GET call to api.openai.com (models)",
+      "env_var": "OPENAI_API_KEY"
+    },
+    "openrouter": {
+      "name": "OpenRouter",
+      "revoke_url": "https://openrouter.ai/settings/keys",
+      "rotate_doc": "https://openrouter.ai/docs/api-reference/authentication",
+      "verify_host": "openrouter.ai",
+      "verify_note": "read-only GET call to openrouter.ai (key)",
+      "env_var": "OPENROUTER_API_KEY"
+    },
+    "perplexity": {
+      "name": "Perplexity",
+      "revoke_url": "https://www.perplexity.ai/settings/api",
+      "rotate_doc": "https://docs.perplexity.ai/guides/getting-started",
+      "verify_host": "api.perplexity.ai",
+      "verify_note": "read-only GET call to api.perplexity.ai (models)",
+      "env_var": "PERPLEXITY_API_KEY"
+    },
+    "pinecone": {
+      "name": "Pinecone",
+      "revoke_url": "https://app.pinecone.io/organizations/-/projects/-/keys",
+      "rotate_doc": "https://docs.pinecone.io/guides/projects/manage-api-keys",
+      "env_var": "PINECONE_API_KEY"
+    },
+    "replicate": {
+      "name": "Replicate",
+      "revoke_url": "https://replicate.com/account/api-tokens",
+      "rotate_doc": "https://replicate.com/docs/reference/http",
+      "env_var": "REPLICATE_API_TOKEN"
+    },
+    "stability": {
+      "name": "Stability AI",
+      "revoke_url": "https://platform.stability.ai/account/keys",
+      "rotate_doc": "https://platform.stability.ai/docs/api-reference",
+      "env_var": "STABILITY_API_KEY"
+    },
+    "together": {
+      "name": "Together AI",
+      "revoke_url": "https://api.together.ai/settings/api-keys",
+      "rotate_doc": "https://docs.together.ai/docs/quickstart",
+      "env_var": "TOGETHER_API_KEY"
+    },
+    "voyage": {
+      "name": "Voyage AI",
+      "revoke_url": "https://dashboard.voyageai.com/organization/api-keys",
+      "rotate_doc": "https://docs.voyageai.com/docs/api-key-and-installation",
+      "env_var": "VOYAGE_API_KEY"
+    },
+    "xai": {
+      "name": "xAI",
+      "revoke_url": "https://console.x.ai/",
+      "rotate_doc": "https://docs.x.ai/docs/overview",
+      "verify_host": "api.x.ai",
+      "verify_note": "read-only GET call to api.x.ai (models)",
+      "env_var": "XAI_API_KEY"
+    }
+  },
+  "detectors": {
+    "anthropic.api-key": {
+      "provider": "anthropic",
+      "name": "api-key"
+    },
+    "aws.access-key-id": {
+      "provider": "aws",
+      "name": "access-key-id"
+    },
+    "aws.bedrock-api-key": {
+      "provider": "aws",
+      "name": "bedrock-api-key"
+    },
+    "azure-openai.api-key": {
+      "provider": "azure-openai",
+      "name": "api-key"
+    },
+    "cerebras.api-key": {
+      "provider": "cerebras",
+      "name": "api-key"
+    },
+    "cohere.api-key": {
+      "provider": "cohere",
+      "name": "api-key"
+    },
+    "deepseek.api-key": {
+      "provider": "deepseek",
+      "name": "api-key"
+    },
+    "elevenlabs.api-key": {
+      "provider": "elevenlabs",
+      "name": "api-key"
+    },
+    "fireworks.api-key": {
+      "provider": "fireworks",
+      "name": "api-key"
+    },
+    "generic.high-entropy": {
+      "provider": "generic",
+      "name": "high-entropy"
+    },
+    "google-gemini.api-key": {
+      "provider": "google-gemini",
+      "name": "api-key"
+    },
+    "google-vertex.api-key": {
+      "provider": "google-vertex",
+      "name": "api-key"
+    },
+    "groq.api-key": {
+      "provider": "groq",
+      "name": "api-key"
+    },
+    "helicone.api-key": {
+      "provider": "helicone",
+      "name": "api-key"
+    },
+    "huggingface.org-token": {
+      "provider": "huggingface",
+      "name": "org-token"
+    },
+    "huggingface.user-token": {
+      "provider": "huggingface",
+      "name": "user-token"
+    },
+    "jina.api-key": {
+      "provider": "jina",
+      "name": "api-key"
+    },
+    "langfuse.secret-key": {
+      "provider": "langfuse",
+      "name": "secret-key"
+    },
+    "langsmith.api-key": {
+      "provider": "langsmith",
+      "name": "api-key"
+    },
+    "mistral.api-key": {
+      "provider": "mistral",
+      "name": "api-key"
+    },
+    "openai.admin-key": {
+      "provider": "openai",
+      "name": "admin-key"
+    },
+    "openai.project-key": {
+      "provider": "openai",
+      "name": "project-key"
+    },
+    "openrouter.api-key": {
+      "provider": "openrouter",
+      "name": "api-key"
+    },
+    "perplexity.api-key": {
+      "provider": "perplexity",
+      "name": "api-key"
+    },
+    "pinecone.api-key": {
+      "provider": "pinecone",
+      "name": "api-key"
+    },
+    "replicate.api-token": {
+      "provider": "replicate",
+      "name": "api-token"
+    },
+    "stability.api-key": {
+      "provider": "stability",
+      "name": "api-key"
+    },
+    "together.api-key": {
+      "provider": "together",
+      "name": "api-key"
+    },
+    "together.api-key-v1": {
+      "provider": "together",
+      "name": "api-key-v1"
+    },
+    "voyage.api-key": {
+      "provider": "voyage",
+      "name": "api-key"
+    },
+    "xai.api-key": {
+      "provider": "xai",
+      "name": "api-key"
+    }
+  },
+  "findings": [
+    {
+      "id": "th_88e1d5338a9b477c",
+      "provider": "replicate",
+      "detector": "replicate.api-token",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "r8_Iy1...TEST (40)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 39,
+          "column": 21
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 34560.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 600,
+        "limit_source": "tier",
+        "limit_unit": "requests",
+        "unit_price_usd": 0.04,
+        "price_unit_size": 1,
+        "model": "black-forest-labs/flux-1.1-pro (per image)",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://replicate.com/account/api-tokens"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in REPLICATE_API_TOKEN.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 39,
+                "column": 21
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://replicate.com/account/billing"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_0a598097ddc0aad9",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "encoded.txt",
+          "line": 4,
+          "column": 35
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 28800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 2000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 10.00,
+        "price_unit_size": 1000000,
+        "model": "gpt-5",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.openai.com/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "encoded.txt",
+                "line": 4,
+                "column": 35
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.openai.com/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_24c2481a545dbf23",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "encoded.txt",
+          "line": 2,
+          "column": 9
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 28800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 2000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 10.00,
+        "price_unit_size": 1000000,
+        "model": "gpt-5",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.openai.com/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "encoded.txt",
+                "line": 2,
+                "column": 9
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.openai.com/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_5aabb342dc7d4227",
+      "provider": "google-gemini",
+      "detector": "google-gemini.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "AIzacp...TEST (39)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 11,
+          "column": 16
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 28800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-1",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 2000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 10.00,
+        "price_unit_size": 1000000,
+        "model": "gemini-2.5-pro",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://aistudio.google.com/app/apikey"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in GEMINI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 11,
+                "column": 16
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://aistudio.google.com/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_6ec942e3c7daeb7f",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "encoded.txt",
+          "line": 6,
+          "column": 24
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 28800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 2000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 10.00,
+        "price_unit_size": 1000000,
+        "model": "gpt-5",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.openai.com/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "encoded.txt",
+                "line": 6,
+                "column": 24
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.openai.com/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_8ab3fa89c39296e1",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "encoded.txt",
+          "line": 7,
+          "column": 9
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 28800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 2000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 10.00,
+        "price_unit_size": 1000000,
+        "model": "gpt-5",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.openai.com/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "encoded.txt",
+                "line": 7,
+                "column": 9
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.openai.com/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_9991a544ddaa6738",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "app.env",
+          "line": 3,
+          "column": 16
+        },
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "config/settings.json",
+          "line": 2,
+          "column": 14
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 28800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 2000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 10.00,
+        "price_unit_size": 1000000,
+        "model": "gpt-5",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.openai.com/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "app.env",
+                "line": 3,
+                "column": 16
+              },
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "config/settings.json",
+                "line": 2,
+                "column": 14
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.openai.com/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_9fb8cf8685fa5bd8",
+      "provider": "cohere",
+      "detector": "cohere.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "xM4Mut...TEST (40)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 17,
+          "column": 16
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 28800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "production",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 500,
+        "limit_source": "tier",
+        "limit_unit": "requests",
+        "unit_price_usd": 0.04,
+        "price_unit_size": 1,
+        "model": "command-a",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://dashboard.cohere.com/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in CO_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 17,
+                "column": 16
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://dashboard.cohere.com/billing"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_a3e640afe5506a56",
+      "provider": "openai",
+      "detector": "openai.admin-key",
+      "confidence": "high",
+      "redacted": "sk-adm...TEST (57)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "config/settings.json",
+          "line": 3,
+          "column": 13
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 28800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 2000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 10.00,
+        "price_unit_size": 1000000,
+        "model": "gpt-5",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.openai.com/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "config/settings.json",
+                "line": 3,
+                "column": 13
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.openai.com/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_b0342f50bdb96104",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "encoded.txt",
+          "line": 5,
+          "column": 14
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 28800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 2000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 10.00,
+        "price_unit_size": 1000000,
+        "model": "gpt-5",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.openai.com/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "encoded.txt",
+                "line": 5,
+                "column": 14
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.openai.com/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_e25a8257cfa8fa58",
+      "provider": "perplexity",
+      "detector": "perplexity.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "pplx-X...TEST (53)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 27,
+          "column": 20
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 28800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-1",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 50,
+        "limit_source": "tier",
+        "limit_unit": "requests",
+        "unit_price_usd": 0.40,
+        "price_unit_size": 1,
+        "model": "sonar-deep-research",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://www.perplexity.ai/settings/api"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in PERPLEXITY_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 27,
+                "column": 20
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://www.perplexity.ai/settings/api"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_0620556d7c22edb8",
+      "provider": "openrouter",
+      "detector": "openrouter.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "sk-or-...5354 (73)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 25,
+          "column": 20
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 21600.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 200000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 75.00,
+        "price_unit_size": 1000000,
+        "model": "anthropic/claude-opus",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://openrouter.ai/settings/keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENROUTER_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 25,
+                "column": 20
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://openrouter.ai/activity"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_67395a61d4ecd212",
+      "provider": "aws",
+      "detector": "aws.access-key-id",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "AKIAVG...TEST (20)",
+      "credential_parts": [
+        {
+          "name": "access_key_id",
+          "redacted": "AKIAVG...TEST (20)"
+        },
+        {
+          "name": "secret_access_key",
+          "redacted": "L+sCFZ...TEST (40)"
+        }
+      ],
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 3,
+          "column": 19
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 21600.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 200000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 75.00,
+        "price_unit_size": 1000000,
+        "model": "anthropic.claude-opus on Bedrock",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.aws.amazon.com/iam/home#/security_credentials"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 3,
+                "column": 19
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.aws.amazon.com/billing/home"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_ac19edd72cf412dc",
+      "provider": "aws",
+      "detector": "aws.bedrock-api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "ABSKQm...TEST (62)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 6,
+          "column": 26
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 21600.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 200000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 75.00,
+        "price_unit_size": 1000000,
+        "model": "anthropic.claude-opus on Bedrock",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.aws.amazon.com/iam/home#/security_credentials"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 6,
+                "column": 26
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.aws.amazon.com/billing/home"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_676f3ad522057088",
+      "provider": "stability",
+      "detector": "stability.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "sk-u2A...TEST (51)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 43,
+          "column": 19
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 17280.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 150,
+        "limit_source": "tier",
+        "limit_unit": "requests",
+        "unit_price_usd": 0.08,
+        "price_unit_size": 1,
+        "model": "stable-image-ultra (per image)",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.stability.ai/account/keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in STABILITY_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 43,
+                "column": 19
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.stability.ai/account/credits"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_6da1147858ab6224",
+      "provider": "mistral",
+      "detector": "mistral.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "ikmPgG...TEST (32)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 15,
+          "column": 17
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 17280.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-1",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 2000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 6.00,
+        "price_unit_size": 1000000,
+        "model": "mistral-large",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.mistral.ai/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in MISTRAL_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 15,
+                "column": 17
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.mistral.ai/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_81de8862226e112e",
+      "provider": "google-vertex",
+      "detector": "google-vertex.api-key",
+      "also_matched_by": [
+        "generic.high-entropy",
+        "google-gemini.api-key"
+      ],
+      "confidence": "high",
+      "redacted": "AIzarl...TEST (39)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 13,
+          "column": 16
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 14400.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 1000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 10.00,
+        "price_unit_size": 1000000,
+        "model": "gemini-2.5-pro",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.cloud.google.com/apis/credentials"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 13,
+                "column": 16
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.cloud.google.com/apis/dashboard"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_fea35afe75188c2a",
+      "provider": "elevenlabs",
+      "detector": "elevenlabs.api-key",
+      "confidence": "high",
+      "redacted": "sk_5b2...5354 (51)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 41,
+          "column": 20
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 12960.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "creator",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 30,
+        "limit_source": "tier",
+        "limit_unit": "requests",
+        "unit_price_usd": 0.30,
+        "price_unit_size": 1,
+        "model": "eleven-multilingual-v2 (about 1000 characters per request)",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://elevenlabs.io/app/settings/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in ELEVENLABS_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 41,
+                "column": 20
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://elevenlabs.io/app/subscription"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_04b7d1270e800758",
+      "provider": "anthropic",
+      "detector": "anthropic.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "sk-ant...BTAA (108)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "app.env",
+          "line": 4,
+          "column": 19
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 10800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 100000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 75.00,
+        "price_unit_size": 1000000,
+        "model": "claude-opus",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.anthropic.com/settings/keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in ANTHROPIC_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "app.env",
+                "line": 4,
+                "column": 19
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.anthropic.com/settings/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_961e59bf7d97d992",
+      "provider": "anthropic",
+      "detector": "anthropic.api-key",
+      "confidence": "high",
+      "redacted": "sk-ant...AvAA (108)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "encoded.txt",
+          "line": 3,
+          "column": 12
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 10800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 100000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 75.00,
+        "price_unit_size": 1000000,
+        "model": "claude-opus",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.anthropic.com/settings/keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in ANTHROPIC_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "encoded.txt",
+                "line": 3,
+                "column": 12
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.anthropic.com/settings/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_8738332808d782de",
+      "provider": "xai",
+      "detector": "xai.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "xai-AV...TEST (84)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 21,
+          "column": 13
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 10368.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-1",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 480000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 15.00,
+        "price_unit_size": 1000000,
+        "model": "grok-4",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.x.ai/"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in XAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 21,
+                "column": 13
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.x.ai/"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_4fcebc944cb5d0ce",
+      "provider": "huggingface",
+      "detector": "huggingface.user-token",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "hf_u30...TEST (37)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 35,
+          "column": 10
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 7200.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 100,
+        "limit_source": "tier",
+        "limit_unit": "requests",
+        "unit_price_usd": 0.05,
+        "price_unit_size": 1,
+        "model": "meta-llama/Llama-3.3-70B-Instruct via inference providers",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://huggingface.co/settings/tokens"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in HF_TOKEN.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 35,
+                "column": 10
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://huggingface.co/settings/billing"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_bad11b31cf284b7e",
+      "provider": "huggingface",
+      "detector": "huggingface.org-token",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "api_or...TEST (42)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 37,
+          "column": 14
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 7200.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 100,
+        "limit_source": "tier",
+        "limit_unit": "requests",
+        "unit_price_usd": 0.05,
+        "price_unit_size": 1,
+        "model": "meta-llama/Llama-3.3-70B-Instruct via inference providers",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://huggingface.co/settings/tokens"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in HF_TOKEN.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 37,
+                "column": 14
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://huggingface.co/settings/billing"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_113a305d2b30e57d",
+      "provider": "together",
+      "detector": "together.api-key-v1",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "tgp_v1...TEST (50)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 29,
+          "column": 18
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 6048.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-1",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 600000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 7.00,
+        "price_unit_size": 1000000,
+        "model": "deepseek-r1",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://api.together.ai/settings/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in TOGETHER_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 29,
+                "column": 18
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://api.together.ai/settings/billing"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_4e77b982cac81942",
+      "provider": "together",
+      "detector": "together.api-key",
+      "confidence": "high",
+      "redacted": "4cdb73...5354 (64)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 31,
+          "column": 25
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 6048.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-1",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 600000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 7.00,
+        "price_unit_size": 1000000,
+        "model": "deepseek-r1",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://api.together.ai/settings/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in TOGETHER_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 31,
+                "column": 25
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://api.together.ai/settings/billing"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_39347b59e9191e88",
+      "provider": "fireworks",
+      "detector": "fireworks.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "fw_n0l...TEST (23)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 33,
+          "column": 19
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 3456.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-1",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 300000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 8.00,
+        "price_unit_size": 1000000,
+        "model": "deepseek-r1",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://app.fireworks.ai/settings/users/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in FIREWORKS_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 33,
+                "column": 19
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://app.fireworks.ai/billing"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_dec02bc2a671065c",
+      "provider": "azure-openai",
+      "detector": "azure-openai.api-key",
+      "confidence": "high",
+      "redacted": "bf0854...5354 (32)",
+      "credential_parts": [
+        {
+          "name": "api_key",
+          "redacted": "bf0854...5354 (32)"
+        },
+        {
+          "name": "resource",
+          "redacted": "544f4b...5354 (28)"
+        }
+      ],
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 8,
+          "column": 22
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 3456.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "standard",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 240000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 10.00,
+        "price_unit_size": 1000000,
+        "model": "gpt-5",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://portal.azure.com/"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in AZURE_OPENAI_API_KEY and AZURE_OPENAI_ENDPOINT.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 8,
+                "column": 22
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://portal.azure.com/"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_f055049bf7c4a096",
+      "provider": "deepseek",
+      "detector": "deepseek.api-key",
+      "confidence": "high",
+      "redacted": "sk-b86...5354 (35)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 23,
+          "column": 18
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 1576.80,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 500000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 2.19,
+        "price_unit_size": 1000000,
+        "model": "deepseek-reasoner",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.deepseek.com/api_keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in DEEPSEEK_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 23,
+                "column": 18
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.deepseek.com/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_b5cad7c7693d86c1",
+      "provider": "voyage",
+      "detector": "voyage.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "pa-K2b...TEST (46)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 45,
+          "column": 16
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 777.60,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-1",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 3000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 0.18,
+        "price_unit_size": 1000000,
+        "model": "voyage-3-large",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://dashboard.voyageai.com/organization/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in VOYAGE_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 45,
+                "column": 16
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://dashboard.voyageai.com/organization/billing/overview"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_d9e2b44fd543babb",
+      "provider": "groq",
+      "detector": "groq.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "gsk_cl...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 19,
+          "column": 14
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 427.68,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "developer",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 300000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 0.99,
+        "price_unit_size": 1000000,
+        "model": "deepseek-r1-distill-llama-70b",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.groq.com/keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in GROQ_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 19,
+                "column": 14
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.groq.com/settings/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_2ff57bf936c030a1",
+      "provider": "jina",
+      "detector": "jina.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "jina_i...TEST (65)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 47,
+          "column": 14
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 144.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "paid",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 2000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 0.05,
+        "price_unit_size": 1000000,
+        "model": "jina-embeddings-v3",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://jina.ai/api-dashboard/key-manager"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in JINA_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 47,
+                "column": 14
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://jina.ai/api-dashboard/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_f1e83785a8482f30",
+      "provider": "cerebras",
+      "detector": "cerebras.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "csk-q7...5354 (52)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 58,
+          "column": 18
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 73.44,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "free",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 60000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 0.85,
+        "price_unit_size": 1000000,
+        "model": "llama-4-scout",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://cloud.cerebras.ai/platform"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in CEREBRAS_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 58,
+                "column": 18
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://cloud.cerebras.ai/platform"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_0cbc0906de8e3f79",
+      "provider": "langsmith",
+      "detector": "langsmith.api-key",
+      "confidence": "high",
+      "redacted": "lsv2_s...9813 (51)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 51,
+          "column": 19
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 0.00,
+      "dollars_method": {
+        "formula": "data-access provider: no metered model spend, 0",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 1000,
+        "limit_source": "tier",
+        "limit_unit": "requests",
+        "unit_price_usd": 0.00,
+        "price_unit_size": 1,
+        "model": "n/a (observability data access)",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://smith.langchain.com/settings"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in LANGSMITH_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 51,
+                "column": 19
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://smith.langchain.com/settings/payments"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_492804899559be17",
+      "provider": "langfuse",
+      "detector": "langfuse.secret-key",
+      "confidence": "high",
+      "redacted": "sk-lf-...5354 (42)",
+      "credential_parts": [
+        {
+          "name": "secret_key",
+          "redacted": "sk-lf-...5354 (42)"
+        },
+        {
+          "name": "public_key",
+          "redacted": "pk-lf-...5354 (42)"
+        }
+      ],
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 54,
+          "column": 21
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 0.00,
+      "dollars_method": {
+        "formula": "data-access provider: no metered model spend, 0",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 1000,
+        "limit_source": "tier",
+        "limit_unit": "requests",
+        "unit_price_usd": 0.00,
+        "price_unit_size": 1,
+        "model": "n/a (observability data access)",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://cloud.langfuse.com/"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in LANGFUSE_SECRET_KEY and LANGFUSE_PUBLIC_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 54,
+                "column": 21
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://cloud.langfuse.com/"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_4a1a0d52ee1e830d",
+      "provider": "pinecone",
+      "detector": "pinecone.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "pcsk_c...TEST (72)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 49,
+          "column": 18
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 0.00,
+      "dollars_method": {
+        "formula": "data-access provider: no metered model spend, 0",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 600,
+        "limit_source": "tier",
+        "limit_unit": "requests",
+        "unit_price_usd": 0.00,
+        "price_unit_size": 1,
+        "model": "n/a (vector store data access)",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://app.pinecone.io/organizations/-/projects/-/keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in PINECONE_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 49,
+                "column": 18
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://app.pinecone.io/organizations/-/billing/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_80994a96d1c3dd0c",
+      "provider": "helicone",
+      "detector": "helicone.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "sk-hel...TEST (43)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "frontier.env",
+          "line": 56,
+          "column": 18
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 0.00,
+      "dollars_method": {
+        "formula": "data-access provider: no metered model spend, 0",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 60,
+        "limit_source": "tier",
+        "limit_unit": "requests",
+        "unit_price_usd": 0.00,
+        "price_unit_size": 1,
+        "model": "n/a (observability data access)",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://us.helicone.ai/developer"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in HELICONE_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "fixture-repo",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "frontier.env",
+                "line": 56,
+                "column": 18
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://us.helicone.ai/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    }
+  ],
+  "warnings": [],
+  "grades": [
+    {
+      "target": {
+        "kind": "repo",
+        "id": "fixture-repo",
+        "visibility": "unknown"
+      },
+      "grade": "C",
+      "reasons": [
+        "unverified_high_confidence: 36 high-confidence keys not verified live or dead."
+      ]
+    }
+  ],
+  "grade": "C",
+  "grade_reasons": [
+    "unverified_high_confidence: In repo fixture-repo: 36 high-confidence keys not verified live or dead."
+  ]
+}

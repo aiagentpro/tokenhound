@@ -1,0 +1,32 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Together AI keys. Provider id and pattern names are permanent once released.
+# Detect-only in v1.0: no verify block (verification is Story 5.3).
+id: together
+name: Together AI
+docs_url: https://docs.together.ai/docs/quickstart
+revoke_url: https://api.together.ai/settings/api-keys
+rotate_doc: https://docs.together.ai/docs/quickstart
+usage_url: https://api.together.ai/settings/billing
+env_vars: [TOGETHER_API_KEY]
+
+patterns:
+  # Current API keys: tgp_v1_ followed by 43 URL-safe characters.
+  - name: api-key-v1
+    regex: '\btgp_v1_[A-Za-z0-9_-]{43}'
+    confidence: high
+    prefix: tgp_v1_
+    keywords: [together]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "TOGETHER_API_KEY=tgp_v1_your-together-key-here"
+
+  # Legacy API keys: 64 lowercase hex characters, only with Together keyword context.
+  - name: api-key
+    regex: '\b[a-f0-9]{64}\b'
+    confidence: medium
+    keywords: [together]
+    requires_keywords: true
+    test_marker: {position: end, encoding: hex}
+    negative_examples:
+      - "TOGETHER_API_KEY=your-together-key-here"

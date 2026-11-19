@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Cerebras keys. Provider id and pattern names are permanent once released.
+# Detect-only in v1.0: no verify block (verification is Story 5.3).
+id: cerebras
+name: Cerebras
+docs_url: https://inference-docs.cerebras.ai/introduction
+revoke_url: https://cloud.cerebras.ai/platform
+rotate_doc: https://inference-docs.cerebras.ai/introduction
+usage_url: https://cloud.cerebras.ai/platform
+env_vars: [CEREBRAS_API_KEY]
+
+patterns:
+  # API keys: csk- followed by 48 lowercase alphanumerics.
+  - name: api-key
+    regex: '\bcsk-[a-z0-9]{48}\b'
+    confidence: high
+    prefix: csk-
+    keywords: [cerebras]
+    test_marker: {position: end, encoding: hex}
+    negative_examples:
+      - "CEREBRAS_API_KEY=csk-your-cerebras-key-here"

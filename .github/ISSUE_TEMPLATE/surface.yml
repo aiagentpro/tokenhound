@@ -1,0 +1,45 @@
+name: Surface to add
+description: Ask TokenHound to scan another place where agents or tools store keys.
+labels: [registry, surface]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!WARNING]
+        > **Never paste a full key**, token or credential, not even a revoked one, and
+        > never a config file that holds one. Replace values with placeholders.
+
+        Surfaces are data: one YAML file under `registry/surfaces/`, described in
+        [docs/surfaces.md](https://github.com/aiagentpro/tokenhound/blob/main/docs/surfaces.md).
+  - type: input
+    id: tool
+    attributes:
+      label: Tool or agent
+      description: Name, website and the version you checked.
+    validations:
+      required: true
+  - type: textarea
+    id: paths
+    attributes:
+      label: Paths per OS
+      description: Where the tool stores keys on macOS, Linux and Windows.
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: File format
+      options: [json, jsonc, toml, yaml, ini, dotenv, shell-history, jsonl, ipynb, other]
+    validations:
+      required: true
+  - type: textarea
+    id: fields
+    attributes:
+      label: Fields that hold keys
+      description: Key names or paths inside the file, with values replaced by placeholders.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to send the pull request myself.

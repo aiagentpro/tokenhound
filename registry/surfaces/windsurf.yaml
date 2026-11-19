@@ -1,0 +1,20 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# Windsurf (Codeium) MCP server config, per user.
+id: windsurf
+name: Windsurf
+paths:
+  macos:
+    - "~/.codeium/windsurf/mcp_config.json"
+  linux:
+    - "~/.codeium/windsurf/mcp_config.json"
+  windows:
+    - '%USERPROFILE%\.codeium\windsurf\mcp_config.json'
+parse: json
+fields:
+  - "mcpServers.*.env.*"
+  - "mcpServers.*.headers.*"
+  - "mcpServers.*.args[]"
+docs_url: https://docs.windsurf.com/windsurf/cascade/mcp
+note: "tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "1.9"

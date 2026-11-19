@@ -1,0 +1,40 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Langfuse project keys. Provider id and pattern names are permanent once released.
+# A secret key (primary) pairs with its public key within one file. A public key
+# alone is harmless and yields no finding; a secret key alone is an unpaired
+# finding at low confidence. Detect-only in v1.0: no verify block (Story 5.3).
+id: langfuse
+name: Langfuse
+docs_url: https://langfuse.com/faq/all/where-are-langfuse-api-keys
+revoke_url: https://cloud.langfuse.com/
+rotate_doc: https://langfuse.com/faq/all/where-are-langfuse-api-keys
+usage_url: https://cloud.langfuse.com/
+env_vars: [LANGFUSE_SECRET_KEY, LANGFUSE_PUBLIC_KEY]
+
+credential:
+  parts:
+    - {name: secret_key, pattern: secret-key}
+    - {name: public_key, pattern: public-key}
+  pairing: same-file
+
+patterns:
+  # Secret keys: sk-lf- followed by a 36 character uuid (hex and dashes).
+  - name: secret-key
+    regex: '\bsk-lf-[a-f0-9-]{36}\b'
+    confidence: high
+    prefix: sk-lf-
+    keywords: [langfuse]
+    test_marker: {position: end, encoding: hex}
+    negative_examples:
+      - "LANGFUSE_SECRET_KEY=sk-lf-your-langfuse-secret-key"
+
+  # Public keys: pk-lf- followed by a 36 character uuid (hex and dashes).
+  - name: public-key
+    regex: '\bpk-lf-[a-f0-9-]{36}\b'
+    confidence: high
+    prefix: pk-lf-
+    keywords: [langfuse]
+    test_marker: {position: end, encoding: hex}
+    negative_examples:
+      - "LANGFUSE_PUBLIC_KEY=pk-lf-your-langfuse-public-key"

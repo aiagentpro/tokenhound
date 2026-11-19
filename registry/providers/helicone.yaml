@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Helicone keys. Provider id and pattern names are permanent once released.
+# Detect-only in v1.0: no verify block (verification is Story 5.3).
+id: helicone
+name: Helicone
+docs_url: https://docs.helicone.ai/helicone-headers/helicone-auth
+revoke_url: https://us.helicone.ai/developer
+rotate_doc: https://docs.helicone.ai/helicone-headers/helicone-auth
+usage_url: https://us.helicone.ai/usage
+env_vars: [HELICONE_API_KEY]
+
+patterns:
+  # API keys: sk-helicone- followed by 31 alphanumerics and dashes.
+  - name: api-key
+    regex: '\bsk-helicone-[A-Za-z0-9-]{31}'
+    confidence: high
+    prefix: sk-helicone-
+    keywords: [helicone]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "HELICONE_API_KEY=sk-helicone-your-helicone-key"

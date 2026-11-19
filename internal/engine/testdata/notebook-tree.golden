@@ -1,0 +1,4 @@
+groq kind=notebook path=nb/work.ipynb cell=6 line=2
+huggingface kind=notebook path=nb/work.ipynb cell=5 line=2
+openai kind=notebook path=nb/work.ipynb cell=3 line=2
+xai kind=notebook path=nb/work.ipynb cell=7 line=2

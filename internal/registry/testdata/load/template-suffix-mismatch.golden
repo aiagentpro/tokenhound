@@ -1,0 +1,4 @@
+error
+registry/providers/template-suffix-mismatch.yaml:23: verify.host_suffixes: the url host suffix "foo.example.com" is not listed
+registry/providers/template-suffix-mismatch.yaml:23: verify.host_suffixes[0]: suffix "bar.example.com" is not the url host suffix
+registry/providers/template-suffix-mismatch.yaml:23: verify.host_suffixes[1]: suffix "example.com" is not the url host suffix

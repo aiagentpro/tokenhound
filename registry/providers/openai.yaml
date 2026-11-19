@@ -1,0 +1,68 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# OpenAI API keys. Provider id and pattern names are permanent once released.
+id: openai
+name: OpenAI
+docs_url: https://platform.openai.com/docs/api-reference/authentication
+revoke_url: https://platform.openai.com/api-keys
+rotate_doc: https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety
+usage_url: https://platform.openai.com/usage
+env_vars: [OPENAI_API_KEY]
+
+patterns:
+  # Project keys: sk-proj-, a URL-safe body with the T3BlbkFJ marker in the middle.
+  - name: project-key
+    regex: '\bsk-proj-[A-Za-z0-9_-]{20,200}T3BlbkFJ[A-Za-z0-9_-]{20,200}'
+    confidence: high
+    prefix: sk-proj-
+    keywords: [openai, sk-proj]
+    entropy: {min: 3.5}
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "OPENAI_API_KEY=sk-proj-your-key-here"
+      - "sk-proj-XXXXXXXXXXXXXXXXXXXX"
+
+  # Service account keys: sk-svcacct-, same body shape as project keys.
+  - name: service-account-key
+    regex: '\bsk-svcacct-[A-Za-z0-9_-]{20,200}T3BlbkFJ[A-Za-z0-9_-]{20,200}'
+    confidence: high
+    prefix: sk-svcacct-
+    keywords: [openai, svcacct]
+    entropy: {min: 3.5}
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "sk-svcacct-REPLACE_ME"
+
+  # Admin keys: sk-admin-, for the organization admin API.
+  - name: admin-key
+    regex: '\bsk-admin-[A-Za-z0-9_-]{20,200}T3BlbkFJ[A-Za-z0-9_-]{20,200}'
+    confidence: high
+    prefix: sk-admin-
+    keywords: [openai, admin]
+    entropy: {min: 3.5}
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "OPENAI_ADMIN_KEY=sk-admin-..."
+
+  # Legacy user keys: sk- followed by 48 alphanumerics with T3BlbkFJ in the middle.
+  - name: user-key
+    regex: '\bsk-[A-Za-z0-9]{20}T3BlbkFJ[A-Za-z0-9]{20}\b'
+    confidence: high
+    prefix: sk-
+    keywords: [openai]
+    entropy: {min: 3.5}
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "sk-abcdefghijklmnopqrst"
+      - "sk-0000000000000000000000000000000000000000000000000"
+
+# Read-only: lists the models the key can use. Never a generation call.
+verify:
+  method: GET
+  url: https://api.openai.com/v1/models
+  auth: {scheme: bearer}
+  live_when: {status: [200]}
+  dead_when: {status: [401]}
+  extract:
+    org: {header: openai-organization}
+  rate: {per_second: 2, burst: 2}

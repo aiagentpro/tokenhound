@@ -1,0 +1,31 @@
+<!-- Draft only: the maintainer posts it and adds any date at posting time. Edit this template, then run make launch-render. -->
+
+# Show HN draft
+
+**Title:** TokenHound: find leaked AI keys in your repos and in the files your coding agents write
+**URL:** https://github.com/aiagentpro/tokenhound
+
+## Text
+
+{{bench.results.tokenhound.default.overall.recall|pct}} recall on {{bench.counts.keys}} planted AI keys, against {{bench.union_recall.value|pct}} for gitleaks and TruffleHog combined, and {{bench.results.tokenhound.default.categories.agent-surface.tp}} of {{bench.counts.categories.agent-surface}} keys found in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall. TokenHound's precision is {{bench.results.tokenhound.default.overall.precision|pct}}, below TruffleHog's {{bench.results.trufflehog.default.overall.precision|pct}}: it raises more false alarms ({{bench.results.tokenhound.default.overall.fp}} against {{bench.results.trufflehog.default.overall.fp}}). Method: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md; raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/{{bench.run_date}}/summary.json.
+
+Coding agents copy API keys into places nobody reviews: Claude Code's "don't ask
+again" allowlist stores the whole approved command, `curl` header and all; MCP
+configs hold keys in `env` sections; transcripts and shell history keep what was typed.
+TokenHound scans those files and your repository and its history, checks which keys
+are live with one read-only call per provider, and shows what each live key could
+cost per day, with keys only ever shown redacted.
+
+Try it: `npx tokenhound` (or `uvx tokenhound`). `npx tokenhound fix <finding-id>`
+shows the revoke link and the files to clean. `npx tokenhound hook install
+--claude-code` adds the agent hook. The Claude Code hook blocks live and high-confidence keys in Bash commands, file writes, edits and MCP calls before they run, and keeps a blocked command out of the "don't ask again" allowlist. It does not see keys pasted into a prompt or keys the agent reads into its context.
+
+It covers {{registry.providers}} providers and {{registry.surfaces}} places keys hide (agent configs, transcripts, shell history, dotenv files) today; the
+registry is YAML, and adding a provider takes a pull request. Feedback on the
+benchmark method is very welcome, especially from gitleaks and TruffleHog users.
+
+![{{card.alt}}](../share-card.png)
+
+**Share card alt text:** {{card.alt}}
+
+(The share card is `docs/launch/share-card.png`: a demo scan on generated test keys, totals only, no repository name.)

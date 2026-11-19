@@ -1,0 +1,1053 @@
+{
+  "meta": {
+    "schema_version": 1,
+    "tool_version": "dev",
+    "registry_snapshot": "2026.11.17",
+    "generated_at": "2026-11-11T12:00:00Z",
+    "duration_ms": 0,
+    "files_scanned": 18,
+    "verification": "off",
+    "history_scanned": true,
+    "commits_scanned": 2,
+    "binary_skipped": 1
+  },
+  "targets": [
+    {
+      "kind": "repo",
+      "id": "example.invalid/acme/corpus",
+      "visibility": "unknown"
+    },
+    {
+      "kind": "machine",
+      "id": "local",
+      "visibility": "unknown"
+    },
+    {
+      "kind": "stdin",
+      "id": "stdin",
+      "visibility": "unknown"
+    }
+  ],
+  "providers": {
+    "anthropic": {
+      "name": "Anthropic",
+      "revoke_url": "https://console.anthropic.com/settings/keys",
+      "rotate_doc": "https://support.anthropic.com/en/articles/9767949-api-key-best-practices-keeping-your-keys-safe-and-secure",
+      "verify_host": "api.anthropic.com",
+      "verify_note": "read-only GET call to api.anthropic.com (models)",
+      "env_var": "ANTHROPIC_API_KEY"
+    },
+    "deepseek": {
+      "name": "DeepSeek",
+      "revoke_url": "https://platform.deepseek.com/api_keys",
+      "rotate_doc": "https://api-docs.deepseek.com/",
+      "verify_host": "api.deepseek.com",
+      "verify_note": "read-only GET call to api.deepseek.com (models)",
+      "env_var": "DEEPSEEK_API_KEY"
+    },
+    "generic": {
+      "name": "Generic"
+    },
+    "groq": {
+      "name": "Groq",
+      "revoke_url": "https://console.groq.com/keys",
+      "rotate_doc": "https://console.groq.com/docs/quickstart",
+      "verify_host": "api.groq.com",
+      "verify_note": "read-only GET call to api.groq.com (models)",
+      "env_var": "GROQ_API_KEY"
+    },
+    "huggingface": {
+      "name": "Hugging Face",
+      "revoke_url": "https://huggingface.co/settings/tokens",
+      "rotate_doc": "https://huggingface.co/docs/hub/security-tokens",
+      "verify_host": "huggingface.co",
+      "verify_note": "read-only GET call to huggingface.co (whoami v2)",
+      "env_var": "HF_TOKEN"
+    },
+    "openai": {
+      "name": "OpenAI",
+      "revoke_url": "https://platform.openai.com/api-keys",
+      "rotate_doc": "https://help.openai.com/en/articles/5112595-best-practices-for-api-key-safety",
+      "verify_host": "api.openai.com",
+      "verify_note": "read-only GET call to api.openai.com (models)",
+      "env_var": "OPENAI_API_KEY"
+    },
+    "openrouter": {
+      "name": "OpenRouter",
+      "revoke_url": "https://openrouter.ai/settings/keys",
+      "rotate_doc": "https://openrouter.ai/docs/api-reference/authentication",
+      "verify_host": "openrouter.ai",
+      "verify_note": "read-only GET call to openrouter.ai (key)",
+      "env_var": "OPENROUTER_API_KEY"
+    },
+    "xai": {
+      "name": "xAI",
+      "revoke_url": "https://console.x.ai/",
+      "rotate_doc": "https://docs.x.ai/docs/overview",
+      "verify_host": "api.x.ai",
+      "verify_note": "read-only GET call to api.x.ai (models)",
+      "env_var": "XAI_API_KEY"
+    }
+  },
+  "detectors": {
+    "anthropic.api-key": {
+      "provider": "anthropic",
+      "name": "api-key"
+    },
+    "deepseek.api-key": {
+      "provider": "deepseek",
+      "name": "api-key"
+    },
+    "generic.high-entropy": {
+      "provider": "generic",
+      "name": "high-entropy"
+    },
+    "groq.api-key": {
+      "provider": "groq",
+      "name": "api-key"
+    },
+    "huggingface.user-token": {
+      "provider": "huggingface",
+      "name": "user-token"
+    },
+    "openai.project-key": {
+      "provider": "openai",
+      "name": "project-key"
+    },
+    "openrouter.api-key": {
+      "provider": "openrouter",
+      "name": "api-key"
+    },
+    "xai.api-key": {
+      "provider": "xai",
+      "name": "api-key"
+    }
+  },
+  "findings": [
+    {
+      "id": "th_a99c85a5161f3dc8",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "sk-pro...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example.invalid/acme/corpus",
+            "visibility": "unknown"
+          },
+          "kind": "commit",
+          "path": "old/secret.txt",
+          "line": 1,
+          "column": 9,
+          "commit": "630df6c874c4b1cc7d1a5aee147e9b85ec71db96",
+          "author": "Alice Example",
+          "date": "2026-11-01T12:00:00Z"
+        },
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example.invalid/acme/corpus",
+            "visibility": "unknown"
+          },
+          "kind": "surface",
+          "path": ".env",
+          "line": 1,
+          "column": 1,
+          "surface_id": "dotenv"
+        },
+        {
+          "target": {
+            "kind": "machine",
+            "id": "local",
+            "visibility": "unknown"
+          },
+          "kind": "surface",
+          "path": "~/.zsh_history",
+          "line": 1,
+          "column": 1,
+          "surface_id": "shell-history-zsh",
+          "field": "commands[0]"
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "first_seen": {
+        "commit": "630df6c874c4b1cc7d1a5aee147e9b85ec71db96",
+        "author": "Alice Example",
+        "date": "2026-11-01T12:00:00Z"
+      },
+      "age_days": 10,
+      "potential_dollars_at_risk_per_day": 28800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 2000000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 10.00,
+        "price_unit_size": 1000000,
+        "model": "gpt-5",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.openai.com/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "commit",
+                "path": "old/secret.txt",
+                "line": 1,
+                "column": 9,
+                "commit": "630df6c874c4b1cc7d1a5aee147e9b85ec71db96",
+                "author": "Alice Example",
+                "date": "2026-11-01T12:00:00Z"
+              },
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "surface",
+                "path": ".env",
+                "line": 1,
+                "column": 1,
+                "surface_id": "dotenv"
+              },
+              {
+                "target": {
+                  "kind": "machine",
+                  "id": "local",
+                  "visibility": "unknown"
+                },
+                "kind": "surface",
+                "path": "~/.zsh_history",
+                "line": 1,
+                "column": 1,
+                "surface_id": "shell-history-zsh",
+                "field": "commands[0]"
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "purge",
+            "title": "Purge the key from git history",
+            "detail": "Save these lines as tokenhound-purge-th_a99c85a5161f3dc8.txt:\nregex:sk\\-pro[\\-0-9A-Z_a-z]{46}TEST==>TOKENHOUND_REMOVED_openai\nThen run the command. Rewriting history needs a force-push, and every collaborator must re-clone.",
+            "command": "git filter-repo --replace-text tokenhound-purge-th_a99c85a5161f3dc8.txt",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "commit",
+                "path": "old/secret.txt",
+                "line": 1,
+                "column": 9,
+                "commit": "630df6c874c4b1cc7d1a5aee147e9b85ec71db96",
+                "author": "Alice Example",
+                "date": "2026-11-01T12:00:00Z"
+              }
+            ]
+          },
+          {
+            "n": 4,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.openai.com/usage"
+          },
+          {
+            "n": 5,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_ae31f87c3f379482",
+      "provider": "openrouter",
+      "detector": "openrouter.api-key",
+      "confidence": "high",
+      "redacted": "sk-or-...5354 (73)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example.invalid/acme/corpus",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "staged.txt",
+          "line": 1,
+          "column": 10
+        },
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example.invalid/acme/corpus",
+            "visibility": "unknown"
+          },
+          "kind": "staged",
+          "path": "staged.txt",
+          "line": 1,
+          "column": 10
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 21600.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 200000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 75.00,
+        "price_unit_size": 1000000,
+        "model": "anthropic/claude-opus",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://openrouter.ai/settings/keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in OPENROUTER_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "staged.txt",
+                "line": 1,
+                "column": 10
+              },
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "staged",
+                "path": "staged.txt",
+                "line": 1,
+                "column": 10
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://openrouter.ai/activity"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_53cc52ac66d25af0",
+      "provider": "anthropic",
+      "detector": "anthropic.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "sk-ant...4lAA (108)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example.invalid/acme/corpus",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "B.txt",
+          "line": 1,
+          "column": 6
+        },
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example.invalid/acme/corpus",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "a.txt",
+          "line": 1,
+          "column": 6
+        },
+        {
+          "target": {
+            "kind": "machine",
+            "id": "local",
+            "visibility": "unknown"
+          },
+          "kind": "surface",
+          "path": "~/.claude/settings.json",
+          "line": 1,
+          "column": 1,
+          "surface_id": "claude-code",
+          "field": "env"
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 10800.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 100000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 75.00,
+        "price_unit_size": 1000000,
+        "model": "claude-opus",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.anthropic.com/settings/keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in ANTHROPIC_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "B.txt",
+                "line": 1,
+                "column": 6
+              },
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "a.txt",
+                "line": 1,
+                "column": 6
+              },
+              {
+                "target": {
+                  "kind": "machine",
+                  "id": "local",
+                  "visibility": "unknown"
+                },
+                "kind": "surface",
+                "path": "~/.claude/settings.json",
+                "line": 1,
+                "column": 1,
+                "surface_id": "claude-code",
+                "field": "env"
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.anthropic.com/settings/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_e671ca64fe8b9649",
+      "provider": "xai",
+      "detector": "xai.api-key",
+      "confidence": "high",
+      "redacted": "xai-6h...TEST (84)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example.invalid/acme/corpus",
+            "visibility": "unknown"
+          },
+          "kind": "notebook",
+          "path": "nb/analysis.ipynb",
+          "line": 2,
+          "column": 6,
+          "cell": 1
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 10368.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-1",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 480000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 15.00,
+        "price_unit_size": 1000000,
+        "model": "grok-4",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.x.ai/"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in XAI_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "notebook",
+                "path": "nb/analysis.ipynb",
+                "line": 2,
+                "column": 6,
+                "cell": 1
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.x.ai/"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_026b87cefeb6a89d",
+      "provider": "huggingface",
+      "detector": "huggingface.user-token",
+      "confidence": "high",
+      "redacted": "hf_P9Y...TEST (37)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example.invalid/acme/corpus",
+            "visibility": "unknown"
+          },
+          "kind": "notebook",
+          "path": "nb/analysis.ipynb",
+          "line": 1,
+          "column": 1,
+          "cell": 1
+        },
+        {
+          "target": {
+            "kind": "stdin",
+            "id": "stdin",
+            "visibility": "unknown"
+          },
+          "kind": "stdin",
+          "path": "-",
+          "line": 1,
+          "column": 13
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 7200.00,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 100,
+        "limit_source": "tier",
+        "limit_unit": "requests",
+        "unit_price_usd": 0.05,
+        "price_unit_size": 1,
+        "model": "meta-llama/Llama-3.3-70B-Instruct via inference providers",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://huggingface.co/settings/tokens"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in HF_TOKEN.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "notebook",
+                "path": "nb/analysis.ipynb",
+                "line": 1,
+                "column": 1,
+                "cell": 1
+              },
+              {
+                "target": {
+                  "kind": "stdin",
+                  "id": "stdin",
+                  "visibility": "unknown"
+                },
+                "kind": "stdin",
+                "path": "-",
+                "line": 1,
+                "column": 13
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://huggingface.co/settings/billing"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_923622aa655bb349",
+      "provider": "groq",
+      "detector": "groq.api-key",
+      "also_matched_by": [
+        "generic.high-entropy"
+      ],
+      "confidence": "high",
+      "redacted": "gsk_y2...TEST (56)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example.invalid/acme/corpus",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "sub/dir/z.txt",
+          "line": 2,
+          "column": 5
+        },
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example.invalid/acme/corpus",
+            "visibility": "unknown"
+          },
+          "kind": "surface",
+          "path": ".claude/settings.local.json",
+          "line": 1,
+          "column": 1,
+          "surface_id": "claude-code",
+          "field": "env"
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 427.68,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "developer",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 300000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 0.99,
+        "price_unit_size": 1000000,
+        "model": "deepseek-r1-distill-llama-70b",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://console.groq.com/keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in GROQ_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "sub/dir/z.txt",
+                "line": 2,
+                "column": 5
+              },
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "surface",
+                "path": ".claude/settings.local.json",
+                "line": 1,
+                "column": 1,
+                "surface_id": "claude-code",
+                "field": "env"
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://console.groq.com/settings/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    },
+    {
+      "id": "th_3a1593c51c8f370c",
+      "provider": "deepseek",
+      "detector": "deepseek.api-key",
+      "confidence": "medium",
+      "redacted": "sk-41f...5354 (35)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "example.invalid/acme/corpus",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "nb/broken.ipynb",
+          "line": 1,
+          "column": 31
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "status_reason": "verification_off",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 1576.80,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "default",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 500000,
+        "limit_source": "tier",
+        "limit_unit": "tokens",
+        "unit_price_usd": 2.19,
+        "price_unit_size": 1000000,
+        "model": "deepseek-reasoner",
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key now, before anything else. TokenHound never revokes keys itself.",
+            "url": "https://platform.deepseek.com/api_keys"
+          },
+          {
+            "n": 2,
+            "kind": "replace",
+            "title": "Replace the key everywhere it is used",
+            "detail": "Create a new key and update every location below.\nStore it in DEEPSEEK_API_KEY.",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "example.invalid/acme/corpus",
+                  "visibility": "unknown"
+                },
+                "kind": "file",
+                "path": "nb/broken.ipynb",
+                "line": 1,
+                "column": 31
+              }
+            ]
+          },
+          {
+            "n": 3,
+            "kind": "check_usage",
+            "title": "Check usage for abuse",
+            "detail": "Look for usage you do not recognize since the key was first exposed.",
+            "url": "https://platform.deepseek.com/usage"
+          },
+          {
+            "n": 4,
+            "kind": "scopekeeper",
+            "title": "Replace the raw key with a ScopeKeeper credential",
+            "detail": "Agents and tools then never hold a raw, long-lived key: ScopeKeeper issues scoped, short-lived credentials with spend caps.",
+            "url": "https://github.com/aiagentpro/scopekeeper"
+          }
+        ]
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "code": "file_too_large",
+      "location": "big.txt",
+      "detail_code": "size_limit"
+    },
+    {
+      "code": "notebook_parse_failed",
+      "location": "nb/broken.ipynb",
+      "detail_code": "parse_error"
+    }
+  ],
+  "grades": [
+    {
+      "target": {
+        "kind": "repo",
+        "id": "example.invalid/acme/corpus",
+        "visibility": "unknown"
+      },
+      "grade": "C",
+      "reasons": [
+        "unverified_high_confidence: 6 high-confidence keys not verified live or dead."
+      ]
+    },
+    {
+      "target": {
+        "kind": "machine",
+        "id": "local",
+        "visibility": "unknown"
+      },
+      "grade": "C",
+      "reasons": [
+        "unverified_high_confidence: 2 high-confidence keys not verified live or dead."
+      ]
+    },
+    {
+      "target": {
+        "kind": "stdin",
+        "id": "stdin",
+        "visibility": "unknown"
+      },
+      "grade": "C",
+      "reasons": [
+        "unverified_high_confidence: 1 high-confidence key not verified live or dead."
+      ]
+    }
+  ],
+  "grade": "C",
+  "grade_reasons": [
+    "unverified_high_confidence: In repo example.invalid/acme/corpus: 6 high-confidence keys not verified live or dead.",
+    "unverified_high_confidence: In machine local: 2 high-confidence keys not verified live or dead.",
+    "unverified_high_confidence: In stdin stdin: 1 high-confidence key not verified live or dead."
+  ],
+  "surfaces_checked": [
+    {
+      "surface_id": "claude-code",
+      "status": "found"
+    },
+    {
+      "surface_id": "claude-code-transcripts",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "claude-desktop",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "codex",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "codex-auth",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "codex-transcripts",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "cursor",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "cursor-settings",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "dotenv",
+      "status": "found"
+    },
+    {
+      "surface_id": "gemini-cli",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "gemini-cli-env",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "jupyter",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "jupyter-config",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "npmrc",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "shell-history-bash",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "shell-history-fish",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "shell-history-powershell",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "shell-history-zsh",
+      "status": "found"
+    },
+    {
+      "surface_id": "vscode-mcp",
+      "status": "not_installed"
+    },
+    {
+      "surface_id": "windsurf",
+      "status": "not_installed"
+    }
+  ]
+}

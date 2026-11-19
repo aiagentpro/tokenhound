@@ -1,0 +1,12 @@
+id: foo
+name: Foo AI
+docs_url: https://foo.example.com/docs
+revoke_url: https://foo.example.com/keys
+rotate_doc: https://foo.example.com/rotate
+usage_url: https://foo.example.com/usage
+# The bad confidence value below sits on line 12, as in the
+# contributor guide example.
+patterns:
+  - name: api-key
+    regex: '\bfoo_[A-Za-z0-9]{32}'
+    confidence: urgent

@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aiagentpro/tokenhound/docs/schema/report.v1.json",
+  "title": "TokenHound Report",
+  "description": "Canonical JSON Report, schema version 1. Money fields are USD with two decimals; times are RFC 3339 UTC with whole seconds.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["meta", "targets", "providers", "detectors", "findings", "warnings", "grades", "grade", "grade_reasons"],
+  "properties": {
+    "meta": {"$ref": "#/$defs/meta"},
+    "targets": {"type": "array", "items": {"$ref": "#/$defs/target"}},
+    "providers": {
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/provider_info"}
+    },
+    "detectors": {
+      "type": "object",
+      "additionalProperties": {"$ref": "#/$defs/detector_info"}
+    },
+    "findings": {"type": "array", "items": {"$ref": "#/$defs/finding"}},
+    "surfaces_checked": {
+      "type": "array",
+      "description": "Every agent surface a surface scan (tokenhound agents, bare tokenhound) looked at, sorted by surface_id, so a missing agent never looks like a clean result. Omitted when no surface was scanned.",
+      "items": {"$ref": "#/$defs/surface_status"}
+    },
+    "warnings": {"type": "array", "items": {"$ref": "#/$defs/warning"}},
+    "grades": {"type": "array", "items": {"$ref": "#/$defs/target_grade"}},
+    "grade": {"$ref": "#/$defs/grade"},
+    "grade_reasons": {"type": "array", "items": {"type": "string"}, "description": "The reasons of the targets at the overall (worst) grade. Each is a string of the form 'code: ASCII sentence'; codes are live_over_threshold, live_public, live_key, unverified_high_confidence, other_finding and clean."}
+  },
+  "$defs": {
+    "id": {"type": "string", "pattern": "^th_[0-9a-f]{16}$"},
+    "usd": {"type": "number", "minimum": 0, "multipleOf": 0.01},
+    "time": {
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$"
+    },
+    "status": {"enum": ["live", "dead", "unknown", "rate-limited", "not-verified"]},
+    "confidence": {"enum": ["high", "medium", "low"]},
+    "grade": {"enum": ["A", "B", "C", "D", "F"]},
+    "location_kind": {"enum": ["file", "staged", "commit", "image", "archive", "notebook", "surface", "stdin"]},
+    "target_kind": {"enum": ["repo", "machine", "image", "org-repo", "stdin"]},
+    "visibility": {"enum": ["public", "private", "unknown"]},
+    "positive_int": {"type": "integer", "minimum": 1},
+    "meta": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["schema_version", "tool_version", "registry_snapshot", "generated_at", "duration_ms", "files_scanned"],
+      "properties": {
+        "schema_version": {"const": 1},
+        "tool_version": {"type": "string"},
+        "registry_snapshot": {"type": "string"},
+        "generated_at": {"$ref": "#/$defs/time"},
+        "duration_ms": {"type": "integer", "minimum": 0},
+        "files_scanned": {"type": "integer", "minimum": 0},
+        "verification": {"enum": ["on", "off"], "description": "on when keys were verified with read-only calls, off for an offline run (--no-verify). Absent when unknown."},
+        "history_scanned": {"type": "boolean", "description": "True when git history was scanned. Omitted when false."},
+        "commits_scanned": {"type": "integer", "minimum": 0, "description": "Commits of the scanned git history. Omitted when 0."},
+        "binary_skipped": {"type": "integer", "minimum": 0, "description": "Files skipped as binary because a NUL byte appears in their first 8 KiB. They are not warnings and are not counted in files_scanned. Omitted when 0."},
+        "path_prefix": {"type": "string", "pattern": "^[^/]", "description": "Slash path of the scan root relative to the top level of its git work tree (sub/dir for a scan of sub/dir). File location paths are relative to the scan root; reporters that need repository paths (gha, SARIF) join this prefix. Omitted at the top level, outside git or without a path source."}
+      }
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "id", "visibility"],
+      "properties": {
+        "kind": {"$ref": "#/$defs/target_kind"},
+        "id": {"type": "string"},
+        "visibility": {"$ref": "#/$defs/visibility"}
+      }
+    },
+    "location": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "kind", "path"],
+      "properties": {
+        "target": {"$ref": "#/$defs/target"},
+        "kind": {"$ref": "#/$defs/location_kind"},
+        "path": {"type": "string"},
+        "line": {"$ref": "#/$defs/positive_int"},
+        "column": {"$ref": "#/$defs/positive_int"},
+        "commit": {"type": "string"},
+        "author": {"type": "string"},
+        "date": {"$ref": "#/$defs/time"},
+        "branch": {"type": "string"},
+        "layer": {"type": "string"},
+        "surface_id": {"type": "string"},
+        "field": {"type": "string"},
+        "cell": {"$ref": "#/$defs/positive_int"}
+      }
+    },
+    "verify_evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "tier": {"type": "string"},
+        "org": {"type": "string"},
+        "project": {"type": "string"},
+        "scopes": {"type": "array", "items": {"type": "string"}},
+        "limits": {"type": "object", "additionalProperties": {"type": "string"}}
+      }
+    },
+    "first_seen": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["commit", "author", "date"],
+      "properties": {
+        "commit": {"type": "string"},
+        "author": {"type": "string"},
+        "date": {"$ref": "#/$defs/time"}
+      }
+    },
+    "dollars_method": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["formula", "tier", "tier_source", "assumed", "limit_per_min", "limit_source", "limit_unit", "unit_price_usd", "price_unit_size", "model", "spend_as_of"],
+      "properties": {
+        "formula": {"type": "string"},
+        "tier": {"type": "string"},
+        "tier_source": {"enum": ["verified", "default"]},
+        "assumed": {"type": "boolean"},
+        "limit_per_min": {"type": "integer", "minimum": 0},
+        "limit_source": {"enum": ["verified", "tier"]},
+        "limit_unit": {"enum": ["tokens", "requests"]},
+        "unit_price_usd": {"$ref": "#/$defs/usd"},
+        "price_unit_size": {"type": "integer", "minimum": 1},
+        "model": {"type": "string"},
+        "cap_usd_per_day": {"$ref": "#/$defs/usd"},
+        "spend_as_of": {"type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"}
+      }
+    },
+    "fix_step": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["n", "kind", "title"],
+      "properties": {
+        "n": {"type": "integer", "minimum": 1},
+        "kind": {"enum": ["revoke", "replace", "purge", "check_usage", "scopekeeper"]},
+        "title": {"type": "string"},
+        "detail": {"type": "string"},
+        "url": {"type": "string"},
+        "command": {"type": "string"},
+        "locations": {"type": "array", "items": {"$ref": "#/$defs/location"}}
+      }
+    },
+    "credential_part": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "redacted"],
+      "properties": {
+        "name": {"type": "string"},
+        "redacted": {"type": "string"}
+      }
+    },
+    "fix_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["steps"],
+      "properties": {
+        "steps": {"type": "array", "items": {"$ref": "#/$defs/fix_step"}}
+      }
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "provider", "detector", "confidence", "redacted", "locations", "suppressed", "status", "verified"],
+      "properties": {
+        "id": {"$ref": "#/$defs/id"},
+        "provider": {"type": "string"},
+        "detector": {"type": "string"},
+        "also_matched_by": {"type": "array", "items": {"type": "string"}},
+        "confidence": {"$ref": "#/$defs/confidence"},
+        "redacted": {"type": "string"},
+        "credential_parts": {"type": "array", "items": {"$ref": "#/$defs/credential_part"}},
+        "locations": {"type": "array", "items": {"$ref": "#/$defs/location"}},
+        "suppressed": {"type": "boolean"},
+        "suppression_reason": {"type": "string", "enum": ["ignore_id", "ignore_detector", "ignore_path", "ignore_loc", "inline_allow", "test_marker", "imported_allowlist"]},
+        "new_vs_baseline": {"type": "boolean", "description": "Set on unsuppressed findings when a baseline is loaded: false when the final id is in the baseline, true otherwise. Absent when no baseline is loaded and on suppressed findings."},
+        "status": {"$ref": "#/$defs/status"},
+        "status_reason": {"enum": ["suppressed", "verification_off", "unpaired", "no_verify_spec", "unexpected_response", "redirect", "timeout", "network_error", "rate_limited", "deadline", "not_in_ground_truth"], "description": "Why the status is what it is. deadline means the run's verify deadline passed (the agent hook, AD-18) before verification finished, so the call was cut short or never made. not_in_ground_truth appears only in a benchmark build (docs/benchmark.md)."},
+        "verified": {"type": "boolean"},
+        "verify_evidence": {"$ref": "#/$defs/verify_evidence"},
+        "tier": {"type": "string"},
+        "scopes": {"type": "array", "items": {"type": "string"}},
+        "org": {"type": "string"},
+        "first_seen": {"$ref": "#/$defs/first_seen"},
+        "age_days": {"type": "integer", "minimum": 0},
+        "dollars_at_risk_per_day": {"$ref": "#/$defs/usd"},
+        "potential_dollars_at_risk_per_day": {"$ref": "#/$defs/usd"},
+        "dollars_method": {"$ref": "#/$defs/dollars_method"},
+        "fix_plan": {"$ref": "#/$defs/fix_plan"}
+      }
+    },
+    "warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["code", "location", "detail_code"],
+      "properties": {
+        "code": {"enum": ["baseline_missing", "benchmark_network_blocked", "config_path_outside_root", "decode_depth_limit", "file_too_large", "file_unreadable", "git_not_found", "internal_error", "notebook_parse_failed", "read_failed", "registry_entry_skipped", "surface_parse_failed", "timeout", "untrusted_config_key"]},
+        "location": {"type": "string"},
+        "detail_code": {"type": "string", "pattern": "^([a-z][a-z0-9_]*)?$", "description": "Why, in a fixed vocabulary. surface_parse_failed uses parse_error (corrupt file, skipped), unsupported_format (no parser for the surface's format yet), partial_parse (a dotenv file had lines that are not KEY=value; they were skipped and the rest was read) and walk_limit (the search for files stopped at its entry budget) and budget (the surface files read reached the byte budget, 64 times limits.max_file_bytes per surface source; the rest were not read). notebook_parse_failed uses parse_error (a .ipynb file in the working tree was not a readable notebook and was scanned as plain text). file_unreadable adds not_regular_file for a surface path that is a symlink or another non-regular file."}
+      }
+    },
+    "surface_status": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["surface_id", "status"],
+      "properties": {
+        "surface_id": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "description": "The registry id of the surface, for example codex or shell-history-zsh."},
+        "status": {"enum": ["found", "not_installed", "unreadable", "not_visited"], "description": "found: at least one file of the surface exists and was opened (a parse failure or an oversize file is still found). unreadable: a file exists but none could be read (permission, or a symlink or other non-regular file, which is never followed). not_installed: no file exists. not_visited: the scan stopped (timeout or cancel) before the surface was looked for; it never appears on a completed scan. Statuses of one surface in several scopes merge as found, then unreadable, then not_installed, then not_visited."}
+      }
+    },
+    "target_grade": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "grade", "reasons"],
+      "properties": {
+        "target": {"$ref": "#/$defs/target"},
+        "grade": {"$ref": "#/$defs/grade"},
+        "reasons": {"type": "array", "items": {"type": "string"}, "description": "Why the target has its grade: one string of the form 'code: ASCII sentence'; codes are live_over_threshold, live_public, live_key, unverified_high_confidence, other_finding and clean."}
+      }
+    },
+    "provider_info": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name"],
+      "properties": {
+        "name": {"type": "string"},
+        "revoke_url": {"type": "string"},
+        "rotate_doc": {"type": "string"},
+        "verify_host": {"type": "string"},
+        "verify_note": {"type": "string"},
+        "env_var": {"type": "string", "description": "The conventional environment variable of the provider's key (the registry's first env_vars entry)."}
+      }
+    },
+    "detector_info": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["provider", "name"],
+      "properties": {
+        "provider": {"type": "string"},
+        "name": {"type": "string"}
+      }
+    }
+  }
+}

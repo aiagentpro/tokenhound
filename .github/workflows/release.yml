@@ -1,0 +1,662 @@
+name: Release
+
+# One release chain (AD-17, AD-27). On every push to main, release-please opens or
+# updates the release PR (manifest bump; CHANGELOG.md stays hand-written and is cut by
+# the changelog job). Merging that PR makes release-please create tag vX.Y.Z and the
+# GitHub Release; the tag-signature job then requires the tag to name this run's
+# commit and that commit to carry a GitHub-verified signature before anything is
+# built; the goreleaser job in the same run then builds six reproducible binaries,
+# one SPDX SBOM per archive and a cosign-signed checksums.txt, self-scans bin/release/,
+# verifies the signature, uploads the assets and notes, and only then publishes the
+# release, which release-please creates as a draft. Once it is published, the
+# npm-publish job verifies the released archives against the signed checksums.txt and
+# publishes the npm packages with provenance through OIDC trusted publishing, and the
+# pypi-publish job does the same for the PyPI wheels (PEP 740 attestations, no token),
+# and the tap-publish job commits the Homebrew cask and the Scoop manifest to
+# aiagentpro/homebrew-tap and aiagentpro/scoop-bucket, each with its own token scoped
+# to that one repo in the protected tap-publish environment; the tap-gate job skips
+# backports and pre-releases so those channels never move backward. The docker-publish
+# job builds ghcr.io/aiagentpro/tokenhound for linux/amd64 and linux/arm64 from the same
+# verified archives, pushes it by digest, smoke-tests and signs that digest with
+# cosign keyless, and only then tags it as the newest-line check allows (X.Y.Z, X.Y,
+# X and latest on the newest stable line; X.Y.Z and X.Y for a backport; X.Y.Z for a
+# pre-release). Last, for stable releases, the mcp-registry job checks the image is
+# anonymously pullable, renders server.json for the tag and publishes it to the
+# official MCP registry with GitHub OIDC, then reads the registry API back.
+# Maintainer setup and verification: docs/releasing.md.
+# Gates: the release PR must pass release-gates.yml (a required check) before it can
+# be merged, so no tag exists without it; once this workflow succeeds,
+# post-publish.yml installs the release from every channel (Story 4.18).
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  SYFT_VERSION: v1.56.0
+  COSIGN_VERSION: v3.1.4
+  NODE_VERSION: "22"
+  PYTHON_VERSION: "3.13"
+  UV_VERSION: "0.13.6"
+  IMAGE: ghcr.io/aiagentpro/tokenhound
+  # The BuildKit image for the multi-platform builder, pinned by digest (v0.34.1).
+  BUILDKIT_IMAGE: moby/buildkit:v0.34.1@sha256:99368f3e46177c6405b9740e4461d91cee004128daeecca78d4ceac50ec1da5c
+  # mcp-publisher from github.com/modelcontextprotocol/registry releases; the sha256 is
+  # that of mcp-publisher_linux_amd64.tar.gz of this version.
+  MCP_PUBLISHER_VERSION: "1.8.6"
+  MCP_PUBLISHER_SHA256: 1fbe93fc0783c2394d8012c8d6e50a59e98cb2cc2d216264cc69f405d0e21340
+  MCP_REGISTRY_URL: https://registry.modelcontextprotocol.io
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release-please:
+    name: release-please
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write # create the tag and the GitHub Release
+      pull-requests: write # open and update the release PR
+      issues: write # label the release PR
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      prs_created: ${{ steps.release.outputs.prs_created }}
+      pr: ${{ steps.release.outputs.pr }}
+    steps:
+      - id: release
+        uses: googleapis/release-please-action@45996ed1f6d02564a971a2fa1b5860e934307cf7 # v5.0.0
+        with:
+          # A maintainer token lets the release PR trigger CI; GITHUB_TOKEN does not.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: .github/release-please-config.json
+          manifest-file: .github/.release-please-manifest.json
+
+  changelog:
+    name: cut CHANGELOG.md on the release PR
+    needs: release-please
+    if: ${{ needs.release-please.outputs.prs_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write # push the CHANGELOG.md commit to the release PR branch
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Rename Unreleased to the release version (idempotent)
+        id: cut
+        run: |
+          version=$(jq -r '."."' .github/.release-please-manifest.json)
+          if grep -q "^## \[$version\]" CHANGELOG.md; then
+            echo "CHANGELOG.md already has a $version section"
+            exit 0
+          fi
+          go run ./tools/changelogrelease cut "$version" "$(date -u +%Y-%m-%d)"
+          if git diff --quiet -- CHANGELOG.md; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add CHANGELOG.md
+          git commit -m "chore: cut CHANGELOG.md for $version"
+          echo "committed=true" >> "$GITHUB_OUTPUT"
+      - name: Push the CHANGELOG.md commit to the release PR branch
+        if: ${{ steps.cut.outputs.committed == 'true' }}
+        env:
+          BRANCH: ${{ fromJSON(needs.release-please.outputs.pr).headBranchName }}
+          # Given only to this step and never stored in .git/config.
+          TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+        run: git push "https://x-access-token:${TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "HEAD:refs/heads/$BRANCH"
+
+  tag-signature:
+    name: release tag signature
+    needs: release-please
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # read the tag, tag object and commit through the API
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      # The script comes from the commit that triggered this run, not from the tag.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # Passes only when the tag resolves to GITHUB_SHA (the push release-please
+      # tagged: the merge of the release PR) and that commit has
+      # verification.verified true, the web-flow signature (docs/releasing.md).
+      - name: The release tag names this run's commit, with a GitHub-verified signature
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: sh scripts/tag-signature.sh "$GITHUB_REPOSITORY" "$TAG" "$GITHUB_SHA"
+
+  goreleaser:
+    name: build, sign and upload
+    needs: [release-please, tag-signature]
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # upload assets and edit the release notes
+      id-token: write # cosign keyless signing (Sigstore OIDC)
+      pull-requests: read # find registry/ pull requests for the credits
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Install syft
+        id: syft
+        uses: anchore/sbom-action/download-syft@66cbf4bc1f1c0d2edc94016e65bc221b6bb0ad6c # v0.24.3
+        with:
+          syft-version: ${{ env.SYFT_VERSION }}
+      - name: Put syft on PATH
+        env:
+          SYFT_CMD: ${{ steps.syft.outputs.cmd }}
+        run: dirname "$SYFT_CMD" >> "$GITHUB_PATH"
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+      - name: Build, SBOM and sign (nothing is uploaded here)
+        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
+        with:
+          distribution: goreleaser
+          version: v2.20.2
+          args: release --clean --skip=publish
+      - name: No release binary is a benchmark build (Story 4.9)
+        run: sh scripts/no-benchmark-tag.sh bin/release
+      - name: Binary version equals the tag
+        run: |
+          bin=$(ls bin/release/tokenhound_linux_amd64*/tokenhound)
+          "$bin" version | tee version.txt
+          head -n 1 version.txt | grep -qx "tokenhound ${TAG#v}"
+      - name: Self-scan bin/release/ before upload (AD-16)
+        run: |
+          mkdir -p bin
+          bin=$(ls bin/release/tokenhound_linux_amd64*/tokenhound)
+          "$bin" scan bin/release/ --include-ignored --no-verify --format json -o bin/dist-scan.json >/dev/null
+          go run ./tools/selfscan bin/dist-scan.json
+      - name: Verify the cosign bundle over checksums.txt
+        run: >-
+          cosign verify-blob --bundle bin/release/checksums.txt.sigstore.json
+          --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          bin/release/checksums.txt
+      - name: Homebrew cask and Scoop manifest match the signed checksums (Story 4.4)
+        run: go run ./tools/channelcheck -version "${TAG#v}" bin/release
+      - name: Keep the cask and checksums for the tap-publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: tap-files
+          path: |
+            bin/release/homebrew/Casks/tokenhound.rb
+            bin/release/checksums.txt
+          if-no-files-found: error
+          retention-days: 7
+      # The notes: the CHANGELOG section, the benchmark table from
+      # docs/benchmark/results.json, the verification commands, the install matrix and
+      # the registry contributor credits (Story 4.19). Any missing input fails this step,
+      # so nothing is uploaded or published.
+      - name: Release notes (CHANGELOG, benchmark table, verification, install matrix, registry credits)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          go run ./tools/benchsync -notes "https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}" > bin/notes-benchmark.md
+          go run ./tools/readmegen -install-table -version "${TAG#v}" > bin/notes-install.md
+          prev=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)
+          range=$TAG
+          if [ -n "$prev" ]; then
+            range="$prev..$TAG"
+          fi
+          : > bin/pulls.json
+          for sha in $(git log --format=%H "$range" -- registry/); do
+            gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" >> bin/pulls.json
+          done
+          go run ./tools/releasecredits bin/pulls.json > bin/credits.md
+          go run ./tools/changelogrelease notes -repo "$GITHUB_REPOSITORY" -benchmark bin/notes-benchmark.md \
+            -install bin/notes-install.md -credits bin/credits.md "${TAG#v}" > bin/notes.md
+      - name: Upload assets and notes to the draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload "$TAG" --clobber \
+            bin/release/*.tar.gz bin/release/*.zip bin/release/*.spdx.json \
+            bin/release/checksums.txt bin/release/checksums.txt.sigstore.json
+          gh release edit "$TAG" --notes-file bin/notes.md
+      - name: Publish the release (every gate above passed)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release edit "$TAG" --draft=false
+
+  npm-publish:
+    name: publish npm packages
+    needs: [release-please, tag-signature, goreleaser]
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Protected environment; each npm trusted publisher is bound to it (docs/releasing.md).
+    environment: npm-publish
+    permissions:
+      contents: read # download the release assets
+      id-token: write # npm trusted publishing (OIDC) and provenance
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+      # No registry-url: the job holds no npm token; npm exchanges the OIDC token.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      # The pin lives in dist/npm/package.json so Dependabot updates it;
+      # tool-pins.sh fails unless it is an exact version, 11.5.1 or later.
+      - name: Upgrade npm for trusted publishing
+        run: |
+          npm_version=$(sh scripts/tool-pins.sh npm)
+          npm install -g "npm@${npm_version}"
+          npm --version
+      - name: Download the release archives and signed checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release download "$TAG" --dir release-assets
+          --pattern '*.tar.gz' --pattern '*.zip'
+          --pattern checksums.txt --pattern checksums.txt.sigstore.json
+      - name: Verify the cosign bundle over checksums.txt
+        run: >-
+          cosign verify-blob --bundle release-assets/checksums.txt.sigstore.json
+          --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          release-assets/checksums.txt
+      - name: Build the seven packages (each archive checked against checksums.txt)
+        run: node dist/npm/build.mjs --dist release-assets --version "${TAG#v}" --out bin/npm
+      - name: Publish platform packages, then tokenhound, with provenance
+        run: node dist/npm/publish.mjs --out bin/npm
+
+  pypi-publish:
+    name: publish PyPI wheels
+    needs: [release-please, tag-signature, goreleaser]
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Protected environment; the PyPI trusted publisher is bound to it (docs/releasing.md).
+    environment: pypi-publish
+    permissions:
+      contents: read # download the release assets
+      id-token: write # PyPI trusted publishing (OIDC) and PEP 740 attestations
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Download the release archives and signed checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release download "$TAG" --dir release-assets
+          --pattern '*.tar.gz' --pattern '*.zip'
+          --pattern checksums.txt --pattern checksums.txt.sigstore.json
+      - name: Verify the cosign bundle over checksums.txt
+        run: >-
+          cosign verify-blob --bundle release-assets/checksums.txt.sigstore.json
+          --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          release-assets/checksums.txt
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      # The wheel version is derived from the tag: X.Y.Z, or X.Y.ZrcN for X.Y.Z-rc.N.
+      - name: Build the eight wheels (each archive checked against checksums.txt)
+        run: |
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          export SOURCE_DATE_EPOCH
+          python dist/pypi/build_wheels.py --dist release-assets \
+            --archive-version "${TAG#v}" --out bin/pypi
+      # Same pins as scripts/pypi-e2e.sh, from dist/pypi/requirements-tools.txt.
+      - name: twine check and check-wheel-contents (pinned)
+        run: |
+          twine=$(sh scripts/tool-pins.sh twine)
+          cwc=$(sh scripts/tool-pins.sh check-wheel-contents)
+          uvx --from "twine==${twine}" twine check --strict bin/pypi/*.whl
+          uvx --from "check-wheel-contents==${cwc}" check-wheel-contents bin/pypi
+      - name: Install the manylinux x86_64 wheel and check the version
+        run: |
+          python -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/python" -m pip install --disable-pip-version-check --no-index --no-deps bin/pypi/tokenhound-*-py3-none-manylinux_2_17_x86_64.*.whl
+          "$RUNNER_TEMP/venv/bin/tokenhound" version | tee "$RUNNER_TEMP/version.txt"
+          head -n 1 "$RUNNER_TEMP/version.txt" | grep -qx "tokenhound ${TAG#v}"
+          "$RUNNER_TEMP/venv/bin/python" -m tokenhound version | head -n 1 | grep -qx "tokenhound ${TAG#v}"
+      # No password input and no stored token: the action exchanges the OIDC token.
+      - name: Upload the wheels with PEP 740 attestations (no sdist; existing files skipped)
+        uses: pypa/gh-action-pypi-publish@7245906fb61fa33a13554f9d5fb856fe61758086 # v1.14.3
+        with:
+          packages-dir: bin/pypi/
+          skip-existing: true
+          attestations: true
+
+  tap-gate:
+    name: newest stable release line? (Homebrew and Scoop)
+    needs: [release-please, tag-signature, goreleaser]
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read # read tags
+    outputs:
+      latest: ${{ steps.line.outputs.latest }}
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          # Every v* tag, for the backport check.
+          fetch-depth: 0
+          persist-credentials: false
+      # A backport or a pre-release prints false; a git failure fails this job.
+      - name: Tag is the highest stable v* tag
+        id: line
+        run: |
+          latest=$(sh scripts/tap-publish.sh latest "$TAG")
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+
+  tap-publish:
+    name: publish Homebrew cask and Scoop manifest
+    needs: [release-please, tag-signature, goreleaser, tap-gate]
+    if: ${{ needs.tap-gate.outputs.latest == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # Protected environment holding HOMEBREW_TAP_TOKEN and SCOOP_BUCKET_TOKEN (docs/releasing.md).
+    environment: tap-publish
+    # No id-token: this job holds the two tap tokens and signs nothing.
+    permissions:
+      contents: read # download the release assets
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+      - name: The cask from the goreleaser job
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: tap-files
+          path: bin/release
+      - name: Signed checksums from the published release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release download "$TAG" --dir release-assets
+          --pattern checksums.txt --pattern checksums.txt.sigstore.json
+      - name: Verify the cosign bundle; the build's checksums.txt is the signed one
+        run: |
+          cosign verify-blob --bundle release-assets/checksums.txt.sigstore.json \
+            --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main" \
+            --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+            release-assets/checksums.txt
+          cmp release-assets/checksums.txt bin/release/checksums.txt
+      - name: Render the Scoop manifest and check both channels against checksums.txt
+        run: |
+          mkdir -p bin
+          go run ./tools/scoopmanifest -checksums release-assets/checksums.txt \
+            -version "${TAG#v}" -o bin/tokenhound.json
+          go run ./tools/channelcheck -version "${TAG#v}" -scoop bin/tokenhound.json bin/release
+      - name: Commit the cask to aiagentpro/homebrew-tap
+        env:
+          # Fine-grained token with contents write on aiagentpro/homebrew-tap only.
+          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: >-
+          sh scripts/tap-publish.sh push aiagentpro/homebrew-tap Casks/tokenhound.rb
+          bin/release/homebrew/Casks/tokenhound.rb "${TAG#v}"
+      - name: Commit the manifest to aiagentpro/scoop-bucket
+        env:
+          # Fine-grained token with contents write on aiagentpro/scoop-bucket only.
+          TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
+        run: >-
+          sh scripts/tap-publish.sh push aiagentpro/scoop-bucket bucket/tokenhound.json
+          bin/tokenhound.json "${TAG#v}"
+
+  docker-publish:
+    name: publish the container image
+    needs: [release-please, tag-signature, goreleaser, tap-gate]
+    if: ${{ needs.release-please.outputs.release_created == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    # Protected environment; ghcr.io pushes happen only here (docs/releasing.md).
+    environment: docker-publish
+    permissions:
+      contents: read # download the release assets
+      packages: write # push ghcr.io/aiagentpro/tokenhound (the only job allowed to)
+      id-token: write # cosign keyless signing of the image (Sigstore OIDC)
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+      GATE_LATEST: ${{ needs.tap-gate.outputs.latest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          # Every v* tag, to recompute the newest-line check in this job.
+          fetch-depth: 0
+          persist-credentials: false
+      # A re-run of this job reuses tap-gate's output from the first attempt; a newer
+      # release since then would make it stale and move latest, X or X.Y backward.
+      - name: Tag is the highest stable v* tag (recomputed now, must agree with tap-gate)
+        id: line
+        run: |
+          latest=$(sh scripts/tap-publish.sh latest "$TAG")
+          if [ "$latest" != "$GATE_LATEST" ]; then
+            echo "tap-gate said latest=$GATE_LATEST, the tags now say latest=$latest; a newer release exists, so this re-run would move tags backward" >&2
+            exit 1
+          fi
+          echo "latest=$latest" >> "$GITHUB_OUTPUT"
+      # Go generates the smoke test's fixture key (tools/testkeys, AD-16).
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Install cosign
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+      - name: Download the linux archives and signed checksums
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: >-
+          gh release download "$TAG" --dir release-assets
+          --pattern '*_linux_*.tar.gz'
+          --pattern checksums.txt --pattern checksums.txt.sigstore.json
+      - name: Verify the cosign bundle over checksums.txt
+        run: >-
+          cosign verify-blob --bundle release-assets/checksums.txt.sigstore.json
+          --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          release-assets/checksums.txt
+      - name: Build context from the verified archives (each checked against checksums.txt)
+        run: sh scripts/docker-smoke.sh context release-assets "${TAG#v}" bin/docker
+      - name: Log in to ghcr.io
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: printf '%s' "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+      # Pushed by digest only: no tag is public until the digest is smoke-tested and
+      # signed. No RUN step in the Dockerfile, so both platforms build without
+      # emulation. SOURCE_DATE_EPOCH (the tag's commit time) with rewrite-timestamp
+      # makes a re-run produce the same digest. No provenance or SBOM attestation
+      # here: SLSA provenance arrives with Story 5.16.
+      - name: Build and push linux/amd64 and linux/arm64 by digest
+        id: push
+        run: |
+          docker buildx create --name tokenhound --driver docker-container \
+            --driver-opt "image=${BUILDKIT_IMAGE}" --use
+          SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+          export SOURCE_DATE_EPOCH
+          docker buildx build --platform linux/amd64,linux/arm64 \
+            -f dist/docker/Dockerfile \
+            --build-arg "VERSION=${TAG#v}" --build-arg "REVISION=$(git rev-parse HEAD)" \
+            --provenance=false --sbom=false \
+            --output "type=image,name=${IMAGE},push-by-digest=true,push=true,rewrite-timestamp=true" \
+            --metadata-file bin/docker-metadata.json bin/docker
+          digest=$(jq -r '."containerimage.digest" // ""' bin/docker-metadata.json)
+          case $digest in
+          sha256:*) ;;
+          *) echo "no image index digest in the buildx metadata" >&2; exit 1 ;;
+          esac
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+      - name: Smoke-test the pushed digest (linux/amd64 run, linux/arm64 config)
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: |
+          revision=$(git rev-parse HEAD)
+          docker pull --platform linux/amd64 "${IMAGE}@${DIGEST}"
+          sh scripts/docker-smoke.sh check "${IMAGE}@${DIGEST}" "${TAG#v}" "$revision"
+          sh scripts/docker-smoke.sh remote-config "${IMAGE}@${DIGEST}" linux/arm64 "${TAG#v}" "$revision"
+      - name: Sign the image index digest with cosign keyless
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: cosign sign --yes "${IMAGE}@${DIGEST}"
+      - name: Verify the image signature
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+        run: >-
+          cosign verify "${IMAGE}@${DIGEST}"
+          --certificate-identity "https://github.com/${GITHUB_REPOSITORY}/.github/workflows/release.yml@refs/heads/main"
+          --certificate-oidc-issuer https://token.actions.githubusercontent.com
+          > /dev/null
+      - name: Tag the signed digest (X.Y.Z, and X.Y, X, latest as the line allows)
+        env:
+          DIGEST: ${{ steps.push.outputs.digest }}
+          LATEST: ${{ steps.line.outputs.latest }}
+        run: |
+          refs=$(sh scripts/docker-smoke.sh tags "${TAG#v}" "$LATEST" "$IMAGE")
+          set --
+          for ref in $refs; do
+            echo "tag: $ref"
+            set -- "$@" --tag "$ref"
+          done
+          docker buildx imagetools create "$@" "${IMAGE}@${DIGEST}"
+          for ref in $refs; do
+            got=$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest}}' | jq -r .digest)
+            if [ "$got" != "$DIGEST" ]; then
+              echo "$ref points to $got, not the signed $DIGEST" >&2
+              exit 1
+            fi
+          done
+      - name: Log out of ghcr.io
+        if: ${{ always() }}
+        run: docker logout ghcr.io
+
+  mcp-registry:
+    name: publish the MCP registry listing
+    needs: [release-please, tag-signature, npm-publish, pypi-publish, docker-publish]
+    # Pre-releases are not listed: the registry could make one its latest version.
+    if: ${{ needs.release-please.outputs.release_created == 'true' && !contains(needs.release-please.outputs.tag_name, '-') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Protected environment for the registry publish (docs/releasing.md).
+    environment: mcp-registry
+    permissions:
+      contents: read # read the repository at the tag
+      id-token: write # mcp-publisher login github-oidc (the io.github.aiagentpro namespace)
+    env:
+      TAG: ${{ needs.release-please.outputs.tag_name }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      # Versions come from the tag; server.json in the repository is never hand-edited.
+      - name: Render server.json for the tag (validated against the registry schema)
+        run: |
+          mkdir -p bin/mcp
+          go run ./tools/serverjson render -version "${TAG#v}" -o bin/mcp/server.json
+          cat bin/mcp/server.json
+      # The registry and every MCP client pull the image anonymously.
+      - name: The image tag is pullable anonymously (the ghcr package is public)
+        run: |
+          repo=${IMAGE#ghcr.io/}
+          token=$(curl -fsS "https://ghcr.io/token?scope=repository:${repo}:pull" | jq -r '.token // ""') || token=
+          status=$(curl -sS -o /dev/null -w '%{http_code}' -H "Authorization: Bearer ${token}" \
+            -H 'Accept: application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json' \
+            "https://ghcr.io/v2/${repo}/manifests/${TAG#v}")
+          if [ "$status" != 200 ]; then
+            echo "${IMAGE}:${TAG#v} is not pullable anonymously (HTTP $status): make the ghcr package public, then re-run mcp-registry" >&2
+            exit 1
+          fi
+      - name: Install mcp-publisher (pinned version and sha256)
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/mcp-publisher.tar.gz" \
+            "https://github.com/modelcontextprotocol/registry/releases/download/v${MCP_PUBLISHER_VERSION}/mcp-publisher_linux_amd64.tar.gz"
+          echo "${MCP_PUBLISHER_SHA256}  $RUNNER_TEMP/mcp-publisher.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/mcp-publisher.tar.gz" -C "$RUNNER_TEMP" mcp-publisher
+      # The registry checks the ownership markers: mcpName in the npm package.json, the
+      # mcp-name line in the PyPI description and the image's
+      # io.modelcontextprotocol.server.name label.
+      # A version is published once: a re-run after a successful publish skips it.
+      - name: Log in with GitHub OIDC and publish (skipped when the version is listed)
+        working-directory: bin/mcp
+        run: |
+          url="${MCP_REGISTRY_URL}/v0.1/servers/io.github.aiagentpro%2Ftokenhound/versions/${TAG#v}"
+          status=$(curl -sS -o /dev/null -w '%{http_code}' "$url")
+          if [ "$status" = 200 ]; then
+            echo "the registry already lists ${TAG#v}; skipping publish"
+            exit 0
+          fi
+          "$RUNNER_TEMP/mcp-publisher" login github-oidc
+          "$RUNNER_TEMP/mcp-publisher" publish
+      - name: The registry API lists the tag version and the three packages
+        run: |
+          url="${MCP_REGISTRY_URL}/v0.1/servers/io.github.aiagentpro%2Ftokenhound/versions/${TAG#v}"
+          for i in 1 2 3 4 5 6; do
+            if curl -fsS -o bin/mcp/registry.json "$url"; then
+              break
+            fi
+            if [ "$i" -eq 6 ]; then
+              echo "the registry does not list ${TAG#v} at $url" >&2
+              exit 1
+            fi
+            sleep 10
+          done
+          go run ./tools/serverjson verify -version "${TAG#v}" bin/mcp/registry.json

@@ -1,0 +1,13 @@
+services:
+  api:
+    image: app/api:latest
+    environment:
+      - {{env}}={{key}}
+      - EXAMPLE_KEY={{decoy}}
+      - LOG_LEVEL=info
+  worker:
+    image: app/worker:latest
+    environment:
+      {{env}}: "{{key}}"
+      TRACE: "{{decoy:uuid}}"
+    command: ["worker", "--api-key", "{{key}}"]

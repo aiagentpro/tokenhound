@@ -1,0 +1,20 @@
+id: foo
+name: Foo AI
+docs_url: https://foo.example.com/docs
+revoke_url: https://foo.example.com/keys
+rotate_doc: https://foo.example.com/rotate
+usage_url: https://foo.example.com/usage
+credential:
+  parts:
+    - {name: key-id, pattern: key-id}
+    - {name: secret, pattern: secret}
+patterns:
+  - name: key-id
+    regex: '\bFOO[A-Z0-9]{16}'
+    confidence: medium
+    entropy: {min: 9}
+    secret_group: -1
+    test_marker: {position: middle, encoding: base64}
+  - name: secret
+    regex: '[A-Za-z0-9/+]{40}'
+    confidence: low

@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Mistral AI API keys. Provider id and pattern names are permanent once released.
+id: mistral
+name: Mistral AI
+docs_url: https://docs.mistral.ai/getting-started/quickstart/
+revoke_url: https://console.mistral.ai/api-keys
+rotate_doc: https://docs.mistral.ai/getting-started/quickstart/
+usage_url: https://console.mistral.ai/usage
+env_vars: [MISTRAL_API_KEY]
+
+patterns:
+  # API keys: 32 alphanumerics with no prefix, only with Mistral keyword context.
+  - name: api-key
+    regex: '\b[A-Za-z0-9]{32}\b'
+    confidence: medium
+    keywords: [mistral]
+    requires_keywords: true
+    entropy: {min: 3.0}
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "MISTRAL_API_KEY=your-mistral-key-here"
+
+# Read-only: lists the models the key can use. Never a generation call.
+verify:
+  method: GET
+  url: https://api.mistral.ai/v1/models
+  auth: {scheme: bearer}
+  live_when: {status: [200]}
+  dead_when: {status: [401]}
+  rate: {per_second: 2, burst: 2}

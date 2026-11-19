@@ -1,0 +1,116 @@
+# GoReleaser v2.20.2. Release builds run from .github/workflows/release.yml with
+# `goreleaser release --clean --skip=publish`; the workflow self-scans bin/release/ and then
+# uploads the assets to the release that release-please created (see docs/releasing.md).
+# Local snapshot: goreleaser release --snapshot --clean --skip=publish,sign
+version: 2
+
+project_name: tokenhound
+
+# Build output goes to bin/release/ (gitignored). The repo's dist/ folder holds the
+# distribution channels (npm, PyPI, Scoop, the GitHub Action), see docs/repo-layout.md.
+dist: bin/release
+
+builds:
+  - id: tokenhound
+    main: ./cmd/tokenhound
+    binary: tokenhound
+    env:
+      - CGO_ENABLED=0
+    flags:
+      - -trimpath
+    ldflags:
+      - -s -w
+      - -X github.com/aiagentpro/tokenhound/internal/cli.Version={{ .Version }}
+      - -X github.com/aiagentpro/tokenhound/internal/cli.Commit={{ .FullCommit }}
+      - -X github.com/aiagentpro/tokenhound/internal/cli.Date={{ .CommitDate }}
+    mod_timestamp: "{{ .CommitTimestamp }}"
+    goos:
+      - darwin
+      - linux
+      - windows
+    goarch:
+      - amd64
+      - arm64
+
+archives:
+  - id: tokenhound
+    ids: [tokenhound]
+    formats: [tar.gz]
+    format_overrides:
+      - goos: windows
+        formats: [zip]
+    name_template: "{{ .ProjectName }}_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
+    files:
+      - LICENSE
+      - NOTICE
+      - README.md
+      - CHANGELOG.md
+      - registry/LICENSE
+
+checksum:
+  name_template: checksums.txt
+
+# One SPDX JSON SBOM per archive, listed in checksums.txt.
+sboms:
+  - id: archive-sbom
+    artifacts: archive
+    cmd: syft
+    documents:
+      - "{{ .ArtifactName }}.spdx.json"
+    args: ["$artifact", "--output", "spdx-json=$document"]
+
+# cosign v3 keyless (GitHub OIDC), bundle format, over checksums.txt only. The
+# checksums cover every archive and SBOM, so one bundle verifies them all.
+signs:
+  - id: checksums-cosign
+    cmd: cosign
+    artifacts: checksum
+    signature: "${artifact}.sigstore.json"
+    args:
+      - sign-blob
+      - "--bundle=${signature}"
+      - "${artifact}"
+      - "--yes"
+
+snapshot:
+  version_template: "{{ incpatch .Version }}-snapshot+{{ .ShortCommit }}"
+
+# Release notes come from the hand-written CHANGELOG.md (tools/changelogrelease).
+changelog:
+  disable: true
+
+# release-please creates the tag and the release; GoReleaser only adds to it.
+release:
+  github:
+    owner: aiagentpro
+    name: tokenhound
+  mode: keep-existing
+
+# Homebrew cask (Story 4.4). GoReleaser only renders it (bin/release/homebrew/Casks/tokenhound.rb);
+# the tap-publish job in release.yml commits it to aiagentpro/homebrew-tap with its own
+# repo-scoped token, and skips backports. The cask holds the download URLs, sha256s,
+# the binary name and one post-install hook that removes the macOS quarantine
+# attribute from the unsigned binary; nothing else.
+homebrew_casks:
+  - name: tokenhound
+    ids: [tokenhound]
+    binaries: [tokenhound]
+    directory: Casks
+    homepage: https://github.com/aiagentpro/tokenhound
+    description: Find the AI keys your coding agents have spread and see which are live
+    license: Apache-2.0
+    skip_upload: true
+    repository:
+      owner: aiagentpro
+      name: homebrew-tap
+    # The tag is always v plus the version, so snapshot URLs have the release shape.
+    url:
+      template: "https://github.com/aiagentpro/tokenhound/releases/download/v{{ .Version }}/{{ .ArtifactName }}"
+    # Homebrew's declarative install steps (postflight_steps): removes the quarantine
+    # attribute from the staged binary on macOS only. No other hook logic.
+    hooks:
+      post:
+        install_steps: |
+          on_macos do
+            run "/usr/bin/xattr", args: ["-dr", "com.apple.quarantine", "{{ .StagedPath }}/tokenhound"]
+          end

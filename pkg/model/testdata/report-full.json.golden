@@ -1,0 +1,216 @@
+{
+  "meta": {
+    "schema_version": 1,
+    "tool_version": "0.1.0",
+    "registry_snapshot": "2026.11.13",
+    "generated_at": "2026-11-13T08:20:30Z",
+    "duration_ms": 1234,
+    "files_scanned": 42
+  },
+  "targets": [
+    {
+      "kind": "repo",
+      "id": "github.com/example/app",
+      "visibility": "public"
+    },
+    {
+      "kind": "machine",
+      "id": "machine",
+      "visibility": "private"
+    }
+  ],
+  "providers": {
+    "openai": {
+      "name": "OpenAI",
+      "revoke_url": "https://platform.openai.com/api-keys",
+      "rotate_doc": "https://platform.openai.com/docs"
+    }
+  },
+  "detectors": {
+    "openai.project-key": {
+      "provider": "openai",
+      "name": "project-key"
+    }
+  },
+  "findings": [
+    {
+      "id": "th_0123456789abcdef",
+      "provider": "openai",
+      "detector": "openai.project-key",
+      "also_matched_by": [
+        "openai.legacy-user-key"
+      ],
+      "confidence": "high",
+      "redacted": "sk-pro...a1b2 (51)",
+      "credential_parts": [
+        {
+          "name": "access_key_id",
+          "redacted": "sk-pro...a1b2 (51)"
+        },
+        {
+          "name": "secret_access_key",
+          "redacted": "abcd...yz (16)"
+        }
+      ],
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "github.com/example/app",
+            "visibility": "public"
+          },
+          "kind": "commit",
+          "path": "src/config.py",
+          "line": 12,
+          "column": 9,
+          "commit": "0123456789abcdef0123456789abcdef01234567",
+          "author": "dev@example.com",
+          "date": "2026-01-02T03:04:05Z",
+          "branch": "main"
+        },
+        {
+          "target": {
+            "kind": "machine",
+            "id": "machine",
+            "visibility": "private"
+          },
+          "kind": "surface",
+          "path": "~/.claude/settings.json",
+          "surface_id": "claude-code.settings",
+          "field": "env.OPENAI_API_KEY"
+        },
+        {
+          "target": {
+            "kind": "repo",
+            "id": "github.com/example/app",
+            "visibility": "public"
+          },
+          "kind": "notebook",
+          "path": "nb/demo.ipynb",
+          "line": 1,
+          "column": 1,
+          "cell": 3
+        },
+        {
+          "target": {
+            "kind": "image",
+            "id": "example/app:1",
+            "visibility": "unknown"
+          },
+          "kind": "image",
+          "path": "app/.env",
+          "layer": "sha256:abc"
+        }
+      ],
+      "suppressed": true,
+      "suppression_reason": "test_marker",
+      "new_vs_baseline": true,
+      "status": "live",
+      "status_reason": "unexpected_response",
+      "verified": true,
+      "verify_evidence": {
+        "tier": "tier-2",
+        "org": "org-example",
+        "project": "proj-example",
+        "scopes": [
+          "model.read"
+        ],
+        "limits": {
+          "requests_per_min": "5000"
+        }
+      },
+      "tier": "tier-2",
+      "scopes": [
+        "model.read"
+      ],
+      "org": "org-example",
+      "first_seen": {
+        "commit": "0123456789abcdef0123456789abcdef01234567",
+        "author": "dev@example.com",
+        "date": "2026-01-02T03:04:05Z"
+      },
+      "age_days": 315,
+      "dollars_at_risk_per_day": 720.00,
+      "potential_dollars_at_risk_per_day": 12.50,
+      "dollars_method": {
+        "formula": "min(limit_per_min x unit_price_usd x 1440 / price_unit_size, cap_usd_per_day)",
+        "tier": "tier-2",
+        "tier_source": "default",
+        "assumed": true,
+        "limit_per_min": 5000,
+        "limit_source": "tier",
+        "limit_unit": "requests",
+        "unit_price_usd": 0.10,
+        "price_unit_size": 1,
+        "model": "model-example",
+        "cap_usd_per_day": 1000.00,
+        "spend_as_of": "2026-11-13"
+      },
+      "fix_plan": {
+        "steps": [
+          {
+            "n": 1,
+            "kind": "revoke",
+            "title": "Revoke the key",
+            "detail": "Revoke the key.",
+            "url": "https://platform.openai.com/api-keys"
+          },
+          {
+            "n": 2,
+            "kind": "purge",
+            "title": "Remove the key from history",
+            "command": "git filter-repo --path src/config.py --invert-paths",
+            "locations": [
+              {
+                "target": {
+                  "kind": "repo",
+                  "id": "github.com/example/app",
+                  "visibility": "public"
+                },
+                "kind": "commit",
+                "path": "src/config.py",
+                "line": 3,
+                "commit": "0123456789abcdef0123456789abcdef01234567"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ],
+  "warnings": [
+    {
+      "code": "read_failed",
+      "location": "src/broken.bin",
+      "detail_code": "permission_denied"
+    }
+  ],
+  "grades": [
+    {
+      "target": {
+        "kind": "repo",
+        "id": "github.com/example/app",
+        "visibility": "public"
+      },
+      "grade": "F",
+      "reasons": [
+        "live key in a public repo"
+      ]
+    },
+    {
+      "target": {
+        "kind": "machine",
+        "id": "machine",
+        "visibility": "private"
+      },
+      "grade": "D",
+      "reasons": [
+        "live key"
+      ]
+    }
+  ],
+  "grade": "F",
+  "grade_reasons": [
+    "live key in a public repo"
+  ]
+}

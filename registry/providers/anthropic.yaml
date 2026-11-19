@@ -1,0 +1,55 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Anthropic API keys. Provider id and pattern names are permanent once released.
+id: anthropic
+name: Anthropic
+docs_url: https://docs.anthropic.com/en/api/overview
+revoke_url: https://console.anthropic.com/settings/keys
+rotate_doc: https://support.anthropic.com/en/articles/9767949-api-key-best-practices-keeping-your-keys-safe-and-secure
+usage_url: https://console.anthropic.com/settings/usage
+env_vars: [ANTHROPIC_API_KEY]
+
+patterns:
+  # API keys: sk-ant-api03-, 93 URL-safe characters, then AA.
+  - name: api-key
+    regex: '\bsk-ant-api03-[A-Za-z0-9_-]{93}AA'
+    confidence: high
+    prefix: sk-ant-api03-
+    keywords: [anthropic, claude, sk-ant]
+    entropy: {min: 3.5}
+    test_marker: {position: start, encoding: plain}
+    negative_examples:
+      - "ANTHROPIC_API_KEY=sk-ant-api03-your-key-here"
+      - "sk-ant-api03-REDACTED"
+
+  # Admin keys: sk-ant-admin01-, for the Admin API.
+  - name: admin-key
+    regex: '\bsk-ant-admin01-[A-Za-z0-9_-]{93}AA'
+    confidence: high
+    prefix: sk-ant-admin01-
+    keywords: [anthropic, admin]
+    entropy: {min: 3.5}
+    test_marker: {position: start, encoding: plain}
+    negative_examples:
+      - "sk-ant-admin01-..."
+    # Read-only: reads the organization the admin key belongs to. Admin keys cannot
+    # call the models endpoint. The endpoint and the dead status are unconfirmed
+    # against the live service (see docs/verification.md).
+    verify:
+      method: GET
+      url: https://api.anthropic.com/v1/organizations/me
+      auth: {scheme: header, name: x-api-key}
+      headers: {anthropic-version: "2023-06-01"}
+      live_when: {status: [200]}
+      dead_when: {status: [401]}
+      rate: {per_second: 2, burst: 2}
+
+# Read-only: lists the models the key can use. Never a generation call.
+verify:
+  method: GET
+  url: https://api.anthropic.com/v1/models
+  auth: {scheme: header, name: x-api-key}
+  headers: {anthropic-version: "2023-06-01"}
+  live_when: {status: [200]}
+  dead_when: {status: [401]}
+  rate: {per_second: 2, burst: 2}

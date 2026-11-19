@@ -1,0 +1,4 @@
+error
+registry/providers/regex-checks.yaml:9: patterns[0].regex: regex matches the empty string
+registry/providers/regex-checks.yaml:14: patterns[1].prefix: prefix is not a literal prefix of regex
+registry/providers/regex-checks.yaml:22: patterns[3].prefix: prefix is not a literal prefix of regex

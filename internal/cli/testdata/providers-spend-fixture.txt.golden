@@ -1,0 +1,4 @@
+PROVIDER  TIER  LIMIT/MIN  UNIT      MODEL        PRICE USD  PER      CAP USD/DAY  AS OF
+alpha     free  20         requests  alpha-small  0.05       1        1.50         2026-11-13
+alpha     pro*  200000     tokens    alpha-large  10.00      1000000  -            2026-11-13
+* default tier. Prices and limits are unconfirmed estimates; see docs/spend.md.

@@ -1,0 +1,22 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Jina AI keys. Provider id and pattern names are permanent once released.
+# Detect-only in v1.0: no verify block (verification is Story 5.3).
+id: jina
+name: Jina AI
+docs_url: https://jina.ai/api-dashboard/
+revoke_url: https://jina.ai/api-dashboard/key-manager
+rotate_doc: https://jina.ai/api-dashboard/key-manager
+usage_url: https://jina.ai/api-dashboard/usage
+env_vars: [JINA_API_KEY]
+
+patterns:
+  # API keys: jina_ followed by 60 to 70 alphanumerics.
+  - name: api-key
+    regex: '\bjina_[A-Za-z0-9]{60,70}\b'
+    confidence: high
+    prefix: jina_
+    keywords: [jina]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "JINA_API_KEY=jina_your-jina-key-here"

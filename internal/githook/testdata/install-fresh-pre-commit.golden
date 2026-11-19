@@ -1,0 +1,2 @@
+Wrote .git/hooks/pre-commit: runs tokenhound scan --staged before each commit.
+Undo: tokenhound hook uninstall --pre-commit

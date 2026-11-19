@@ -1,0 +1,37 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# Claude Code settings, "don't ask again" allowlist and MCP config (json files).
+# Transcripts are jsonl and live in claude-code-transcripts.yaml, because one surface
+# entry has one parse format. Surface ids are permanent once released.
+id: claude-code
+name: Claude Code
+paths:
+  macos:
+    - "~/.claude/settings.json"
+    - "~/.claude/settings.local.json"
+    - "~/.claude.json"
+    - "**/.claude/settings.local.json"
+  linux:
+    - "~/.claude/settings.json"
+    - "~/.claude/settings.local.json"
+    - "~/.claude.json"
+    - "**/.claude/settings.local.json"
+  windows:
+    - '%USERPROFILE%\.claude\settings.json'
+    - '%USERPROFILE%\.claude\settings.local.json'
+    - '%USERPROFILE%\.claude.json'
+    - "**/.claude/settings.local.json"
+parse: json
+fields:
+  - "permissions.allow[]"
+  - "env.*"
+  - "apiKeyHelper"
+  - "mcpServers.*.env.*"
+  - "mcpServers.*.headers.*"
+  - "mcpServers.*.args[]"
+  - "projects.*.mcpServers.*.env.*"
+  - "projects.*.mcpServers.*.headers.*"
+  - "projects.*.mcpServers.*.args[]"
+docs_url: https://docs.claude.com/en/docs/claude-code/settings
+note: "permissions.allow[] holds the commands approved with 'don't ask again'; they are scanned whole. tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "2.0"

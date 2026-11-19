@@ -1,0 +1,30 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Groq API keys. Provider id and pattern names are permanent once released.
+id: groq
+name: Groq
+docs_url: https://console.groq.com/docs/quickstart
+revoke_url: https://console.groq.com/keys
+rotate_doc: https://console.groq.com/docs/quickstart
+usage_url: https://console.groq.com/settings/usage
+env_vars: [GROQ_API_KEY]
+
+patterns:
+  # API keys: gsk_ followed by 52 alphanumerics.
+  - name: api-key
+    regex: '\bgsk_[A-Za-z0-9]{52}\b'
+    confidence: high
+    prefix: gsk_
+    keywords: [groq]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "GROQ_API_KEY=gsk_your-groq-key-here"
+
+# Read-only: lists the models the key can use. Never a generation call.
+verify:
+  method: GET
+  url: https://api.groq.com/openai/v1/models
+  auth: {scheme: bearer}
+  live_when: {status: [200]}
+  dead_when: {status: [401]}
+  rate: {per_second: 2, burst: 2}

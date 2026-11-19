@@ -1,0 +1,5 @@
+error
+registry/providers/pattern-verify.yaml:13: patterns[0].verify.url: a templated url requires host_suffixes
+registry/providers/pattern-verify.yaml:13: patterns[0].verify.url: placeholder "resource" names no credential part
+registry/providers/pattern-verify.yaml:23: patterns[1].verify.host_suffixes: host_suffixes requires a templated url
+registry/providers/pattern-verify.yaml:25: patterns[1].verify.headers.bad header: invalid header name

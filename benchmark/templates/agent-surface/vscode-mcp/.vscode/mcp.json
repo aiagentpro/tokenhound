@@ -1,0 +1,23 @@
+{
+  // Workspace MCP servers
+  "servers": {
+    "issues": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "issues-mcp", "--api-key={{key}}"],
+      "env": {
+        "{{env}}": "{{key}}",
+        "ISSUES_PROJECT": "core",
+        "ISSUES_EXAMPLE": "{{decoy:placeholder}}"
+      }
+    },
+    "remote": {
+      "type": "http",
+      "url": "https://remote.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer {{key}}",
+        "X-Trace": "{{decoy:uuid}}"
+      }
+    }
+  }
+}

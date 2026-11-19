@@ -1,0 +1,2 @@
+error
+registry/providers/bad-enum.yaml:12: patterns[0].confidence: value must be one of high, medium, low

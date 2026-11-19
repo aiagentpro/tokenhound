@@ -1,0 +1,25 @@
+# yaml-language-server: $schema=../schema/spend.json
+#
+# Cerebras spend model. UNCONFIRMED: prices and rate limits were written from public
+# knowledge on 2026-11-13 and have not been checked against the live pricing page
+# (https://www.cerebras.ai/pricing). See docs/spend.md. Prices are per price_unit_size limit units
+# (per 1000000 tokens for token tiers).
+provider: cerebras
+as_of: "2026-11-13"
+source_url: https://www.cerebras.ai/pricing
+default_tier: free
+tiers:
+  - id: free
+    name: Free
+    limit_per_min: 60000
+    limit_unit: tokens
+    model: "llama-4-scout"
+    unit_price_usd: 0.85
+    price_unit_size: 1000000
+  - id: paid
+    name: Paid
+    limit_per_min: 400000
+    limit_unit: tokens
+    model: "qwen-3-235b"
+    unit_price_usd: 1.20
+    price_unit_size: 1000000

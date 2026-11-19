@@ -1,0 +1,23 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Stability AI keys. Provider id and pattern names are permanent once released.
+# Detect-only in v1.0: no verify block (verification is Story 5.3).
+id: stability
+name: Stability AI
+docs_url: https://platform.stability.ai/docs/api-reference
+revoke_url: https://platform.stability.ai/account/keys
+rotate_doc: https://platform.stability.ai/docs/api-reference
+usage_url: https://platform.stability.ai/account/credits
+env_vars: [STABILITY_API_KEY]
+
+patterns:
+  # API keys: sk- followed by 48 alphanumerics, only with Stability keyword context.
+  - name: api-key
+    regex: '\bsk-[A-Za-z0-9]{48}\b'
+    confidence: medium
+    prefix: sk-
+    keywords: [stability, dreamstudio]
+    requires_keywords: true
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "STABILITY_API_KEY=sk-your-stability-key-here"

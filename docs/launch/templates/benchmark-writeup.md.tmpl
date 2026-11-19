@@ -1,0 +1,82 @@
+# Benchmark write-up: TokenHound, gitleaks and TruffleHog on AI keys
+
+{{bench.results.tokenhound.default.overall.recall|pct}} recall on {{bench.counts.keys}} planted AI keys, against {{bench.union_recall.value|pct}} for gitleaks and TruffleHog combined; {{bench.results.tokenhound.default.categories.agent-surface.tp}} of {{bench.counts.categories.agent-surface}} keys found in coding agent files.
+
+The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall:
+{{bench.fairness.tools.gitleaks.no_rule_providers|count}} of its {{bench.counts.providers}} providers have no gitleaks rule and {{bench.fairness.tools.trufflehog.no_rule_providers|count}} have no
+TruffleHog detector (see "Why the result favours TokenHound" below).
+
+## What was measured
+
+The open [agent leak benchmark](https://github.com/aiagentpro/agent-leak-benchmark)
+generates a corpus from a published seed, plants AI keys and decoys in it and scores
+every tool against the ground truth. This run:
+
+- Run date: {{bench.run_date}}; seed `{{bench.seed|num}}`; scale `{{bench.scale}}`.
+- Corpus hash (sha256): `{{bench.corpus_sha256}}`.
+- {{bench.counts.keys}} planted keys and {{bench.counts.decoys}} decoys from {{bench.counts.providers}} providers, in {{bench.counts.surfaces}} places keys hide (agent configs, transcripts, shell history, dotenv files).
+- Keys per category: agent files {{bench.counts.categories.agent-surface}}, repository files {{bench.counts.categories.repo-file}}, git history {{bench.counts.categories.git-history}}, encoded values {{bench.counts.categories.encoded}}, notebooks {{bench.counts.categories.notebook}}.
+- TokenHound at commit `{{bench.tools.tokenhound.pinned|short}}`, gitleaks `{{bench.tools.gitleaks.pinned}}` and TruffleHog `{{bench.tools.trufflehog.pinned}}`, each in a pinned container with no network. Competitors ran with their default config and a tuned config.
+
+## Results
+
+| Tool | Precision | Recall | Keys missed | False alarms | Keys in agent files found |
+| --- | --- | --- | --- | --- | --- |
+| TokenHound | {{bench.results.tokenhound.default.overall.precision|pct}} | {{bench.results.tokenhound.default.overall.recall|pct}} | {{bench.results.tokenhound.default.overall.fn}} | {{bench.results.tokenhound.default.overall.fp}} | {{bench.results.tokenhound.default.categories.agent-surface.tp}} of {{bench.counts.categories.agent-surface}} |
+| gitleaks (default config) | {{bench.results.gitleaks.default.overall.precision|pct}} | {{bench.results.gitleaks.default.overall.recall|pct}} | {{bench.results.gitleaks.default.overall.fn}} | {{bench.results.gitleaks.default.overall.fp}} | {{bench.results.gitleaks.default.categories.agent-surface.tp}} of {{bench.counts.categories.agent-surface}} |
+| gitleaks (tuned config) | {{bench.results.gitleaks.tuned.overall.precision|pct}} | {{bench.results.gitleaks.tuned.overall.recall|pct}} | {{bench.results.gitleaks.tuned.overall.fn}} | {{bench.results.gitleaks.tuned.overall.fp}} | {{bench.results.gitleaks.tuned.categories.agent-surface.tp}} of {{bench.counts.categories.agent-surface}} |
+| TruffleHog (default config) | {{bench.results.trufflehog.default.overall.precision|pct}} | {{bench.results.trufflehog.default.overall.recall|pct}} | {{bench.results.trufflehog.default.overall.fn}} | {{bench.results.trufflehog.default.overall.fp}} | {{bench.results.trufflehog.default.categories.agent-surface.tp}} of {{bench.counts.categories.agent-surface}} |
+| TruffleHog (tuned config) | {{bench.results.trufflehog.tuned.overall.precision|pct}} | {{bench.results.trufflehog.tuned.overall.recall|pct}} | {{bench.results.trufflehog.tuned.overall.fn}} | {{bench.results.trufflehog.tuned.overall.fp}} | {{bench.results.trufflehog.tuned.categories.agent-surface.tp}} of {{bench.counts.categories.agent-surface}} |
+| {{bench.not_run.0.name}} | not run yet | - | - | - | - |
+
+The gitleaks tuned row equals its default row: the tuned config found no additional
+key at this seed.
+
+Combined recall of gitleaks and TruffleHog (a key counts when either finds it, best
+config of each): {{bench.union_recall.value|pct}}. Verified precision of TokenHound:
+{{bench.precision_verified.value|pct}}, measured against the benchmark's ground-truth
+responder, not real providers. Accuracy gate met (verified precision at or above
+{{bench.nfr1.precision_verified_min|pct}}, recall at or above the combined recall,
+fairness check passed): {{bench.nfr1.pass}}.
+
+## Where TokenHound scores lower
+
+TokenHound raises more false alarms than TruffleHog: {{bench.results.tokenhound.default.overall.fp}}
+against {{bench.results.trufflehog.default.overall.fp}}, so its precision is
+{{bench.results.tokenhound.default.overall.precision|pct}} against
+{{bench.results.trufflehog.default.overall.precision|pct}}. By category:
+
+| Category | TokenHound precision | gitleaks precision | TruffleHog precision |
+| --- | --- | --- | --- |
+| Agent files | {{bench.results.tokenhound.default.categories.agent-surface.precision|pct}} | {{bench.results.gitleaks.default.categories.agent-surface.precision|pct}} | {{bench.results.trufflehog.default.categories.agent-surface.precision|pct}} |
+| Repository files | {{bench.results.tokenhound.default.categories.repo-file.precision|pct}} | {{bench.results.gitleaks.default.categories.repo-file.precision|pct}} | {{bench.results.trufflehog.default.categories.repo-file.precision|pct}} |
+| Git history | {{bench.results.tokenhound.default.categories.git-history.precision|pct}} | {{bench.results.gitleaks.default.categories.git-history.precision|pct}} | {{bench.results.trufflehog.default.categories.git-history.precision|pct}} |
+| Encoded values | {{bench.results.tokenhound.default.categories.encoded.precision|pct}} | {{bench.results.gitleaks.default.categories.encoded.precision|pct}} | {{bench.results.trufflehog.default.categories.encoded.precision|pct}} |
+| Notebooks | {{bench.results.tokenhound.default.categories.notebook.precision|pct}} | {{bench.results.gitleaks.default.categories.notebook.precision|pct}} | {{bench.results.trufflehog.default.categories.notebook.precision|pct}} |
+
+Every category where TokenHound scores lower is in the published per-category
+results. {{bench.not_run.0.name}} is not run yet.
+
+## Why the result favours TokenHound
+
+The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall. TokenHound's detectors were written for exactly these key formats, and the
+corpus uses agent file formats gitleaks and TruffleHog were not designed for. Of the
+providers in the corpus, {{bench.fairness.tools.gitleaks.no_rule_providers|count}} have no gitleaks rule and
+{{bench.fairness.tools.trufflehog.no_rule_providers|count}} have no TruffleHog detector, so those keys can only be
+found by generic rules. Read the method before comparing, and treat recall on keys from TokenHound's
+own registry as a check that TokenHound does what it claims, not as proof that it
+finds more keys in your repositories.
+
+## Reproduce it
+
+From a clean clone of the benchmark repository, the published seed rebuilds the same
+corpus byte for byte (the corpus hash above) and the same scores. The method, the
+tuned configs and the commands are in METHOD.md.
+
+- Method: [METHOD.md](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md)
+- Per-category results: [RESULTS.md](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/{{bench.run_date}}/RESULTS.md)
+- Raw results: [summary.json](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/{{bench.run_date}}/summary.json) and this repository's copy, [`docs/benchmark/results.json`](../benchmark/results.json)
+
+This write-up is rendered from `docs/benchmark/results.json` by `make launch-render`;
+when the benchmark is republished, `make bench-sync` and `make launch-render` update
+every number here.

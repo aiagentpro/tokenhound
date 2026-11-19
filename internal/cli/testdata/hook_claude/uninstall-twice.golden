@@ -1,0 +1,6 @@
+exit: 0
+--- stdout
+Not installed: no TokenHound hook in ~/.claude/settings.json.
+--- stderr
+--- file ~/.claude/settings.json
+{}

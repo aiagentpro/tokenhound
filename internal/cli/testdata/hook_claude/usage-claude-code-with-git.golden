@@ -1,0 +1,6 @@
+exit: 2
+--- stdout
+--- stderr
+Error: --claude-code cannot be combined with --pre-commit or --pre-push
+Usage: tokenhound hook uninstall --pre-commit|--pre-push|--claude-code [flags]
+--- file ~/.claude/settings.json (missing)

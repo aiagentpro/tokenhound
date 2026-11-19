@@ -1,0 +1,18 @@
+# yaml-language-server: $schema=../schema/surface.json
+#
+# fish history: "- cmd: <text>" entries with "when:" and "paths:" metadata lines.
+id: shell-history-fish
+name: Fish history
+paths:
+  macos:
+    - "~/.local/share/fish/fish_history"
+  linux:
+    - "~/.local/share/fish/fish_history"
+  windows:
+    - '%USERPROFILE%\.local\share\fish\fish_history'
+parse: shell-history
+fields:
+  - "commands[]"
+docs_url: https://fishshell.com/docs/current/interactive.html#searchable-command-history
+note: "Only the default path is read, never $XDG_DATA_HOME. tested_version comes from vendor docs, not an install, and is unconfirmed."
+tested_version: "4.0"

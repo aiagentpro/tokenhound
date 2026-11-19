@@ -1,0 +1,18 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm run test:*)",
+      "Bash(curl -s -H \"Authorization: Bearer {{key}}\" https://api.example.com/v1/models)",
+      "Bash(git log --oneline -n 20)",
+      "Bash(export {{env}}={{key}} && npm run dev)",
+      "Bash(echo build {{decoy:hash}})"
+    ],
+    "deny": []
+  },
+  "env": {
+    "{{env}}": "{{key}}",
+    "BUILD_ID": "{{decoy:uuid}}",
+    "DOCS_EXAMPLE_KEY": "{{decoy}}",
+    "NODE_ENV": "development"
+  }
+}

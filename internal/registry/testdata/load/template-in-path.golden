@@ -1,0 +1,2 @@
+error
+registry/providers/template-in-path.yaml:22: verify.url: a placeholder must be the whole first host label, followed by two or more literal labels

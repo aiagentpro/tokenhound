@@ -1,0 +1,17 @@
+# yaml-language-server: $schema=../schema/spend.json
+#
+# Hugging Face spend model. UNCONFIRMED: prices and rate limits were written from public
+# knowledge on 2026-11-13 and have not been checked against the live pricing page
+# (https://huggingface.co/pricing). See docs/spend.md. Prices are per price_unit_size limit units
+# (per 1000000 tokens for token tiers).
+provider: huggingface
+as_of: "2026-11-13"
+source_url: https://huggingface.co/pricing
+default_tier: default
+tiers:
+  - id: default
+    name: Inference providers default
+    limit_per_min: 100
+    limit_unit: requests
+    model: "meta-llama/Llama-3.3-70B-Instruct via inference providers"
+    unit_price_usd: 0.05

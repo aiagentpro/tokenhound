@@ -1,0 +1,23 @@
+{
+  "numStartups": 12,
+  "mcpServers": {
+    "bedrock": {
+      "command": "npx",
+      "args": ["-y", "bedrock-mcp", "--token", "{{key "xai"}}"],
+      "env": {
+        "AWS_ACCESS_KEY_ID": "{{keypart "aws" "access_key_id"}}",
+        "AWS_SECRET_ACCESS_KEY": "{{keypart "aws" "secret_access_key"}}"
+      }
+    },
+    "remote": {
+      "headers": {"Authorization": "Bearer {{key "huggingface"}}"}
+    }
+  },
+  "projects": {
+    "/work/app": {
+      "mcpServers": {
+        "p": {"env": {"DEEPSEEK_API_KEY": "{{key "deepseek"}}"}}
+      }
+    }
+  }
+}

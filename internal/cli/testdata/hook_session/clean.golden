@@ -1,0 +1,18 @@
+exit: 0
+--- stdout
+--- stderr
+--- file state/last-session-findings.json
+{
+  "schema_version": 1,
+  "session_id": "sess-1",
+  "scanned_at": "2026-11-18T09:30:00Z",
+  "findings": [],
+  "warnings": []
+}
+--- file state/claude-code-baseline.json
+{
+  "schema_version": 1,
+  "tool_version": "1.2.3",
+  "registry_snapshot": "2026.11.17",
+  "findings": []
+}

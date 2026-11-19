@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "research": {
+      "command": "uvx",
+      "args": ["research-mcp", "--api-key", "{{key}}"],
+      "env": {
+        "{{env}}": "{{key}}",
+        "RESEARCH_TRACE": "{{decoy:uuid}}",
+        "LOG_LEVEL": "info"
+      }
+    },
+    "notes": {
+      "command": "npx",
+      "args": ["-y", "notes-mcp", "--token", "{{decoy}}"],
+      "headers": {
+        "Authorization": "Bearer {{key}}",
+        "X-Client": "desktop"
+      }
+    }
+  }
+}

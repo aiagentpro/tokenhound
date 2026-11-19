@@ -1,0 +1,6 @@
+# Pins for the PyPI release checks, read by release.yml and scripts/pypi-e2e.sh, and
+# for the CITATION.cff check of CI (cffconvert), all through scripts/tool-pins.sh and
+# updated by Dependabot. Not runtime dependencies: the wheels have none.
+twine==7.0.0
+check-wheel-contents==0.6.3
+cffconvert==2.0.0

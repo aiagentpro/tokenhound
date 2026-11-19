@@ -1,0 +1,565 @@
+package registry_test
+
+// External test package: tools/testkeys/keygen imports internal/registry, so tests
+// that generate keys live here to avoid an import cycle.
+
+import (
+	"encoding/json"
+	"io/fs"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"testing"
+	"testing/fstest"
+
+	"github.com/aiagentpro/tokenhound/internal/netx"
+	"github.com/aiagentpro/tokenhound/internal/registry"
+	regdata "github.com/aiagentpro/tokenhound/registry"
+	"github.com/aiagentpro/tokenhound/tools/testkeys/keygen"
+)
+
+// requiredGolden are the providers whose golden sections must exist.
+var requiredGolden = []string{
+	"anthropic", "aws", "azure-openai", "cohere", "deepseek", "google-gemini", "google-vertex",
+	"groq", "mistral", "openai", "openrouter", "perplexity", "xai",
+	"cerebras", "elevenlabs", "fireworks", "helicone", "huggingface", "jina", "langfuse",
+	"langsmith", "pinecone", "replicate", "stability", "together", "voyage",
+}
+
+func loadEmbedded(t *testing.T) *registry.Registry {
+	t.Helper()
+	r, warns, err := registry.Load(regdata.FS)
+	if err != nil {
+		// Printed as registry/providers/<file>.yaml:<line>: <field>: <message>.
+		t.Fatalf("embedded registry is invalid:\n%v", err)
+	}
+	if len(warns) != 0 {
+		t.Fatalf("embedded registry loaded with warnings: %+v", warns)
+	}
+	return r
+}
+
+// TestEmbeddedRegistryValid validates every embedded file and checks that every
+// provider file became a provider.
+func TestEmbeddedRegistryValid(t *testing.T) {
+	r := loadEmbedded(t)
+	files, err := fs.Glob(regdata.FS, "providers/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if strings.HasPrefix(path.Base(f), "_") {
+			t.Errorf("%s is embedded; files starting with _ must be excluded", f)
+		}
+	}
+	if len(r.Providers()) != len(files) {
+		t.Errorf("providers = %d, provider files = %d", len(r.Providers()), len(files))
+	}
+	if r.Snapshot().SchemaVersion != registry.SchemaVersion {
+		t.Errorf("snapshot schema_version = %d, binary reads %d", r.Snapshot().SchemaVersion, registry.SchemaVersion)
+	}
+}
+
+// TestGeneratedKeysAndNegatives generates a positive fixture for every pattern,
+// checks it matches its own regex and carries the marker, records which detectors
+// match it in testdata/detect.golden (ids and lengths only, never the key), and
+// checks that every negative example matches no detector.
+func TestGeneratedKeysAndNegatives(t *testing.T) {
+	r := loadEmbedded(t)
+	dets := r.Detectors()
+	sections := map[string][]string{}
+	for _, d := range dets {
+		if len(d.Pattern.NegativeExamples) == 0 {
+			t.Errorf("%s: declare at least one negative_examples entry", d.ID)
+		}
+		for seed := uint64(1); seed <= 25; seed++ {
+			key, err := keygen.Key(r, d.ID, seed)
+			if err != nil {
+				t.Fatalf("%s seed %d: cannot generate a test key: %v", d.ID, seed, err)
+			}
+			// A pattern that requires keywords is tested the way it is found: with its
+			// first keyword on the line.
+			subject := key
+			if d.Pattern.RequiresKeywords && len(d.Pattern.Keywords) > 0 {
+				subject = d.Pattern.Keywords[0] + "=" + key
+			}
+			if !d.MatchString(subject) {
+				t.Errorf("%s seed %d: generated key does not match its own regex", d.ID, seed)
+			}
+			if !keygen.HasMarker(key) {
+				t.Errorf("%s seed %d: generated key lacks the TOKENHOUNDTEST marker", d.ID, seed)
+			}
+			if seed != 1 {
+				continue
+			}
+			var matched []string
+			for _, o := range dets {
+				if o.MatchString(subject) {
+					matched = append(matched, o.ID)
+				}
+			}
+			line := d.ID + " len=" + strconv.Itoa(len(key)) + " matches=" + strings.Join(matched, ",")
+			sections[d.Provider] = append(sections[d.Provider], line)
+		}
+		for i, neg := range d.Pattern.NegativeExamples {
+			for _, o := range dets {
+				if o.MatchString(neg) {
+					t.Errorf("%s negative_examples[%d] matches %s", d.ID, i, o.ID)
+				}
+			}
+		}
+	}
+	compareSections(t, filepath.Join("testdata", "detect.golden"), r, sections)
+}
+
+// TestProvidersGolden pins ids, names, links, patterns and verify blocks.
+func TestProvidersGolden(t *testing.T) {
+	r := loadEmbedded(t)
+	sections := map[string][]string{}
+	for _, p := range r.Providers() {
+		js, err := json.MarshalIndent(p, "", "  ")
+		if err != nil {
+			t.Fatal(err)
+		}
+		sections[p.ID] = strings.Split(string(js), "\n")
+	}
+	compareSections(t, filepath.Join("testdata", "providers.golden"), r, sections)
+}
+
+// compareSections compares per-provider golden sections ("# provider <id>" headers).
+// A provider without a section is reported locally as a note so a contributor's new
+// provider passes `make registry-test`; in CI (CI=true) it is an error. A section
+// without a provider is always an error.
+func compareSections(t *testing.T, file string, r *registry.Registry, got map[string][]string) {
+	t.Helper()
+	ids := make([]string, 0, len(got))
+	for id := range got {
+		ids = append(ids, id)
+	}
+	slices.Sort(ids)
+	if registry.UpdateGolden() {
+		var b strings.Builder
+		b.WriteString("# Generated by go test ./internal/registry/... -update. Do not edit.\n")
+		for _, id := range ids {
+			b.WriteString("# provider " + id + "\n")
+			for _, l := range got[id] {
+				b.WriteString(l + "\n")
+			}
+		}
+		if err := os.WriteFile(file, []byte(b.String()), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatalf("missing %s; run go test ./internal/registry/... -update", file)
+	}
+	want := parseSections(string(data))
+	for _, id := range requiredGolden {
+		if _, ok := want[id]; !ok {
+			t.Errorf("%s: no section for provider %s", file, id)
+		}
+	}
+	for id := range want {
+		if _, ok := r.Provider(id); !ok || got[id] == nil {
+			t.Errorf("%s: section for provider %s, which is not in the registry; run with -update", file, id)
+		}
+	}
+	for _, id := range ids {
+		w, ok := want[id]
+		if !ok {
+			if os.Getenv("CI") == "true" {
+				t.Errorf("%s: no section for provider %s; run go test ./internal/registry/... -update and commit it", file, id)
+			} else {
+				t.Logf("note: %s has no section for provider %s yet; run go test ./internal/registry/... -update", file, id)
+			}
+			continue
+		}
+		if g := strings.Join(got[id], "\n"); g != strings.Join(w, "\n") {
+			t.Errorf("%s: provider %s mismatch (run with -update if intended)\n--- got\n%s\n--- want\n%s", file, id, g, strings.Join(w, "\n"))
+		}
+	}
+}
+
+func parseSections(s string) map[string][]string {
+	out := map[string][]string{}
+	cur := ""
+	for _, line := range strings.Split(strings.ReplaceAll(s, "\r\n", "\n"), "\n") {
+		if id, ok := strings.CutPrefix(line, "# provider "); ok {
+			cur = id
+			out[cur] = []string{}
+			continue
+		}
+		if cur == "" || line == "" {
+			continue
+		}
+		out[cur] = append(out[cur], line)
+	}
+	return out
+}
+
+// frontier maps each Story 1.10 provider to the verify scheme of its provider block.
+var frontier = map[string]string{
+	"google-gemini": "gcp-key",
+	"google-vertex": "gcp-key",
+	"azure-openai":  "azure-key",
+	"aws":           "aws-sigv4",
+	"mistral":       "bearer",
+	"cohere":        "bearer",
+	"groq":          "bearer",
+	"xai":           "bearer",
+	"deepseek":      "bearer",
+	"openrouter":    "bearer",
+	"perplexity":    "bearer",
+}
+
+// TestFrontierProviders maps the Story 1.10 acceptance criteria onto the embedded
+// registry: every frontier provider exists with links and a read-only verify block in
+// the declared scheme, AWS and Azure declare their parts, and prefix-less patterns
+// require keywords at medium confidence.
+func TestFrontierProviders(t *testing.T) {
+	r := loadEmbedded(t)
+	for id, scheme := range frontier {
+		p, ok := r.Provider(id)
+		if !ok {
+			t.Errorf("provider %s missing", id)
+			continue
+		}
+		for name, u := range map[string]string{"docs_url": p.DocsURL, "revoke_url": p.RevokeURL, "rotate_doc": p.RotateDoc, "usage_url": p.UsageURL} {
+			if !strings.HasPrefix(u, "https://") {
+				t.Errorf("%s: %s is not an https URL", id, name)
+			}
+		}
+		if p.Verify == nil || p.Verify.Auth.Scheme != scheme {
+			t.Errorf("%s: provider verify scheme = %+v, want %s", id, p.Verify, scheme)
+			continue
+		}
+		if p.Verify.Method != "GET" {
+			t.Errorf("%s: verify method %s, want GET", id, p.Verify.Method)
+		}
+		for _, pt := range p.Patterns {
+			// A non-primary credential part never yields a finding on its own (it is
+			// only paired), so the rule applies to every other pattern.
+			if i, ok := p.Part(pt.Name); ok && i > 0 {
+				continue
+			}
+			if pt.Prefix == "" && (!pt.RequiresKeywords || pt.Confidence != "medium") {
+				t.Errorf("%s.%s: a prefix-less pattern needs requires_keywords and medium confidence", id, pt.Name)
+			}
+		}
+	}
+
+	aws, _ := r.Provider("aws")
+	if aws.Verify.URL != "https://bedrock.us-east-1.amazonaws.com/foundation-models" {
+		t.Errorf("aws verify url = %s, want Bedrock ListFoundationModels", aws.Verify.URL)
+	}
+	if v := aws.VerifyFor("bedrock-api-key"); v == nil || v.Auth.Scheme != "bearer" || v.Method != "GET" {
+		t.Errorf("aws.bedrock-api-key verify = %+v, want GET bearer", v)
+	}
+	wantParts := map[string][]registry.CredentialPart{
+		"aws":          {{Name: "access_key_id", Pattern: "access-key-id"}, {Name: "secret_access_key", Pattern: "secret-access-key"}},
+		"azure-openai": {{Name: "api_key", Pattern: "api-key"}, {Name: "resource", Pattern: "endpoint"}},
+	}
+	for id, want := range wantParts {
+		p, _ := r.Provider(id)
+		if p.Credential == nil || !slices.Equal(p.Credential.Parts, want) || p.Credential.Pairing != "same-file" {
+			t.Errorf("%s credential = %+v, want parts %+v paired same-file", id, p.Credential, want)
+		}
+	}
+	az, _ := r.Provider("azure-openai")
+	if ph := az.Verify.Placeholders(); !slices.Equal(ph, []string{"resource"}) || !slices.Equal(az.Verify.HostSuffixes, []string{"openai.azure.com"}) {
+		t.Errorf("azure-openai verify placeholders %v, suffixes %v", ph, az.Verify.HostSuffixes)
+	}
+	if !az.PlaceholderPart("resource") {
+		t.Error("azure-openai resource does not fill the verify placeholder")
+	}
+}
+
+// TestHostPatternsAllowlist checks that every verify block of the embedded registry
+// yields hosts netx accepts as an allowlist, and that a templated host admits exactly
+// one label in front of its suffix.
+func TestHostPatternsAllowlist(t *testing.T) {
+	r := loadEmbedded(t)
+	for _, p := range r.Providers() {
+		blocks := map[string]*registry.Verify{p.ID: p.Verify}
+		for _, pt := range p.Patterns {
+			if pt.Verify != nil {
+				blocks[p.ID+"."+pt.Name] = pt.Verify
+			}
+		}
+		for where, v := range blocks {
+			if v == nil {
+				continue
+			}
+			hosts := v.HostPatterns()
+			if len(hosts) == 0 {
+				t.Errorf("%s: no verify host", where)
+				continue
+			}
+			a, err := netx.NewAllowlist(hosts...)
+			if err != nil {
+				t.Errorf("%s: netx rejects host patterns %v", where, hosts)
+				continue
+			}
+			if len(v.Placeholders()) == 0 {
+				continue
+			}
+			u, ok := v.Expand(map[string]string{v.Placeholders()[0]: "my-resource"})
+			if !ok {
+				t.Errorf("%s: cannot expand a valid label", where)
+				continue
+			}
+			host := strings.TrimPrefix(u, "https://")
+			host = host[:strings.IndexAny(host+"/", "/?")]
+			if !a.Allowed(host) || a.Allowed("a.b."+v.HostSuffixes[0]) || a.Allowed(v.HostSuffixes[0]+".evil.example") {
+				t.Errorf("%s: allowlist %v does not admit exactly one label", where, hosts)
+			}
+		}
+	}
+}
+
+// fr12IDs are the 26 provider ids FR-1.2 promises.
+var fr12IDs = []string{
+	"openai", "anthropic", "google-gemini", "google-vertex", "azure-openai", "aws", "mistral",
+	"cohere", "groq", "xai", "deepseek", "openrouter", "perplexity", "together", "fireworks",
+	"huggingface", "replicate", "elevenlabs", "stability", "voyage", "jina", "pinecone",
+	"langsmith", "langfuse", "helicone", "cerebras",
+}
+
+// story111 are the thirteen providers Story 1.11 adds.
+var story111 = []string{
+	"together", "fireworks", "huggingface", "replicate", "elevenlabs", "stability", "voyage",
+	"jina", "pinecone", "langsmith", "langfuse", "helicone", "cerebras",
+}
+
+// TestProviderCount fails unless the embedded snapshot holds at least 25 providers and
+// every FR-1.2 provider maps to a registry id.
+func TestProviderCount(t *testing.T) {
+	r := loadEmbedded(t)
+	if n := len(r.Providers()); n < 25 {
+		t.Errorf("providers = %d, want at least 25", n)
+	}
+	for _, id := range fr12IDs {
+		if _, ok := r.Provider(id); !ok {
+			t.Errorf("FR-1.2 provider %s has no registry id", id)
+		}
+	}
+}
+
+// TestStory111Providers maps the Story 1.11 acceptance criteria onto the registry.
+func TestStory111Providers(t *testing.T) {
+	r := loadEmbedded(t)
+	for _, id := range story111 {
+		p, ok := r.Provider(id)
+		if !ok {
+			t.Errorf("provider %s missing", id)
+			continue
+		}
+		for name, u := range map[string]string{"docs_url": p.DocsURL, "revoke_url": p.RevokeURL, "rotate_doc": p.RotateDoc, "usage_url": p.UsageURL} {
+			if !strings.HasPrefix(u, "https://") {
+				t.Errorf("%s: %s is not an https URL", id, name)
+			}
+		}
+		if len(p.Patterns) == 0 {
+			t.Errorf("%s: no patterns", id)
+		}
+		for _, pt := range p.Patterns {
+			if pt.Verify != nil {
+				t.Errorf("%s.%s: only huggingface may verify in v1.0", id, pt.Name)
+			}
+			if i, ok := p.Part(pt.Name); ok && i > 0 {
+				continue
+			}
+			if pt.Prefix == "" && (!pt.RequiresKeywords || pt.Confidence != "medium") {
+				t.Errorf("%s.%s: a prefix-less pattern needs requires_keywords and medium confidence", id, pt.Name)
+			}
+		}
+		if id != "huggingface" && p.Verify != nil {
+			t.Errorf("%s: verify block present, want none in v1.0", id)
+		}
+	}
+	hf, _ := r.Provider("huggingface")
+	if hf.Verify == nil || hf.Verify.Method != "GET" || hf.Verify.URL != "https://huggingface.co/api/whoami-v2" || hf.Verify.Auth.Scheme != "bearer" {
+		t.Errorf("huggingface verify = %+v, want GET whoami-v2 bearer", hf.Verify)
+	}
+	for _, name := range []string{"user-token", "org-token"} {
+		if _, ok := patternOf(hf, name); !ok {
+			t.Errorf("huggingface pattern %s missing", name)
+		}
+	}
+	lf, _ := r.Provider("langfuse")
+	want := []registry.CredentialPart{{Name: "secret_key", Pattern: "secret-key"}, {Name: "public_key", Pattern: "public-key"}}
+	if lf.Credential == nil || !slices.Equal(lf.Credential.Parts, want) || lf.Credential.Pairing != "same-file" {
+		t.Errorf("langfuse credential = %+v, want parts %+v paired same-file", lf.Credential, want)
+	}
+}
+
+func patternOf(p registry.Provider, name string) (registry.Pattern, bool) {
+	for _, pt := range p.Patterns {
+		if pt.Name == name {
+			return pt, true
+		}
+	}
+	return registry.Pattern{}, false
+}
+
+// generationDenylist are verify URL path fragments that would mean a generation call.
+var generationDenylist = []string{
+	"/chat/completions", "/completions", "/messages", "/generate", ":generateContent",
+	"/embeddings", "/images", "/audio", "/invoke", "/converse", "/predictions", "/text-to-speech",
+}
+
+// deniedVerifyURLs returns "where: url" for every verify URL whose path matches the denylist.
+func deniedVerifyURLs(r *registry.Registry) []string {
+	var bad []string
+	check := func(where string, v *registry.Verify) {
+		if v == nil {
+			return
+		}
+		path := v.URL
+		if u, err := url.Parse(strings.NewReplacer("<", "x", ">", "x").Replace(v.URL)); err == nil {
+			path = u.Path
+		}
+		for _, d := range generationDenylist {
+			if strings.Contains(path, d) {
+				bad = append(bad, where+": "+v.URL)
+				return
+			}
+		}
+	}
+	for _, p := range r.Providers() {
+		check(p.ID, p.Verify)
+		for _, pt := range p.Patterns {
+			check(p.ID+"."+pt.Name, pt.Verify)
+		}
+	}
+	return bad
+}
+
+// TestVerifyURLDenylist fails if any verify URL of the embedded registry names a
+// generation endpoint, and proves the check fires on a fixture registry.
+func TestVerifyURLDenylist(t *testing.T) {
+	if bad := deniedVerifyURLs(loadEmbedded(t)); len(bad) != 0 {
+		t.Fatalf("verify URLs on the generation denylist: %v", bad)
+	}
+	const head = "id: bad\nname: Bad\ndocs_url: https://example.com/d\nrevoke_url: https://example.com/r\nrotate_doc: https://example.com/o\nusage_url: https://example.com/u\n"
+	const pat = "patterns:\n  - name: api-key\n    regex: '\\bbad_[a-z0-9]{32}\\b'\n    confidence: high\n    prefix: bad_\n    keywords: [bad]\n    test_marker: {position: end, encoding: plain}\n    negative_examples:\n      - \"BAD_KEY=none\"\n"
+	const ver = "  method: GET\n  url: https://api.example.com/v1/chat/completions\n  auth: {scheme: bearer}\n  live_when: {status: [200]}\n  dead_when: {status: [401]}\n  rate: {per_second: 2, burst: 2}\n"
+	snap, err := fs.ReadFile(regdata.FS, "snapshot.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	schemaFiles, err := fs.Glob(regdata.FS, "schema/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := map[string]string{
+		"provider level": head + pat + "verify:\n" + ver,
+		"pattern level":  head + pat + "    verify:\n    " + strings.ReplaceAll(strings.TrimSuffix(ver, "\n"), "\n", "\n    ") + "\n",
+	}
+	for name, body := range cases {
+		fsys := fstest.MapFS{
+			"snapshot.yaml":      {Data: snap},
+			"providers/bad.yaml": {Data: []byte(body)},
+		}
+		for _, f := range schemaFiles {
+			data, err := fs.ReadFile(regdata.FS, f)
+			if err != nil {
+				t.Fatal(err)
+			}
+			fsys[f] = &fstest.MapFile{Data: data}
+		}
+		r, _, err := registry.Load(fsys)
+		if err != nil {
+			t.Fatalf("%s: fixture registry invalid: %v", name, err)
+		}
+		if bad := deniedVerifyURLs(r); len(bad) != 1 {
+			t.Errorf("%s: denylist found %v, want exactly the bad fixture URL", name, bad)
+		}
+	}
+}
+
+// TestSpendCoversEveryProvider fails unless every provider id has exactly one spend
+// file with the same id, and every spend file belongs to a provider.
+func TestSpendCoversEveryProvider(t *testing.T) {
+	r := loadEmbedded(t)
+	files, err := fs.Glob(regdata.FS, "spend/*")
+	if err != nil {
+		t.Fatal(err)
+	}
+	stems := map[string]int{}
+	for _, f := range files {
+		stems[strings.TrimSuffix(path.Base(f), path.Ext(f))]++
+	}
+	for _, p := range r.Providers() {
+		if stems[p.ID] != 1 {
+			t.Errorf("provider %s has %d spend files, want exactly 1", p.ID, stems[p.ID])
+		}
+		s, ok := r.Spend(p.ID)
+		if !ok || s.Provider != p.ID {
+			t.Errorf("provider %s has no loaded spend entry", p.ID)
+		}
+		delete(stems, p.ID)
+	}
+	for stem := range stems {
+		t.Errorf("spend file %s.yaml has no provider", stem)
+	}
+}
+
+// TestSpendFilesDocumentUnconfirmed holds each spend file to the doc note: prices and
+// limits are listed as unconfirmed, with the as_of date, in the file itself.
+func TestSpendFilesDocumentUnconfirmed(t *testing.T) {
+	r := loadEmbedded(t)
+	for _, s := range r.SpendEntries() {
+		data, err := fs.ReadFile(regdata.FS, "spend/"+s.Provider+".yaml")
+		if err != nil {
+			t.Fatal(err)
+		}
+		head, _, _ := strings.Cut(string(data), "\nprovider:")
+		if !strings.Contains(head, "UNCONFIRMED") || !strings.Contains(head, s.AsOf) {
+			t.Errorf("%s: header comment must say UNCONFIRMED and name the as_of date %s", s.Provider, s.AsOf)
+		}
+	}
+}
+
+// TestSpendDataAccessProviders pins the providers without metered model spend.
+func TestSpendDataAccessProviders(t *testing.T) {
+	r := loadEmbedded(t)
+	var got []string
+	for _, s := range r.SpendEntries() {
+		if s.Kind() == registry.SpendDataAccess {
+			got = append(got, s.Provider)
+			if s.DataAccessNote == "" {
+				t.Errorf("%s: data-access without a note", s.Provider)
+			}
+		}
+	}
+	if want := "helicone,langfuse,langsmith,pinecone"; strings.Join(got, ",") != want {
+		t.Errorf("data-access providers = %v, want %s", got, want)
+	}
+}
+
+// TestEnvVars checks the env_vars fix plans suggest: every provider but google-vertex
+// declares them, and a multi-part credential lists one name per part.
+func TestEnvVars(t *testing.T) {
+	r := loadEmbedded(t)
+	for _, p := range r.Providers() {
+		if p.ID == "google-vertex" {
+			if len(p.EnvVars) != 0 {
+				t.Errorf("google-vertex env_vars = %v, want none", p.EnvVars)
+			}
+			continue
+		}
+		if len(p.EnvVars) == 0 {
+			t.Errorf("%s: no env_vars", p.ID)
+		}
+		if p.Credential != nil && len(p.EnvVars) != len(p.Credential.Parts) {
+			t.Errorf("%s: %d env_vars for %d credential parts", p.ID, len(p.EnvVars), len(p.Credential.Parts))
+		}
+	}
+}

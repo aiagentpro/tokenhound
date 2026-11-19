@@ -1,0 +1,15 @@
+[
+  {"number": 12, "merged_at": "2026-11-10T09:00:00Z", "user": {"login": "zoe-dev", "type": "User"}},
+  {"number": 13, "merged_at": "2026-11-11T09:00:00Z", "user": {"login": "Alice", "type": "User"}},
+  {"number": 14, "merged_at": null, "user": {"login": "unmerged-author", "type": "User"}},
+  {"number": 15, "merged_at": "2026-11-12T09:00:00Z", "user": {"login": "dependabot[bot]", "type": "Bot"}},
+  {"number": 16, "merged_at": "2026-11-12T10:00:00Z", "user": {"login": "renovate", "type": "Bot"}}
+]
+[
+  {"number": 13, "merged_at": "2026-11-11T09:00:00Z", "user": {"login": "Alice", "type": "User"}},
+  {"number": 17, "merged_at": "2026-11-13T09:00:00Z", "user": {"login": "alice", "type": "User"}},
+  {"number": 18, "merged_at": "2026-11-13T10:00:00Z", "user": {"login": "bob", "type": "User"}},
+  {"number": 19, "merged_at": "2026-11-13T11:00:00Z", "user": {"login": "bad login](x)", "type": "User"}},
+  {"number": 20, "merged_at": "2026-11-14T09:00:00Z", "user": {"login": "maintainer", "type": "User"}, "head": {"ref": "dev"}},
+  {"number": 21, "merged_at": "2026-11-14T10:00:00Z", "user": {"login": "maintainer", "type": "User"}, "head": {"ref": "release-please--branches--main"}}
+]

@@ -1,0 +1,51 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Azure OpenAI resource keys. Provider id and pattern names are permanent once
+# released. A key is only usable with its resource endpoint, so the credential has
+# two parts: the key (primary) and the resource label of the endpoint host, paired
+# within one file. The resource label fills the verify URL placeholder.
+id: azure-openai
+name: Azure OpenAI
+docs_url: https://learn.microsoft.com/en-us/azure/ai-services/openai/reference
+revoke_url: https://portal.azure.com/
+rotate_doc: https://learn.microsoft.com/en-us/azure/ai-services/rotate-keys
+usage_url: https://portal.azure.com/
+env_vars: [AZURE_OPENAI_API_KEY, AZURE_OPENAI_ENDPOINT]
+
+credential:
+  parts:
+    - {name: api_key, pattern: api-key}
+    - {name: resource, pattern: endpoint}
+  pairing: same-file
+
+patterns:
+  # Resource keys: 32 lowercase hex characters, only with Azure keyword context.
+  - name: api-key
+    regex: '\b[a-f0-9]{32}\b'
+    confidence: medium
+    keywords: [azure]
+    requires_keywords: true
+    test_marker: {position: end, encoding: hex}
+    negative_examples:
+      - "AZURE_OPENAI_API_KEY=your-azure-openai-key-here"
+
+  # Resource endpoint: the resource label (group 1) of an openai.azure.com host.
+  - name: endpoint
+    regex: 'https://([a-z0-9-]{1,63})\.openai\.azure\.com'
+    confidence: high
+    secret_group: 1
+    keywords: [azure]
+    test_marker: {position: end, encoding: hex}
+    negative_examples:
+      - "AZURE_OPENAI_ENDPOINT=https://YOUR_RESOURCE_NAME.openai.azure.com/"
+
+# Read-only: lists the models of the resource. Never a generation call. The host is
+# templated by the resource part and must end in a listed suffix.
+verify:
+  method: GET
+  url: https://<resource>.openai.azure.com/openai/models?api-version=2024-10-21
+  host_suffixes: [openai.azure.com]
+  auth: {scheme: azure-key}
+  live_when: {status: [200]}
+  dead_when: {status: [401, 403]}
+  rate: {per_second: 2, burst: 2}

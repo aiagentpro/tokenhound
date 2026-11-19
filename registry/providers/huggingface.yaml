@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=../schema/provider.json
+#
+# Hugging Face access tokens. Provider id and pattern names are permanent once
+# released. Hugging Face is one of the providers verified in v1.0.
+id: huggingface
+name: Hugging Face
+docs_url: https://huggingface.co/docs/hub/security-tokens
+revoke_url: https://huggingface.co/settings/tokens
+rotate_doc: https://huggingface.co/docs/hub/security-tokens
+usage_url: https://huggingface.co/settings/billing
+env_vars: [HF_TOKEN]
+
+patterns:
+  # User access tokens: hf_ followed by 34 alphanumerics.
+  - name: user-token
+    regex: '\bhf_[A-Za-z0-9]{34}\b'
+    confidence: high
+    prefix: hf_
+    keywords: [huggingface, hf_token]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "HF_TOKEN=hf_your-huggingface-token-here"
+
+  # Organization API tokens: api_org_ followed by 34 alphanumerics.
+  - name: org-token
+    regex: '\bapi_org_[A-Za-z0-9]{34}\b'
+    confidence: high
+    prefix: api_org_
+    keywords: [huggingface, hf_token]
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "HF_TOKEN=api_org_your-huggingface-token-here"
+
+# Read-only: returns the identity behind the token. Never a generation call.
+verify:
+  method: GET
+  url: https://huggingface.co/api/whoami-v2
+  auth: {scheme: bearer}
+  live_when: {status: [200]}
+  dead_when: {status: [401]}
+  rate: {per_second: 2, burst: 2}

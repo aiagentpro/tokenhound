@@ -1,0 +1,165 @@
+{
+  "meta": {
+    "schema_version": 1,
+    "tool_version": "1.2.3",
+    "registry_snapshot": "2026.11.13",
+    "generated_at": "1970-01-01T00:00:00Z",
+    "duration_ms": 1250,
+    "files_scanned": 3
+  },
+  "targets": [
+    {
+      "kind": "repo",
+      "id": "fixture-repo",
+      "visibility": "unknown"
+    },
+    {
+      "kind": "stdin",
+      "id": "stdin",
+      "visibility": "unknown"
+    }
+  ],
+  "providers": {
+    "anthropic": {
+      "name": "Anthropic"
+    },
+    "longname": {
+      "name": "A Very Long Provider Name \u00e9"
+    },
+    "openai": {
+      "name": "OpenAI"
+    }
+  },
+  "detectors": {},
+  "findings": [
+    {
+      "id": "th_0000000000000001",
+      "provider": "openai",
+      "detector": "openai.key",
+      "confidence": "high",
+      "redacted": "sk-pro...zzzz (164)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "a.env",
+          "line": 1
+        }
+      ],
+      "suppressed": false,
+      "status": "live",
+      "verified": false,
+      "dollars_at_risk_per_day": 2880.00
+    },
+    {
+      "id": "th_0000000000000002",
+      "provider": "anthropic",
+      "detector": "anthropic.key",
+      "confidence": "high",
+      "redacted": "sk-ant...x9Qa (108)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": ".env",
+          "line": 3
+        }
+      ],
+      "suppressed": false,
+      "status": "not-verified",
+      "verified": false,
+      "potential_dollars_at_risk_per_day": 95.00
+    },
+    {
+      "id": "th_0000000000000003",
+      "provider": "longname",
+      "detector": "longname.key",
+      "confidence": "high",
+      "redacted": "ln-k...yy (12)",
+      "locations": [
+        {
+          "target": {
+            "kind": "stdin",
+            "id": "stdin",
+            "visibility": "unknown"
+          },
+          "kind": "stdin",
+          "path": "-",
+          "line": 7
+        }
+      ],
+      "suppressed": false,
+      "status": "unknown",
+      "verified": false
+    },
+    {
+      "id": "th_0000000000000004",
+      "provider": "noname",
+      "detector": "noname.key",
+      "confidence": "high",
+      "redacted": "nn-abc...wxyz (40)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "no-line.txt"
+        }
+      ],
+      "suppressed": false,
+      "status": "rate-limited",
+      "verified": false
+    },
+    {
+      "id": "th_0000000000000006",
+      "provider": "openai",
+      "detector": "openai.key",
+      "confidence": "high",
+      "redacted": "sk-pro...dead (164)",
+      "locations": [
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "old/key.txt",
+          "line": 4
+        },
+        {
+          "target": {
+            "kind": "repo",
+            "id": "fixture-repo",
+            "visibility": "unknown"
+          },
+          "kind": "file",
+          "path": "old/key2.txt",
+          "line": 4
+        }
+      ],
+      "suppressed": false,
+      "status": "dead",
+      "verified": false,
+      "dollars_at_risk_per_day": 0.00
+    }
+  ],
+  "warnings": [],
+  "grades": [],
+  "grade": "D",
+  "grade_reasons": [
+    "live_key: In repo fixture-repo: 1 live key, $2,880 a day at risk, under the $5,000.00 threshold.",
+    "live_key: In machine local: 1 live key, $10.00 a day at risk, under the $5,000.00 threshold."
+  ]
+}

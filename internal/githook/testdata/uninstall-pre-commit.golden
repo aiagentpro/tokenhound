@@ -1,0 +1,1 @@
+Removed .git/hooks/pre-commit: tokenhound no longer runs before each commit.

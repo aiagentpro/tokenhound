@@ -1,0 +1,52 @@
+name: npm bootstrap
+
+# One-time job that claims the npm package names (Story 4.5). npm trusted publishing
+# can only be configured for a package that exists, so this publishes a 0.0.0
+# placeholder (README only: no binary, no scripts) of each package that is missing.
+# It refuses when every package already exists. Steps, including deleting the
+# NPM_BOOTSTRAP_TOKEN secret afterwards, are in docs/releasing.md. This is the only
+# workflow allowed to use an npm token (tools/workflowcheck enforces it).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NODE_VERSION: "22"
+
+concurrency:
+  group: npm-bootstrap
+  cancel-in-progress: false
+
+jobs:
+  bootstrap:
+    name: publish 0.0.0 placeholders
+    # The token is used only from main, never from a branch someone pushed.
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          registry-url: https://registry.npmjs.org
+      # The pin lives in dist/npm/package.json so Dependabot updates it.
+      - name: Upgrade npm
+        run: |
+          npm_version=$(sh scripts/tool-pins.sh npm)
+          npm install -g "npm@${npm_version}"
+          npm --version
+      - name: Publish a placeholder of each missing package
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_BOOTSTRAP_TOKEN }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then
+            echo "secret NPM_BOOTSTRAP_TOKEN is not set; see docs/releasing.md" >&2
+            exit 1
+          fi
+          node dist/npm/publish.mjs bootstrap --work bin/npm-bootstrap

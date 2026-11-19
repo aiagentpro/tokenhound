@@ -1,0 +1,36 @@
+name: False positive
+description: TokenHound flagged something that is not a leaked key.
+labels: [false-positive]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!WARNING]
+        > **Never paste a full key**, token or credential, not even a revoked one or one
+        > you believe is fake. This form asks only for what TokenHound prints: the finding
+        > id, the detector id and the redacted form. Issues are public; a key pasted here
+        > must be rotated.
+  - type: input
+    id: finding-id
+    attributes:
+      label: Finding id
+      description: "`th_` followed by 16 hex characters, from the finding row or `--format json`."
+      placeholder: th_0123456789abcdef
+    validations:
+      required: true
+  - type: input
+    id: detector
+    attributes:
+      label: Detector id
+      description: The detector that matched, as TokenHound prints it.
+      placeholder: openai.project-key
+    validations:
+      required: true
+  - type: input
+    id: redacted
+    attributes:
+      label: Redacted form
+      description: Exactly as TokenHound prints it (prefix, last four, length). Never the full value.
+      placeholder: sk-pro...a1b2 (51)
+    validations:
+      required: true

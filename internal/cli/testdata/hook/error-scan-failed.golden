@@ -1,0 +1,4 @@
+exit: 0
+--- stdout
+{"systemMessage":"TokenHound hook error: scan failed (scan_failed). Tool call allowed."}
+--- stderr

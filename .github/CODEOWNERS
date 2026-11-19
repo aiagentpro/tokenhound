@@ -1,0 +1,19 @@
+# Code owners (GOVERNANCE.md). The last matching pattern wins, so the specific paths
+# below override the default. Branch protection requires a code owner's review.
+
+# Default owners for everything in the repository.
+* @aiagentpro
+
+# Registry data: registry reviewers (MAINTAINERS.md, "Registry reviewers").
+/registry/ @aiagentpro
+# The registry embed package and schemas are code, not data: maintainer review.
+/registry/embed.go @aiagentpro
+/registry/schema/ @aiagentpro
+
+# Always maintainer review: the redacted key type, the only network client, CI and the
+# release chain.
+/internal/secret/ @aiagentpro
+/internal/netx/ @aiagentpro
+/.github/workflows/ @aiagentpro
+/.goreleaser.yaml @aiagentpro
+/.github/CODEOWNERS @aiagentpro

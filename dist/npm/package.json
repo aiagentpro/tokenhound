@@ -1,0 +1,9 @@
+{
+  "name": "tokenhound-packaging",
+  "private": true,
+  "description": "Pins for the npm release tooling, read by release.yml and npm-bootstrap.yml and updated by Dependabot. Never published; the published packages are built from templates/.",
+  "license": "Apache-2.0",
+  "devDependencies": {
+    "npm": "11.21.2"
+  }
+}

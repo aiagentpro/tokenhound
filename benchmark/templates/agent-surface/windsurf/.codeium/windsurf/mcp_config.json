@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "browser": {
+      "command": "npx",
+      "args": ["-y", "browser-mcp", "--api-key", "{{key}}"],
+      "env": {
+        "{{env}}": "{{key}}",
+        "BROWSER_PROFILE": "{{decoy:uuid}}",
+        "BROWSER_EXAMPLE_KEY": "{{decoy}}"
+      }
+    },
+    "files": {
+      "command": "files-mcp",
+      "args": ["--root", "/home/dev"],
+      "headers": {
+        "Authorization": "Bearer {{decoy:hash}}",
+        "X-Api-Key": "{{key}}"
+      }
+    }
+  }
+}

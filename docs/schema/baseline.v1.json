@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/aiagentpro/tokenhound/docs/schema/baseline.v1.json",
+  "title": "TokenHound baseline",
+  "description": "The accepted findings of a repository (.tokenhound-baseline.json), written by tokenhound baseline. Findings are sorted by id and ids are unique. It holds no status, locations, dollars or timestamps, and never more of a key than its redacted form. With --new-only (or user-tier new_only), findings whose id is listed here do not count for fail_on; they are still verified, graded and shown.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "tool_version", "registry_snapshot", "findings"],
+  "properties": {
+    "schema_version": {"description": "Baseline schema version. This version reads 1 only.", "type": "integer", "minimum": 1},
+    "tool_version": {"description": "The TokenHound version that wrote the file.", "type": "string"},
+    "registry_snapshot": {"description": "The provider registry snapshot the writing scan used.", "type": "string"},
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "provider", "detector", "redacted"],
+        "properties": {
+          "id": {"description": "The finding id: th_ followed by 16 lowercase hex characters.", "type": "string", "pattern": "^th_[0-9a-f]{16}$"},
+          "provider": {"type": "string"},
+          "detector": {"type": "string"},
+          "redacted": {"description": "The redacted display form, for example sk-pro...a1b2 (51).", "type": "string"}
+        }
+      }
+    }
+  }
+}

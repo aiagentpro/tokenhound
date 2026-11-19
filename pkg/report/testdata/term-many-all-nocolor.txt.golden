@@ -1,0 +1,31 @@
+TokenHound 1.2.3  registry 2026.11.13
+  scanned fixture-repo (2,301 files, 412 commits) in 1.3s
+
+  23 live keys, $2,300 a day at risk, grade D
+
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  ka.env:1
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kb.env:2
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kc.env:3
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kd.env:4
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  ke.env:5
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kf.env:6
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kg.env:7
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kh.env:8
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  ki.env:9
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kj.env:10
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kk.env:11
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kl.env:12
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  km.env:13
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kn.env:14
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  ko.env:15
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kp.env:16
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kq.env:17
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kr.env:18
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  ks.env:19
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kt.env:20
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  ku.env:21
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kv.env:22
+  LIVE  OpenAI  sk-pro...a1b2 (164)  $100/day  kw.env:23
+
+  Why D: In repo fixture-repo: 23 live keys, $2,300 a day at risk, under the $5,000.00 threshold.
+  Next:  tokenhound fix th_00000000000000a0

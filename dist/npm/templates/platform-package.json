@@ -1,0 +1,27 @@
+{
+  "name": "",
+  "version": "",
+  "description": "",
+  "homepage": "https://github.com/aiagentpro/tokenhound#readme",
+  "bugs": {
+    "url": "https://github.com/aiagentpro/tokenhound/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/aiagentpro/tokenhound.git",
+    "directory": "dist/npm"
+  },
+  "license": "Apache-2.0",
+  "os": [],
+  "cpu": [],
+  "files": [
+    "bin/",
+    "LICENSE",
+    "NOTICE",
+    "README.md"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "preferUnplugged": true
+}

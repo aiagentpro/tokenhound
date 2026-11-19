@@ -1,0 +1,17 @@
+{
+  "version": "{{ .Version }}",
+  "description": "Find the AI keys your coding agents have spread and see which are live",
+  "homepage": "https://github.com/aiagentpro/tokenhound",
+  "license": "Apache-2.0",
+  "architecture": {
+    "64bit": {
+      "url": "{{ .AMD64.URL }}",
+      "hash": "{{ .AMD64.Hash }}"
+    },
+    "arm64": {
+      "url": "{{ .ARM64.URL }}",
+      "hash": "{{ .ARM64.Hash }}"
+    }
+  },
+  "bin": "tokenhound.exe"
+}

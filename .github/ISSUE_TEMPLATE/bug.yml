@@ -1,0 +1,47 @@
+name: Bug report
+description: Something does not work as expected.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > [!WARNING]
+        > **Never paste a full key**, token or credential, not even a revoked one. Use the
+        > redacted form TokenHound prints, such as `sk-pro...a1b2 (51)`. Issues are public;
+        > a key pasted here must be rotated. Security problems go to a
+        > [private advisory](https://github.com/aiagentpro/tokenhound/security/advisories/new).
+  - type: input
+    id: version
+    attributes:
+      label: TokenHound version
+      description: The first line of `tokenhound version`, or the commit you built.
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options: [macOS, Linux, Windows, Other]
+    validations:
+      required: true
+  - type: textarea
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+      description: Output and exit code. TokenHound output shows keys only in redacted form; redact anything else sensitive.
+    validations:
+      required: true

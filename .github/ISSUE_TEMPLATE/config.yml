@@ -1,0 +1,10 @@
+# Issue chooser (Story 4.14): forms only. Security reports go to private advisories
+# and questions to Discussions, never to public issues.
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/aiagentpro/tokenhound/security/advisories/new
+    about: Report vulnerabilities privately. Never post security issues or real keys publicly.
+  - name: Ask a question or share an idea
+    url: https://github.com/aiagentpro/tokenhound/discussions
+    about: Usage questions, ideas and show-and-tell belong in GitHub Discussions.

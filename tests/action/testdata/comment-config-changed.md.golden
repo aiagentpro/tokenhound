@@ -1,0 +1,15 @@
+<!-- tokenhound-action:summary -->
+### 1 new live key, $310 a day at risk, plus 1 other new key
+
+1 live key, $310 a day at risk, grade F
+
+| Status | Provider | Key | $/day | First location | Fix |
+| --- | --- | --- | --- | --- | --- |
+| Live | OpenAI | `sk-pro...a1b2 (51)` | $310 | `sub/dir/a.env:3` | `tokenhound fix th_00000000000000a1` |
+| Unverified | OpenAI | `sk-pro...g7h8 (51)` | potential $95 | `sub/dir/d\|e.env:2` | `tokenhound fix th_00000000000000a4` |
+
+sub/dir/tokenhound.yaml changed in this PR; the base branch version was used.
+
+sub/dir/.tokenhound-baseline.json changed in this PR; the base branch version was used.
+
+[Code scanning results](https://github.com/o/r/security/code-scanning?query=tool%3ATokenHound+pr%3A7) | [Allow a test key](https://github.com/aiagentpro/tokenhound/blob/main/docs/schema/ignore.v1.md) | [Baseline existing keys](https://github.com/aiagentpro/tokenhound/blob/main/README.md#usage)

@@ -1,0 +1,18 @@
+TokenHound 1.2.3  registry 2026.11.13
+  scanned fixture-repo, stdin (3 files) in 1.3s
+  history not scanned: add --history
+
+  1 live key, $2,880 a day at risk, grade D
+
+  LIVE        OpenAI                    sk-pro...zzzz (164)         $2,880/day  a.env:1
+  UNVER       Anthropic                 sk-ant...x9Qa (108)  potential $95/day  .env:3
+  UNKNOWN     A Very Long Provider Nam  ln-k...yy (12)                       -  stdin:7
+  RATE-LTD    noname                    nn-abc...wxyz (40)                   -  no-line.txt
+  DEAD        OpenAI                    sk-pro...dead (164)                 $0  old/key.txt:4 +1 more
+  WEIRD?[31M  OpenAI                    sk-pro...odd1 (164)                  -  -
+  1 key rate-limited by noname; rerun later.
+  1 suppressed (see --format json)
+
+  Why D: In repo fixture-repo: 1 live key, $2,880 a day at risk, under the $5,000.00 threshold.
+         In machine local: 1 live key, $10.00 a day at risk, under the $5,000.00 threshold.
+  Next:  tokenhound fix th_0000000000000001

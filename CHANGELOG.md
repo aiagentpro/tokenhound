@@ -640,6 +640,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Dependabot opens one pull request a week for every ecosystem (Go modules, GitHub
+  Actions, npm, pip and the Docker base image) through a multi-ecosystem group,
+  instead of one per ecosystem.
+
 - `scripts/repo-settings.sh` also allows GitHub Actions to create pull requests (the
   default token stays read): release-please needs it to open the release pull
   request, and the first Release run on `main` failed without it.

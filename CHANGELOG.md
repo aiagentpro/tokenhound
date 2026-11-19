@@ -607,6 +607,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   precision rose from 93.15% to 96.41% (false alarms 77 to 39) with recall still
   100%; the README block and `docs/benchmark/results.json` are synced, METHOD.md
   records both seeds, and the 2026-11-18 run stays published.
+- v1.0 adoption suite and the v1.0.0 cut (Story 4.19). `e2e/adoption/` (build tag
+  `e2e`, `make e2e-adoption`, the new CI `e2e-adoption` job on ubuntu and Windows,
+  plus macOS once the repository is public) has one end-to-end test per v1.0
+  adoption-blocker promise of the PRD: verification by default, confidence,
+  `.tokenhound-ignore`, inline `tokenhound:allow`, baseline and `--new-only`; staged
+  files, full history on all branches, `--since`, notebooks and agent surfaces;
+  verification only to registry verify hosts with read-only requests, rate limits,
+  zero network calls with `--no-verify` and no full key in any output; the fix plan;
+  SARIF, JSON and GitHub annotations; the Claude Code pre-tool and session-end hooks,
+  the MCP server and the agent skill; the GitHub Action, pre-commit, Husky and
+  lefthook; the badge and share card; and an egress recorder (a strict CONNECT proxy)
+  that sees only the issuing provider's verify host and nothing from offline commands
+  or the hook with verification off. The tests drive the built binary (a benchmark
+  build answers live keys from ground truth) or the public library, on generated
+  keys, and a failure names its row and promise. The release gates' e2e jobs run the
+  suite on the release commit on all three operating systems.
+  `docs/release/v1-checklist.md` links every PRD adoption blocker and NFR1 to NFR10
+  to its test, gate job or file and its latest passing run, with the Epic 5 rows
+  marked `v1.x` and their closing story; `tools/checklistcheck` (`make
+  checklist-check`, in `make ci` and the CI `workflow lint` job) fails when a row has
+  no evidence, a cited test, job or file does not exist (a test counts only with the
+  go test signature in a file some build compiles), a blocker row cites an adoption
+  test of another blocker, or an adoption test is cited by no row. Release notes now hold the CHANGELOG section, the benchmark table from
+  `docs/benchmark/results.json` (`benchsync -notes`), the `cosign verify-blob`,
+  `sha256sum` and `cosign verify` commands, the install matrix
+  (`readmegen -install-table -version X.Y.Z`, which pins the Action row to the release being cut) and the registry contributor credits
+  (`changelogrelease notes -repo`), and the release job fails before publishing notes
+  when any of them is missing. `docs/releasing.md` gains "Cutting v1.0.0" and
+  "Rollback". The evidence reference resolver of `tools/threatmodelcheck` moved to
+  `tools/internal/evidence`, shared with the checklist check.
 
 ### Changed
 

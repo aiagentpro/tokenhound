@@ -405,3 +405,88 @@ func TestDefaultSummaryIsTheBenchDirectory(t *testing.T) {
 		t.Fatalf("subdirectory README link:\n%s", page)
 	}
 }
+
+// TestNotesForReleaseNotes: -notes prints the README block's content rendered from
+// results.json with every link absolute under the release tag, and writes nothing.
+func TestNotesForReleaseNotes(t *testing.T) {
+	f := setup(t)
+	if code, out := call(f, "-summary", f.bench); code != 0 {
+		t.Fatalf("sync: exit %d %s", code, out)
+	}
+	before, _ := os.ReadFile(f.readme)
+	var out, errb bytes.Buffer
+	base := "https://github.com/acme/tokenhound/blob/v1.0.0"
+	if code := run([]string{"-results", f.results, "-notes", base + "/"}, &out, &errb); code != 0 {
+		t.Fatalf("-notes: exit %d %s", code, errb.String())
+	}
+	got := out.String()
+	for _, want := range []string{
+		"| TokenHound | 93.15% | 100.00% |",
+		"](" + base + "/benchmark/METHOD.md)",
+		"](" + base + "/benchmark/results/2026-12-02/RESULTS.md)",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("notes lack %q:\n%s", want, got)
+		}
+	}
+	for _, link := range regexpLinks(got) {
+		if !strings.HasPrefix(link, base+"/") {
+			t.Errorf("link %q is not absolute under the tag", link)
+		}
+	}
+	if after, _ := os.ReadFile(f.readme); !bytes.Equal(before, after) {
+		t.Error("-notes changed the README")
+	}
+}
+
+// regexpLinks returns the targets of the Markdown links in s.
+func regexpLinks(s string) []string {
+	var out []string
+	for _, part := range strings.Split(s, "](")[1:] {
+		if i := strings.Index(part, ")"); i >= 0 {
+			out = append(out, part[:i])
+		}
+	}
+	return out
+}
+
+func TestNotesErrors(t *testing.T) {
+	f := setup(t)
+	for _, c := range []struct {
+		name string
+		args []string
+		want string
+	}{
+		{"no results.json", []string{"-results", f.results, "-notes", "https://example.invalid/x"}, "cannot read"},
+		{"not https", []string{"-results", f.results, "-notes", "http://example.invalid/x"}, "needs an https base URL"},
+		{"with -check", []string{"-results", f.results, "-check", "-notes", "https://example.invalid/x"}, "takes no other mode"},
+	} {
+		var out, errb bytes.Buffer
+		if code := run(c.args, &out, &errb); code != 2 || out.Len() != 0 || !strings.Contains(errb.String(), c.want) {
+			t.Errorf("%s: exit %d stdout %q stderr %q", c.name, code, out.String(), errb.String())
+		}
+	}
+	if err := os.MkdirAll(filepath.Dir(f.results), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f.results, []byte(`{"schema_version":1}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"-results", f.results, "-notes", "https://example.invalid/x"}, &out, &errb); code != 2 || out.Len() != 0 {
+		t.Errorf("invalid results.json: exit %d stdout %q", code, out.String())
+	}
+}
+
+// TestNotesFromRepositoryResults: the release notes block renders from this
+// repository's docs/benchmark/results.json.
+func TestNotesFromRepositoryResults(t *testing.T) {
+	root := filepath.Join("..", "..")
+	var out, errb bytes.Buffer
+	if code := run([]string{"-results", filepath.Join(root, filepath.FromSlash(defaultResults)), "-notes", "https://github.com/aiagentpro/tokenhound/blob/v1.0.0"}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d %s", code, errb.String())
+	}
+	if !strings.Contains(out.String(), "| TokenHound |") {
+		t.Errorf("no TokenHound row:\n%s", out.String())
+	}
+}

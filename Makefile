@@ -25,7 +25,7 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci community-check docs-walkthrough examples-test social-preview bench-sync bench-check bench-test bench-reproduce cross build test test-benchmark no-benchmark-tag no-benchmark-tag-selftest lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan threat-model-check fuzz cover cover-core cover-library snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test docker-smoke tools release-tools fuzz-list fuzz-selftest readme-gen readme-check link-check demo-env-selftest launch-render launch-check
+.PHONY: help ci community-check docs-walkthrough examples-test social-preview bench-sync bench-check bench-test bench-reproduce cross build test test-benchmark no-benchmark-tag no-benchmark-tag-selftest lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan threat-model-check fuzz cover cover-core cover-library snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test docker-smoke tools release-tools fuzz-list fuzz-selftest readme-gen readme-check link-check demo-env-selftest launch-render launch-check e2e-adoption checklist-check
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -33,7 +33,7 @@ help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-18s %s\n", $$1, $$2 }'
 
 ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
-	$(MAKE) build lint lint-selftest fuzz-selftest dash-lint cross test test-benchmark no-benchmark-tag-selftest registry-test registry-ids leak-test skill-lint self-scan threat-model-check bench-check bench-test cover-core cover-library workflow-check community-check examples-test go-install-check npm-test pypi-test readme-check link-check demo-env-selftest launch-check
+	$(MAKE) build lint lint-selftest fuzz-selftest dash-lint cross test test-benchmark e2e-adoption no-benchmark-tag-selftest registry-test registry-ids leak-test skill-lint self-scan threat-model-check checklist-check bench-check bench-test cover-core cover-library workflow-check community-check examples-test go-install-check npm-test pypi-test readme-check link-check demo-env-selftest launch-check
 	@if command -v $(GORELEASER) >/dev/null 2>&1; then $(MAKE) release-check; else echo "release-check skipped: goreleaser not found (make release-tools)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(NODE) >/dev/null 2>&1; then $(MAKE) npm-install-test; else echo "npm-install-test skipped: needs goreleaser and node (release-check leaves bin/release/ for it)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(PYTHON) >/dev/null 2>&1 && command -v uvx >/dev/null 2>&1; then $(MAKE) pypi-install-test; else echo "pypi-install-test skipped: needs goreleaser, python3 and uvx (release-check leaves bin/release/ for it)"; fi
@@ -74,16 +74,21 @@ launch-check: ## Fail on docs/launch/ drift, an unsourced number, a claim beyond
 demo-env-selftest: ## Prove scripts/demo-env.sh seeds the demo sandbox from env keys and prints no key (generated test keys only)
 	GO=$(GO) sh scripts/demo-env-selftest.sh
 
-cross: ## Vet and compile tests for Linux and Windows from this machine
+cross: ## Vet and compile tests (and the e2e adoption suite) for Linux and Windows from this machine
 	GOOS=linux $(GO) vet ./...
 	GOOS=windows $(GO) vet ./...
 	GOOS=windows $(GO) test -count=1 -exec=true ./... >/dev/null
+	GOOS=windows $(GO) vet -tags e2e ./e2e/...
 
 build: ## Build bin/tokenhound for this platform
 	$(GO) build -trimpath -o bin/tokenhound$(EXE) ./cmd/tokenhound
 
 test: ## Run all unit tests (with -race by default)
 	$(GO) test $(RACE) ./...
+
+e2e-adoption: ## Run the v1.0 adoption suite: one end-to-end test per adoption-blocker promise (e2e/adoption, build tag e2e)
+	$(GO) vet -tags e2e ./e2e/...
+	$(GO) test -count=1 -tags e2e ./e2e/adoption/
 
 test-benchmark: ## Run all unit tests of the benchmark build (-tags benchmark: verify answers from ground truth)
 	$(GO) test -tags benchmark ./...
@@ -94,10 +99,11 @@ no-benchmark-tag: ## Fail if a binary under bin/release/ is a benchmark build (r
 no-benchmark-tag-selftest: ## Build a default and a benchmark binary and prove no-benchmark-tag tells them apart
 	GO=$(GO) sh scripts/no-benchmark-tag-selftest.sh
 
-lint: ## Run golangci-lint (architecture rules, default and benchmark builds) and the errtext checker
+lint: ## Run golangci-lint (architecture rules, default, benchmark and e2e builds) and the errtext checker
 	@command -v $(GOLANGCI_LINT) >/dev/null 2>&1 || { echo "golangci-lint not found; run 'make tools'"; exit 2; }
 	$(GOLANGCI_LINT) run ./...
 	$(GOLANGCI_LINT) run --build-tags benchmark ./...
+	$(GOLANGCI_LINT) run --build-tags e2e ./e2e/...
 	$(GO) run ./tools/errtextlint ./...
 	GOFLAGS=-tags=benchmark $(GO) run ./tools/errtextlint ./...
 
@@ -141,6 +147,9 @@ social-preview: ## Render docs/media/social-preview.png (1280x640) from the shar
 
 threat-model-check: ## Fail if docs/threat-model.md cites a test, CI job, lint rule or file that does not exist
 	$(GO) run ./tools/threatmodelcheck
+
+checklist-check: ## Fail if docs/release/v1-checklist.md misses a PRD blocker or NFR, or a row's test, job or file does not exist
+	$(GO) run ./tools/checklistcheck
 
 fuzz: ## Run each fuzz target for FUZZTIME (default 30s; CI fuzz-short uses 20s per target)
 	GO=$(GO) FUZZTIME=$(FUZZTIME) sh scripts/fuzz.sh

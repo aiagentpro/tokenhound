@@ -13,8 +13,9 @@ name: Release gates
 # package >= 85% (tools/covercore and scripts/cover-library.sh), the OpenSSF Scorecard
 # score (recorded only; the 8.0 threshold is Story 5.16), the AD-3 leak test, the dash
 # lint, no-benchmark-tag, the reproducible build, and the golden inventory (every
-# provider pattern and surface has a golden, and the end-to-end suite passed on ubuntu,
-# macos and windows for the release commit).
+# provider pattern and surface has a golden, and the end-to-end suite, including the
+# v1.0 adoption suite in e2e/adoption, passed on ubuntu, macos and windows for the
+# release commit).
 #
 # Every other pull request into main skips all jobs, so a required `release-gates`
 # check passes there. Making it required is a maintainer setting
@@ -62,10 +63,10 @@ jobs:
       - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
         with:
           go-version-file: go.mod
-      - name: End-to-end and unit suite on the release commit
+      - name: End-to-end and unit suite plus the v1.0 adoption suite on the release commit
         env:
           GATE_OS: ${{ matrix.os }}
-        run: go run ./tools/gates run -gate "e2e-${GATE_OS}" -o metrics -commit "$RELEASE_COMMIT" -- go test -count=1 ./...
+        run: go run ./tools/gates run -gate "e2e-${GATE_OS}" -o metrics -commit "$RELEASE_COMMIT" -- sh -c 'go test -count=1 ./... && go test -count=1 -tags e2e ./e2e/adoption/'
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:

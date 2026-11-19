@@ -4,6 +4,9 @@ import (
 	"bytes"
 	"encoding/base64"
 	"regexp"
+	"slices"
+
+	"github.com/aiagentpro/tokenhound/internal/registry"
 )
 
 // genericPlaceholders are words that mark a documentation placeholder, not a
@@ -83,6 +86,106 @@ func isPlaceholder(v []byte) bool {
 		}
 	}
 	return false
+}
+
+// hexDigestLens are the lengths, in hex characters, of the standard digests: md5
+// (32), sha1 (40), sha224 (56), sha256 (64), sha384 (96) and sha512 (128).
+var hexDigestLens = []int{32, 40, 56, 64, 96, 128}
+
+// isUUID reports whether v is exactly a UUID: 8-4-4-4-12 hex digits in any case.
+func isUUID(v []byte) bool {
+	if len(v) != 36 {
+		return false
+	}
+	for i, b := range v {
+		switch i {
+		case 8, 13, 18, 23:
+			if b != '-' {
+				return false
+			}
+		default:
+			if _, ok := unhexByte(b); !ok {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// isHexDigest reports whether v is only hex digits (in any case) and as long as a
+// standard digest.
+func isHexDigest(v []byte) bool {
+	if !slices.Contains(hexDigestLens, len(v)) {
+		return false
+	}
+	for _, b := range v {
+		if _, ok := unhexByte(b); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+// prefixOwners is one registry key prefix and every pattern of every provider that
+// declares it.
+type prefixOwners struct {
+	prefix    string
+	detectors []registry.Detector
+}
+
+// buildPrefixOwners indexes the registry prefixes: for each distinct pattern
+// prefix, every detector of the providers that declare it, in registry order.
+func buildPrefixOwners(detectors []registry.Detector) []prefixOwners {
+	providers := map[string]map[string]bool{} // prefix -> providers declaring it
+	var order []string
+	for _, d := range detectors {
+		pre := d.Pattern.Prefix
+		if pre == "" {
+			continue
+		}
+		if providers[pre] == nil {
+			providers[pre] = map[string]bool{}
+			order = append(order, pre)
+		}
+		providers[pre][d.Provider] = true
+	}
+	out := make([]prefixOwners, 0, len(order))
+	for _, pre := range order {
+		po := prefixOwners{prefix: pre}
+		for _, d := range detectors {
+			if providers[pre][d.Provider] {
+				po.detectors = append(po.detectors, d)
+			}
+		}
+		out = append(out, po)
+	}
+	return out
+}
+
+// isNearMissPrefix reports whether v starts with a registry key prefix but no
+// pattern of any provider that declares that prefix matches v: a value shaped like
+// a provider key that fails the provider's own charset or length anchors.
+func (p *Pattern) isNearMissPrefix(v []byte) bool {
+	hit := false
+	for _, po := range p.prefixes {
+		if !bytes.HasPrefix(v, []byte(po.prefix)) {
+			continue
+		}
+		hit = true
+		for _, d := range po.detectors {
+			if d.MatchString(string(v)) {
+				return false
+			}
+		}
+	}
+	return hit
+}
+
+// skipGeneric reports whether a generic value that overlaps no provider match is
+// still not a generic finding: a UUID, a bare hex digest, a near-miss provider
+// prefix, or the encoding of a provider key.
+func (p *Pattern) skipGeneric(v []byte) bool {
+	return isUUID(v) || isHexDigest(v) || p.isNearMissPrefix(v) || p.decodesToProvider(v)
 }
 
 // decodesToProvider reports whether a generic value is base64 (standard or URL-safe,

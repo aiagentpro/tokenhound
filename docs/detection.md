@@ -83,6 +83,26 @@ a trailing `.` or `~x`). A generic value that is the base64 or percent-encoding 
 text a provider pattern matches is not a generic finding: the provider finding
 comes from the decoded content instead.
 
+Three more shape rules drop values that are not credentials. They apply only to a
+generic value that overlaps no provider match, so a provider detector still finds
+its keys whatever their shape (for example a 32-hex Azure OpenAI key in Azure
+keyword context, or a provider whose keys are UUIDs), and the generic detector is
+still listed in `also_matched_by` when it overlaps one:
+
+| Rule | A generic value is not a finding when it is |
+|---|---|
+| UUID | exactly `8-4-4-4-12` hex digits separated by `-`, in any case |
+| hex digest | only hex digits (any case) and exactly 32, 40, 56, 64, 96 or 128 long: the md5, sha1, sha224, sha256, sha384 and sha512 lengths |
+| near-miss prefix | starts with a registry key `prefix` (for example `sk-`, `gsk_`, `pcsk_`) and no pattern of any provider declaring that prefix matches it |
+
+The near-miss rule reads the prefixes from the loaded registry, so a new provider
+with a `prefix` extends it with no code change. A value like `sk-ant-...` that
+starts with `sk-` but fails every OpenAI, DeepSeek and Stability pattern is a
+mistyped, truncated or made-up key shape, not an unknown credential. Hex values of
+other lengths, and values that contain a prefix later on, are still checked by the
+entropy rules above. The rules are general shape rules; none is derived from a test
+or benchmark corpus.
+
 ## Confidence rule table
 
 Confidence levels are integers (low 1, medium 2, high 3). The rules below are added

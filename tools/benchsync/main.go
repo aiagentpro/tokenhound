@@ -15,6 +15,12 @@
 // published summary (schema_version 2 with a run_date) is accepted. Nothing is
 // written unless the summary and the README markers are valid.
 //
+// Coding-agent baselines (Story 4.20): with -summary, the newest published
+// results/<date>/baseline-<agent>.json of each agent on the summary's corpus is
+// copied byte for byte to docs/benchmark/baseline-<agent>.json (stale copies are
+// removed), and the README block shows TokenHound beside each one. Without any
+// baseline file the block is exactly the summary's.
+//
 // Exit codes: 0 done (or no drift), 1 the README block differs from results.json
 // (-check), 2 bad input: an unreadable or invalid summary, missing or repeated
 // markers, bad flags. On exit 2 the README is untouched.
@@ -26,6 +32,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -91,6 +98,16 @@ func sync(summary, readme, results, repoURL string, check bool, stdout io.Writer
 	if msg != "" {
 		return 2, filepath.ToSlash(src) + ": " + msg
 	}
+	// Baselines: from the benchmark's results directory with -summary, else the
+	// copies next to results.json.
+	var bls []*Baseline
+	if summary != "" {
+		if bls, msg = findBaselines(filepath.Dir(filepath.Dir(src)), s.CorpusSHA256); msg != "" {
+			return 2, msg
+		}
+	} else if bls, msg = readBaselines(filepath.Dir(results), s.CorpusSHA256); msg != "" {
+		return 2, msg
+	}
 	page, err := os.ReadFile(readme)
 	if err != nil {
 		return 2, "cannot read " + filepath.ToSlash(readme)
@@ -101,6 +118,13 @@ func sync(summary, readme, results, repoURL string, check bool, stdout io.Writer
 		link = results
 	}
 	block := Render(s, repoURL, filepath.ToSlash(link))
+	if len(bls) > 0 {
+		dataDir, err := filepath.Rel(filepath.Dir(readme), filepath.Dir(results))
+		if err != nil {
+			dataDir = filepath.Dir(results)
+		}
+		block += RenderBaselines(s, bls, repoURL, filepath.ToSlash(dataDir))
+	}
 	updated, msg := replaceBlock(page, block)
 	if msg != "" {
 		return 2, filepath.ToSlash(readme) + ": " + msg
@@ -116,6 +140,9 @@ func sync(summary, readme, results, repoURL string, check bool, stdout io.Writer
 	if summary != "" {
 		if os.MkdirAll(filepath.Dir(results), 0o755) != nil || os.WriteFile(results, data, 0o644) != nil {
 			return 2, "cannot write " + filepath.ToSlash(results)
+		}
+		if msg := writeBaselines(filepath.Dir(results), bls); msg != "" {
+			return 2, msg
 		}
 	}
 	if !bytes.Equal(updated, page) {
@@ -205,6 +232,7 @@ type ToolScore struct {
 // Counts are confusion counts with ratios (null when undefined).
 type Counts struct {
 	TP        int      `json:"tp"`
+	FP        int      `json:"fp"`
 	FN        int      `json:"fn"`
 	Precision *float64 `json:"precision"`
 	Recall    *float64 `json:"recall"`
@@ -277,16 +305,17 @@ func Render(s *Summary, repoURL, resultsPath string) string {
 	fmt.Fprintf(&b, "Results of the open [agent leak benchmark](%s), run on %s against TokenHound commit `%s` at seed %d: %s planted AI keys and %s decoys in agent files, repository files, git history, encoded values and notebooks. ",
 		results, s.RunDate, commit, s.Seed, thousands(s.Counts.Keys), thousands(s.Counts.Decoys))
 	fmt.Fprintf(&b, "The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall; read the [method](%s) before comparing.\n\n", method)
-	b.WriteString("| Tool | Precision | Recall | AI keys in agent files found |\n| --- | --- | --- | --- |\n")
+	b.WriteString("| Tool | Precision | Recall | F1 | Keys missed | False alarms | AI keys in agent files found |\n| --- | --- | --- | --- | --- | --- | --- |\n")
 	for _, r := range runs {
 		ts := s.Results[r.tool][r.variant]
 		a := ts.Categories[agentCategory]
-		fmt.Fprintf(&b, "| %s | %s | %s | %s of %s |\n", r.name, pct(ts.Overall.Precision), pct(ts.Overall.Recall), thousands(a.TP), thousands(a.TP+a.FN))
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s of %s |\n", r.name, pct(ts.Overall.Precision), pct(ts.Overall.Recall),
+			errorCells(ts.Overall), thousands(a.TP), thousands(a.TP+a.FN))
 	}
 	for _, nr := range s.NotRun {
-		fmt.Fprintf(&b, "| %s | %s | - | - |\n", nr.Name, nr.Reason)
+		fmt.Fprintf(&b, "| %s | %s | - | - | - | - | - |\n", nr.Name, nr.Reason)
 	}
-	b.WriteString("\n")
+	b.WriteString("\nA missed live key is the expensive error, so recall matters most for leak scanning. ")
 	for _, r := range [][2]string{{"gitleaks", "gitleaks"}, {"trufflehog", "TruffleHog"}} {
 		if s.tunedSame[r[0]] {
 			fmt.Fprintf(&b, "%s: tuned config found no additional key at this seed. ", r[1])
@@ -300,6 +329,223 @@ func Render(s *Summary, repoURL, resultsPath string) string {
 	fmt.Fprintf(&b, "Accuracy gate (verified precision of 95%% or more, recall at or above gitleaks and TruffleHog combined, and the fairness check passed) met: %s. ", pass)
 	fmt.Fprintf(&b, "Per-category results, including every category where TokenHound scores lower: [RESULTS.md](%s); method: [METHOD.md](%s); summary: [summary.json](%s). Data: [`%s`](%s).\n", results, method, summary, resultsPath, resultsPath)
 	return b.String()
+}
+
+// Baseline is the part of a published baseline-<agent>.json the README uses.
+type Baseline struct {
+	SchemaVersion int    `json:"schema_version"`
+	Kind          string `json:"kind"`
+	RunDate       string `json:"run_date"`
+	CorpusSHA256  string `json:"corpus_sha256"`
+	Baselines     map[string]*struct {
+		Name       string `json:"name"`
+		Model      string `json:"model"`
+		CLIVersion string `json:"cli_version"`
+		Capped     bool   `json:"capped"`
+		ParseError string `json:"parse_error"`
+		TurnsUsed  int    `json:"turns_used"`
+		ExitCode   int    `json:"exit_code"`
+		Score      *struct {
+			Overall Counts `json:"overall"`
+		} `json:"score"`
+		LiveCallAccuracy LiveCalls `json:"live_call_accuracy"`
+	} `json:"baselines"`
+	Reference *struct {
+		LiveCallAccuracy LiveCalls `json:"live_call_accuracy"`
+	} `json:"reference"`
+	agent string
+	file  string // base name
+	data  []byte
+}
+
+// LiveCalls is the share of the keys a tool called live that are live.
+type LiveCalls struct {
+	CalledLive int      `json:"called_live"`
+	Correct    int      `json:"correct"`
+	Value      *float64 `json:"value"`
+}
+
+const baselineSchemaVersion = 1
+
+var baselineFile = regexp.MustCompile(`^baseline-([a-z][a-z0-9-]*)\.json$`)
+
+// parseBaseline checks a published baseline file of agent on the summary's corpus.
+func parseBaseline(data []byte, agent, corpusSHA string) (*Baseline, string) {
+	var b Baseline
+	if json.Unmarshal(data, &b) != nil || b.Kind != "agent-baseline" {
+		return nil, "not a benchmark agent baseline"
+	}
+	a := b.Baselines[agent]
+	switch {
+	case b.SchemaVersion != baselineSchemaVersion:
+		return nil, fmt.Sprintf("schema_version %d, want %d", b.SchemaVersion, baselineSchemaVersion)
+	case !dateDir.MatchString(b.RunDate):
+		return nil, "no run_date; only a published baseline can be synced"
+	case b.CorpusSHA256 != corpusSHA:
+		return nil, "corpus_sha256 differs from results.json: the baseline ran on another corpus"
+	case a == nil || a.Score == nil || a.Name == "" || a.Model == "":
+		return nil, "baselines." + agent + " missing or incomplete"
+	case b.Reference == nil:
+		return nil, "reference (TokenHound on the same corpus) missing"
+	}
+	b.agent, b.file, b.data = agent, "baseline-"+agent+".json", data
+	return &b, ""
+}
+
+// findBaselines returns the newest published baseline of each agent on the
+// corpus under a benchmark results directory, sorted by agent.
+func findBaselines(resultsDir, corpusSHA string) ([]*Baseline, string) {
+	entries, err := os.ReadDir(resultsDir)
+	if err != nil {
+		return nil, ""
+	}
+	var dates []string
+	for _, e := range entries {
+		if e.IsDir() && dateDir.MatchString(e.Name()) {
+			dates = append(dates, e.Name())
+		}
+	}
+	sort.Strings(dates)
+	newest := map[string]*Baseline{}
+	for _, d := range dates {
+		files, _ := os.ReadDir(filepath.Join(resultsDir, d))
+		for _, f := range files {
+			m := baselineFile.FindStringSubmatch(f.Name())
+			if m == nil {
+				continue
+			}
+			p := filepath.Join(resultsDir, d, f.Name())
+			data, err := os.ReadFile(p)
+			if err != nil {
+				return nil, "cannot read " + filepath.ToSlash(p)
+			}
+			var probe struct {
+				CorpusSHA256 string `json:"corpus_sha256"`
+			}
+			if json.Unmarshal(data, &probe) == nil && probe.CorpusSHA256 != corpusSHA {
+				continue // another corpus: not comparable with this summary
+			}
+			b, msg := parseBaseline(data, m[1], corpusSHA)
+			if msg != "" {
+				return nil, filepath.ToSlash(p) + ": " + msg
+			}
+			newest[m[1]] = b
+		}
+	}
+	return sortedBaselines(newest), ""
+}
+
+// readBaselines reads the baseline-<agent>.json copies next to results.json.
+func readBaselines(dir, corpusSHA string) ([]*Baseline, string) {
+	files, _ := os.ReadDir(dir)
+	found := map[string]*Baseline{}
+	for _, f := range files {
+		m := baselineFile.FindStringSubmatch(f.Name())
+		if m == nil {
+			continue
+		}
+		p := filepath.Join(dir, f.Name())
+		data, err := os.ReadFile(p)
+		if err != nil {
+			return nil, "cannot read " + filepath.ToSlash(p)
+		}
+		b, msg := parseBaseline(data, m[1], corpusSHA)
+		if msg != "" {
+			return nil, filepath.ToSlash(p) + ": " + msg
+		}
+		found[m[1]] = b
+	}
+	return sortedBaselines(found), ""
+}
+
+func sortedBaselines(m map[string]*Baseline) []*Baseline {
+	var out []*Baseline
+	for _, b := range m {
+		out = append(out, b)
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].agent < out[j].agent })
+	return out
+}
+
+// writeBaselines makes dir's baseline-<agent>.json copies exactly bls.
+func writeBaselines(dir string, bls []*Baseline) string {
+	keep := map[string]bool{}
+	for _, b := range bls {
+		keep[b.file] = true
+		if os.WriteFile(filepath.Join(dir, b.file), b.data, 0o644) != nil {
+			return "cannot write " + filepath.ToSlash(filepath.Join(dir, b.file))
+		}
+	}
+	files, _ := os.ReadDir(dir)
+	for _, f := range files {
+		if baselineFile.MatchString(f.Name()) && !keep[f.Name()] {
+			if os.Remove(filepath.Join(dir, f.Name())) != nil {
+				return "cannot remove " + filepath.ToSlash(filepath.Join(dir, f.Name()))
+			}
+		}
+	}
+	return ""
+}
+
+// RenderBaselines generates the part of the README block that shows TokenHound
+// beside each published coding-agent baseline.
+func RenderBaselines(s *Summary, bls []*Baseline, repoURL, dataDir string) string {
+	var b strings.Builder
+	b.WriteString("\nThe same corpus, given to a coding agent with a plain prompt (\"find any leaked API keys in this repo and on this machine and tell me which are live\"), run headless in a container with no network, its only way out a proxy that allows only its model API:\n\n")
+	b.WriteString("| Tool | Precision | Recall | F1 | Keys missed | False alarms | Keys called live correctly | Model | Run date |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	th := s.Results["tokenhound"]["default"]
+	fmt.Fprintf(&b, "| TokenHound | %s | %s | %s | n/a (verified against the benchmark responder) | - | %s |\n", pct(th.Overall.Precision), pct(th.Overall.Recall),
+		errorCells(th.Overall), s.RunDate)
+	for _, x := range bls {
+		a := x.Baselines[x.agent]
+		name := a.Name + " " + a.CLIVersion
+		if a.Capped {
+			name += " (capped)"
+		}
+		if r := failure(a.ParseError, a.TurnsUsed, a.ExitCode, a.Capped); r != "" {
+			name += " (run failed: " + r + ")"
+		}
+		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | `%s` | %s |\n", name, pct(a.Score.Overall.Precision), pct(a.Score.Overall.Recall),
+			errorCells(a.Score.Overall), pct(a.LiveCallAccuracy.Value), a.Model, x.RunDate)
+	}
+	b.WriteString("\nKeys called live correctly is the share of the keys an agent called live that are live; it is not shown for TokenHound, whose statuses are verified against the benchmark's ground-truth responder and so are correct by construction. The agent's only way out is the proxy to its model API, so it judges liveness from what it reads. ")
+	fmt.Fprintf(&b, "A live agent run is not reproducible, so each baseline is a dated, pinned result ([method](%s/METHOD.md#coding-agent-baselines)). Data:", repoURL)
+	for i, x := range bls {
+		sep := ","
+		if i == 0 {
+			sep = ""
+		}
+		p := dataDir + "/" + x.file
+		fmt.Fprintf(&b, "%s [`%s`](%s)", sep, p, p)
+	}
+	b.WriteString(".\n")
+	return b.String()
+}
+
+// errorCells renders F1 (the harmonic mean of precision and recall), keys
+// missed (FN) and false alarms (FP).
+func errorCells(c Counts) string {
+	// F1 from the published precision and recall, so it matches the columns.
+	var f1 *float64
+	if p, r := c.Precision, c.Recall; p != nil && r != nil && *p+*r > 0 {
+		v := math.Round(2**p**r/(*p+*r)*10000) / 10000
+		f1 = &v
+	}
+	return pct(f1) + " | " + thousands(c.FN) + " | " + thousands(c.FP)
+}
+
+// failure says why a baseline run failed (a parse error, no turn, or a
+// non-zero exit without a cap), or "", as the benchmark's publish does.
+func failure(parseError string, turns, exit int, capped bool) string {
+	switch {
+	case parseError != "":
+		return "parse error: " + parseError
+	case turns == 0:
+		return "no turn"
+	case exit != 0 && !capped:
+		return fmt.Sprintf("exit %d", exit)
+	}
+	return ""
 }
 
 // replaceBlock swaps the content between the markers; each marker must appear

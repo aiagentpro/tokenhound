@@ -426,6 +426,30 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `make bench-sync BENCH_SUMMARY=<summary.json or benchmark repo>` updates both
   (`tools/benchsync`); `make bench-check`, part of `make ci` and the CI
   `workflow lint` job, fails when the block drifts from the data.
+- Container image and MCP registry listing (Story 4.7):
+  `ghcr.io/aiagentpro/tokenhound` for linux/amd64 and linux/arm64, built from
+  `dist/docker/Dockerfile` on the Chainguard git image pinned by digest, nonroot
+  (uid 65532), entrypoint `tokenhound`, with OCI labels `source`, `version`,
+  `revision`, `licenses=Apache-2.0` and
+  `io.modelcontextprotocol.server.name=io.github.aiagentpro/tokenhound`. A mounted
+  repository owned by the host user passes git's dubious-ownership check through the
+  image's read-only `GIT_CONFIG_GLOBAL` file, also when the runtime overrides `HOME`:
+  `internal/gitx` now passes `GIT_CONFIG_GLOBAL` to git when it is set (the system
+  config stays off and every hardening flag stays). A separate `docker-publish`
+  release job builds it reproducibly from the release archives after their sha256 is
+  checked against the signed `checksums.txt`, pushes it by digest, smoke-tests and
+  signs that digest with cosign keyless, and only then tags it `X.Y.Z`, `X.Y`, `X`
+  and `latest` (backports `X.Y.Z` and `X.Y`, pre-releases `X.Y.Z` only); it is the only job
+  with `packages: write` (`tools/workflowcheck`). The `mcp-registry` job then
+  renders `server.json` from the tag (`tools/serverjson`, validated against the
+  registry schema), now listing npm, PyPI and OCI packages (the OCI one mounts a
+  required `{workspace}` at `/src`), publishes it with `mcp-publisher` through GitHub
+  OIDC once the image is anonymously pullable, skips pre-releases, and checks the
+  registry API lists the version.
+  Ownership markers: `mcpName` in the npm package and an `mcp-name:` line in the
+  PyPI description. `scripts/docker-smoke.sh` (`make docker-smoke`, CI `docker` job)
+  checks labels, user, entrypoint, version and a history scan of a fixture
+  repository owned by another uid; Dependabot also watches `dist/docker`.
 - Coding-agent baselines beside TokenHound: `make bench-sync` also copies each
   published `agent-leak-benchmark` agent baseline on the same corpus
   (`results/<date>/baseline-<agent>.json`, Claude Code or Codex given a plain "find

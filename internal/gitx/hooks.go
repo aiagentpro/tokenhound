@@ -86,13 +86,15 @@ func (g *Git) realHooksPath(ctx context.Context, dir string) (string, error) {
 	cmd.Args = append([]string{cmd.Args[0], "-c", "core.fsmonitor=false", "--no-optional-locks"},
 		"config", "--type=path", "--get", "core.hooksPath")
 	env := make([]string, 0, len(cmd.Env))
+	inherited := map[string]bool{}
 	for _, kv := range cmd.Env {
 		if kv != "GIT_CONFIG_NOSYSTEM=1" {
 			env = append(env, kv)
+			inherited[strings.SplitN(kv, "=", 2)[0]] = true
 		}
 	}
 	for _, k := range configEnvAllow {
-		if v, ok := os.LookupEnv(k); ok {
+		if v, ok := os.LookupEnv(k); ok && !inherited[k] {
 			env = append(env, k+"="+v)
 		}
 	}

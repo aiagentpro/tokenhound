@@ -1,0 +1,12 @@
+# The container image's global git config (Story 4.7, AD-14), installed read-only and
+# root-owned as /etc/tokenhound.gitconfig and named by GIT_CONFIG_GLOBAL in the image.
+# A repository mounted into the container (docker run -v "$PWD:/src") is owned by
+# the host user, not by the container user, so git refuses it as a "dubious
+# ownership" repository. internal/gitx passes GIT_CONFIG_GLOBAL to git when it is set
+# (the system config stays off), so this file trusts mounted repositories even when
+# the runtime overrides HOME (GitHub Actions container jobs, docker:// steps). A user
+# can point GIT_CONFIG_GLOBAL at their own file instead. Nothing else is configured
+# here; gitx's hardening (no hooks, no fsmonitor, no textconv, no external diff)
+# wins over any global config.
+[safe]
+	directory = *

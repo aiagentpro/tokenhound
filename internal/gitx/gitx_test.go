@@ -364,6 +364,55 @@ func TestEnvIsAllowlisted(t *testing.T) {
 	}
 }
 
+// TestGlobalConfigIsReadButCannotRunPrograms: a GIT_CONFIG_GLOBAL file is read (a
+// malformed one makes git fail), and a hostile one still runs no program, because the
+// -c overrides and diff flags win (Story 4.7).
+func TestGlobalConfigIsReadButCannotRunPrograms(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses sh scripts")
+	}
+	r := gitxtest.New(t)
+	r.Write("a.txt", "one\n")
+	r.Commit("base", "A", day0)
+	r.Write("a.txt", "one\nSECRETLINE\n")
+	r.Commit("two", "A", day0.Add(time.Hour))
+	dir := t.TempDir()
+	ctx := context.Background()
+	g := gitx.New(gitx.Config{})
+
+	broken := filepath.Join(dir, "broken.gitconfig")
+	if err := os.WriteFile(broken, []byte("[core\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", broken)
+	if in, err := g.InRepo(ctx, r.Dir); err == nil && in {
+		t.Error("InRepo succeeded with a malformed GIT_CONFIG_GLOBAL; the variable was not passed to git")
+	}
+
+	marker := filepath.Join(dir, "marker")
+	script := filepath.Join(dir, "evil.sh")
+	if err := os.WriteFile(script, []byte("#!/bin/sh\necho ran >> '"+marker+"'\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	hostile := filepath.Join(dir, "hostile.gitconfig")
+	cfg := "[core]\n\tfsmonitor = " + script + "\n\thooksPath = " + dir + "\n\tpager = " + script +
+		"\n[diff]\n\texternal = " + script + "\n[safe]\n\tdirectory = *\n"
+	if err := os.WriteFile(hostile, []byte(cfg), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_GLOBAL", hostile)
+	var data strings.Builder
+	if err := g.StreamLog(ctx, r.Dir, gitx.LogOptions{}, func(e gitx.Entry) bool { data.Write(e.Data); return true }); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(data.String(), "SECRETLINE") {
+		t.Errorf("history not read: %q", data.String())
+	}
+	if _, err := os.Stat(marker); err == nil {
+		t.Error("a program from GIT_CONFIG_GLOBAL ran")
+	}
+}
+
 func TestAttributesAndInterHunkConfigDoNotHideLines(t *testing.T) {
 	r := gitxtest.New(t)
 	r.Write(".gitattributes", "*.env -diff\n")

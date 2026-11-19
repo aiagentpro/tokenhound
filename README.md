@@ -40,10 +40,17 @@
 </p>
 
 Coding agents copy API keys into config files, `.env` files, notebooks, shell history
-and session transcripts. TokenHound finds the AI provider keys among them, checks which
-are still live with read-only calls, prices each one in **dollars at risk per day** and
-gives every repository and machine an **A to F grade**. Then it tells you exactly how
-to fix each key, and its hooks stop new ones from being written or committed.
+and session transcripts. TokenHound is a local scanner built for that:
+
+- **Find** the AI provider keys your agents have spread, across every agent's files on
+  this machine and your repositories' full git history.
+- **Prove** which keys are still live with one read-only call each, what each one puts
+  at risk in **dollars per day**, and an **A to F grade** for every repository and
+  machine.
+- **Prevent** new leaks: hooks block keys before Claude Code writes or runs them or git
+  commits them, and the GitHub Action fails pull requests that add one.
+
+Every finding comes with a step-by-step fix plan.
 
 <!-- demo:start -->
 ```text
@@ -60,6 +67,23 @@ $ npx tokenhound
 ```
 <sub>Example output on synthetic test keys. Keys are only ever shown redacted.</sub>
 <!-- demo:end -->
+
+## Why not just ask your agent?
+
+"Check this repo for leaked API keys" is a reasonable prompt, but it can't do this job:
+
+| | Asking your agent | TokenHound |
+| --- | --- | --- |
+| **The keys themselves** | The agent has to read every key it checks, so each one lands in its context, its transcript and the model provider's logs. Looking for a leak makes another one. | Redacts each key as it reads it. No key ever reaches a model. |
+| **Where it looks** | The project it is working in, with `grep`. | Every coding agent's config, transcripts and shell history on the machine, plus repositories and their full git history, decoding base64, URL encoding, JSON escapes and notebooks. |
+| **Live or dead** | Has to `curl` the key itself, which logs it again, and guess a safe endpoint. | One read-only call per key to a vetted endpoint from the [registry](registry/), for the 14 providers that support it. |
+| **What is at risk** | No way to know. | Dollars at risk per day and an A to F grade. |
+| **Same answer twice** | Varies from run to run; "looks clean" proves nothing. | Deterministic, with precision and recall published on an [open benchmark](docs/benchmark.md). |
+| **New leaks** | Caught only when someone remembers to ask. | Hooks block keys before they are written, run or committed; the Action checks every pull request. |
+| **Cost** | Tokens and minutes for every scan. | Seconds, free, and fully offline with `--no-verify`. |
+
+You can still use your agent: the [MCP server and agent skill](#mcp-server-and-agent-skill)
+let it run TokenHound and get back redacted results instead of raw keys.
 
 ## Quickstart
 
@@ -135,13 +159,6 @@ The full per-OS path list: `tokenhound providers --surfaces` and
 
 TokenHound is focused on AI provider keys. Keep your general secret scanner for
 everything else; the two work side by side.
-
-### Why not just ask your agent?
-
-To find a key, an agent has to read it, which puts the key into its context, its
-transcript and the model provider's logs. TokenHound runs locally and
-deterministically, redacts every key as it reads it and works as a CI gate and a
-hook, where an agent cannot.
 
 ### How verification stays safe
 

@@ -1,0 +1,16 @@
+name: deploy
+on:
+  push:
+    branches: [main]
+env:
+  {{env}}: {{key}}
+  CACHE_KEY: {{decoy:hash}}
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      EXAMPLE_TOKEN: "{{decoy}}"
+      {{env}}: "{{key}}"
+    steps:
+      - run: ./deploy.sh --token "{{key}}"
+      - run: echo "{{decoy:uuid}}"

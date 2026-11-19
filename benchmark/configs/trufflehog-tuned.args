@@ -1,0 +1,29 @@
+# TruffleHog tuned config for the pinned TruffleHog 3.99.9 (tools.lock).
+#
+# Follows TruffleHog's own documentation for the widest coverage the tool
+# offers within the benchmark's --network none:
+#   - README, Usage and the flag reference:
+#     https://github.com/trufflesecurity/trufflehog#help and
+#     `trufflehog filesystem --help` of the pinned version
+#   - --results: the documented result types are verified, unknown, unverified
+#     and filtered_unverified ("unverified but would have been filtered out");
+#     the default leaves out filtered_unverified, the tuned config asks for all
+#     four.
+#   - --max-decode-depth and --archive-max-depth: deeper iterative decoding and
+#     archive traversal than the defaults.
+#
+# Verification stays off (--no-verification is set by the harness): the
+# containers have no network, so no tuned config can verify a key. The harness
+# also sets --allow-verification-overlap on every TruffleHog run, default
+# included, because without it TruffleHog's results are not reproducible (see
+# METHOD.md, Tools and configs).
+#
+# Not tuned: custom regex detectors (--config). Writing them for the providers
+# TruffleHog has no detector for would mean the benchmark author writing them
+# from TokenHound's own registry patterns, which measures those patterns, not
+# TruffleHog. See METHOD.md.
+#
+# One argument per line.
+--results=verified,unknown,unverified,filtered_unverified
+--max-decode-depth=10
+--archive-max-depth=10

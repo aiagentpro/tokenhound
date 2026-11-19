@@ -1,0 +1,9 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(npm test)",
+      "Bash(export {{env}}={{key}} && npm run e2e)",
+      "Bash(echo {{decoy:hash}})"
+    ]
+  }
+}

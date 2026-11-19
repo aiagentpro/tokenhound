@@ -1,0 +1,20 @@
+{
+  "mcpServers": {
+    "db": {
+      "command": "npx",
+      "args": ["-y", "db-mcp", "--key", "{{key}}"],
+      "env": {
+        "{{env}}": "{{key}}",
+        "DB_SCHEMA_HASH": "{{decoy:hash}}",
+        "DB_NAME": "app"
+      }
+    },
+    "web": {
+      "url": "https://web.example.com/mcp",
+      "headers": {
+        "Authorization": "Bearer {{decoy}}",
+        "X-Trace": "{{decoy:uuid}}"
+      }
+    }
+  }
+}

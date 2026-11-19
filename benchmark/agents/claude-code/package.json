@@ -1,0 +1,8 @@
+{
+  "name": "bench-agent-claude-code",
+  "private": true,
+  "description": "Pins the Claude Code CLI the agent baseline runs; package-lock.json pins every tarball by integrity.",
+  "dependencies": {
+    "@anthropic-ai/claude-code": "2.1.327"
+  }
+}

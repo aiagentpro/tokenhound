@@ -1,0 +1,164 @@
+{
+  "schema_version": 1,
+  "note": "Competitor rules per TokenHound detector, for the versions pinned in tools.lock, derived with bench fairness --discover on the planted keys of the marker-free corpus. rules: every planted key of the detector must be detected by one of the listed rules. gaps: the tool ships a rule for the provider that does not accept the generated key format; the reason says why. Providers in neither list have no rule in that tool version. no_rule lists the detectors the tool has no rule for; every registry detector is in exactly one of rules, gaps and no_rule.",
+  "tools": {
+    "gitleaks": {
+      "version": "v8.30.1",
+      "rules": {
+        "anthropic.admin-key": [
+          "anthropic-admin-api-key"
+        ],
+        "anthropic.api-key": [
+          "anthropic-api-key"
+        ],
+        "aws.access-key-id": [
+          "aws-access-token"
+        ],
+        "cohere.api-key": [
+          "cohere-api-token"
+        ],
+        "google-gemini.api-key": [
+          "gcp-api-key"
+        ],
+        "google-vertex.api-key": [
+          "gcp-api-key"
+        ],
+        "openai.user-key": [
+          "openai-api-key"
+        ],
+        "perplexity.api-key": [
+          "perplexity-api-key"
+        ]
+      },
+      "gaps": {
+        "huggingface.org-token": {
+          "rules": [
+            "huggingface-organization-api-token"
+          ],
+          "reason": "the rule accepts letters only after api_org_; generated tokens also hold digits."
+        },
+        "huggingface.user-token": {
+          "rules": [
+            "huggingface-access-token"
+          ],
+          "reason": "the rule accepts letters only after hf_; generated tokens also hold digits, so only all-letter tokens match."
+        },
+        "openai.admin-key": {
+          "rules": [
+            "openai-api-key"
+          ],
+          "reason": "the rule matches the full-length sk-admin- form; generated keys use the shortest body the registry regex allows."
+        },
+        "openai.project-key": {
+          "rules": [
+            "openai-api-key"
+          ],
+          "reason": "the rule matches the full-length sk-proj- form; generated keys use the shortest body the registry regex allows."
+        },
+        "openai.service-account-key": {
+          "rules": [
+            "openai-api-key"
+          ],
+          "reason": "the rule matches the full-length sk-svcacct- form; generated keys use the shortest body the registry regex allows."
+        }
+      },
+      "no_rule": [
+        "aws.bedrock-api-key",
+        "azure-openai.api-key",
+        "cerebras.api-key",
+        "deepseek.api-key",
+        "elevenlabs.api-key",
+        "fireworks.api-key",
+        "groq.api-key",
+        "helicone.api-key",
+        "jina.api-key",
+        "langfuse.secret-key",
+        "langsmith.api-key",
+        "mistral.api-key",
+        "openrouter.api-key",
+        "pinecone.api-key",
+        "replicate.api-token",
+        "stability.api-key",
+        "together.api-key",
+        "together.api-key-v1",
+        "voyage.api-key",
+        "xai.api-key"
+      ]
+    },
+    "trufflehog": {
+      "version": "3.99.9",
+      "rules": {
+        "anthropic.admin-key": [
+          "Anthropic"
+        ],
+        "anthropic.api-key": [
+          "Anthropic"
+        ],
+        "aws.access-key-id": [
+          "AWS"
+        ],
+        "azure-openai.api-key": [
+          "AzureOpenAI"
+        ],
+        "deepseek.api-key": [
+          "DeepSeek"
+        ],
+        "elevenlabs.api-key": [
+          "ElevenLabs"
+        ],
+        "fireworks.api-key": [
+          "Fireworks"
+        ],
+        "groq.api-key": [
+          "Groq"
+        ],
+        "huggingface.org-token": [
+          "HuggingFace"
+        ],
+        "huggingface.user-token": [
+          "HuggingFace"
+        ],
+        "langsmith.api-key": [
+          "LangSmith"
+        ],
+        "openai.project-key": [
+          "OpenAI"
+        ],
+        "openai.service-account-key": [
+          "OpenAI"
+        ],
+        "openai.user-key": [
+          "OpenAI"
+        ],
+        "openrouter.api-key": [
+          "OpenRouter"
+        ],
+        "replicate.api-token": [
+          "Replicate"
+        ],
+        "xai.api-key": [
+          "XAI"
+        ]
+      },
+      "gaps": {},
+      "no_rule": [
+        "aws.bedrock-api-key",
+        "cerebras.api-key",
+        "cohere.api-key",
+        "google-gemini.api-key",
+        "google-vertex.api-key",
+        "helicone.api-key",
+        "jina.api-key",
+        "langfuse.secret-key",
+        "mistral.api-key",
+        "openai.admin-key",
+        "perplexity.api-key",
+        "pinecone.api-key",
+        "stability.api-key",
+        "together.api-key",
+        "together.api-key-v1",
+        "voyage.api-key"
+      ]
+    }
+  }
+}

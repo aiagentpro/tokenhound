@@ -35,7 +35,10 @@ make ci
 GitHub CI runs only for pull requests into `main`, pushes to `main` and manual runs.
 
 - **Tests ship with the change.** Bug fixes start with a failing test. Features cover
-  the happy path and at least one edge case. Parsers and decoders get fuzz targets.
+  the happy path and at least one edge case. Parsers and decoders get fuzz targets
+  that use the shared `internal/fuzzcheck` assertions and an entry in its inventory;
+  `go test ./...` fails when a registered decoder or parse format has none. List the
+  targets with `make fuzz-list` and run one with `sh scripts/fuzz.sh <dir> <FuzzName>`.
 - **Architecture rules are lint rules.** They are summarised in
   [docs/adr/0001-architecture-rules.md](docs/adr/0001-architecture-rules.md) and
   enforced by `make lint`:

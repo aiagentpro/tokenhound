@@ -13,6 +13,7 @@ import (
 	"testing"
 	"testing/fstest"
 
+	"github.com/aiagentpro/tokenhound/internal/fuzzcheck"
 	"github.com/aiagentpro/tokenhound/pkg/model"
 	regdata "github.com/aiagentpro/tokenhound/registry"
 )
@@ -601,7 +602,9 @@ func FuzzLoad(f *testing.F) {
 	f.Add([]byte(multipart))
 	f.Add([]byte("a: &a [x, x, x, x]\nb: &b [*a, *a, *a, *a]\nc: &c [*b, *b, *b, *b]\nd: [*c, *c, *c, *c]\n"))
 	f.Fuzz(func(t *testing.T, data []byte) {
-		r, _, err := Load(baseFS(t, map[string]string{"providers/f.yaml": string(data)}))
+		r, warns, err := Load(baseFS(t, map[string]string{"providers/f.yaml": string(data)}))
+		// A skipped entry is named by its file and a detail code, never its content.
+		fuzzcheck.Warnings(t, data, warns, display("providers/f.yaml"), DetailUnknownAuthScheme)
 		if err != nil {
 			var le *LoadError
 			if !errors.As(err, &le) || len(le.Issues) == 0 {

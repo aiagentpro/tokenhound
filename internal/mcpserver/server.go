@@ -6,7 +6,9 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"log/slog"
@@ -300,7 +302,7 @@ func fixedErrorsOnly(next mcp.MethodHandler) mcp.MethodHandler {
 func Serve(ctx context.Context, in io.Reader, out io.Writer, cfg Config) error {
 	srv, h := newServer(cfg)
 	h.log.Debug("mcp server started")
-	err := srv.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(in), Writer: nopWriteCloser{out}})
+	err := srv.Run(ctx, &mcp.IOTransport{Reader: io.NopCloser(in), Writer: nopWriteCloser{fixedErrorWriter{out}}})
 	switch {
 	case err == nil, errors.Is(err, io.EOF), errors.Is(err, mcp.ErrConnectionClosed), ctx.Err() != nil:
 		h.log.Debug("mcp server stopped")
@@ -317,6 +319,99 @@ var errServe = errors.New("mcpserver: connection failed")
 type nopWriteCloser struct{ io.Writer }
 
 func (nopWriteCloser) Close() error { return nil }
+
+// Fixed JSON-RPC error lines, by code, for errors the SDK builds itself (an unknown
+// method, a malformed request, params that do not decode, an unknown prompt or
+// resource). The SDK's own text may echo the method name or a parameter (AD-3).
+const (
+	errParse          = "Parse error (parse_error)."
+	errInvalidRequest = "Invalid request (invalid_request)."
+	errMethodNotFound = "Method not found (method_not_found)."
+	errInvalidParams  = "Invalid params (invalid_params)."
+	errInternal       = "Internal error (internal_error)."
+)
+
+// fixedErrorText returns the text a JSON-RPC error response may carry: one of this
+// package's fixed lines as it is, else the fixed line of its code.
+func fixedErrorText(code int64, msg string) string {
+	if fixedErrors[msg] || unknownIDText.MatchString(msg) {
+		return msg
+	}
+	switch code {
+	case jsonrpc.CodeParseError:
+		return errParse
+	case jsonrpc.CodeInvalidRequest:
+		return errInvalidRequest
+	case jsonrpc.CodeMethodNotFound:
+		return errMethodNotFound
+	case jsonrpc.CodeInvalidParams:
+		return errInvalidParams
+	}
+	return errInternal
+}
+
+// fixedErrorWriter rewrites the error of every JSON-RPC error response the server
+// writes to its fixed line and drops the error's data, whatever method or SDK layer
+// produced it. The transport writes one message (or one batch array) per Write;
+// anything else passes through unchanged.
+type fixedErrorWriter struct{ w io.Writer }
+
+func (f fixedErrorWriter) Write(p []byte) (int, error) {
+	body := bytes.TrimRight(p, "\n")
+	var out []byte
+	if bytes.HasPrefix(body, []byte("[")) {
+		var batch []json.RawMessage
+		if json.Unmarshal(body, &batch) == nil {
+			changed := false
+			for i, m := range batch {
+				if fixed, ok := fixError(m); ok {
+					batch[i], changed = fixed, true
+				}
+			}
+			if changed {
+				if b, err := json.Marshal(batch); err == nil {
+					out = b
+				}
+			}
+		}
+	} else if fixed, ok := fixError(body); ok {
+		out = fixed
+	}
+	if out == nil {
+		return f.w.Write(p)
+	}
+	if _, err := f.w.Write(append(out, p[len(body):]...)); err != nil {
+		return 0, err
+	}
+	return len(p), nil
+}
+
+// fixError returns msg with its error replaced by the fixed line, or false when msg
+// is not an error response.
+func fixError(msg []byte) ([]byte, bool) {
+	var m map[string]json.RawMessage
+	if json.Unmarshal(msg, &m) != nil || m["error"] == nil {
+		return nil, false
+	}
+	var e struct {
+		Code    int64  `json:"code"`
+		Message string `json:"message"`
+	}
+	_ = json.Unmarshal(m["error"], &e)
+	fixed, err := json.Marshal(struct {
+		Code    int64  `json:"code"`
+		Message string `json:"message"`
+	}{e.Code, fixedErrorText(e.Code, e.Message)})
+	if err != nil {
+		return nil, false
+	}
+	m["error"] = fixed
+	out, err := json.Marshal(m)
+	if err != nil {
+		return nil, false
+	}
+	return out, true
+}
 
 // ascii replaces every rune outside printable ASCII with '?'.
 func ascii(s string) string {

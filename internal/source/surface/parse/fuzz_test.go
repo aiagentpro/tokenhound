@@ -1,14 +1,57 @@
 package parse_test
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
+	"github.com/aiagentpro/tokenhound/internal/fuzzcheck"
+	"github.com/aiagentpro/tokenhound/internal/registry"
 	"github.com/aiagentpro/tokenhound/internal/source/surface/parse"
 )
 
+// checkTree walks one parsed tree and fails t when it passes the AD-26 limits: more
+// than MaxNodes nodes, nesting deeper than MaxDepth plus the root, or a key longer
+// than MaxKeyBytes. It returns the node count. The walk stops at the node limit, so a
+// tree that shares nodes cannot make the check itself run unbounded.
+func checkTree(t *testing.T, root *parse.Node) int {
+	t.Helper()
+	n := 0
+	var walk func(nd *parse.Node, depth int)
+	walk = func(nd *parse.Node, depth int) {
+		if nd == nil {
+			return
+		}
+		n++
+		fuzzcheck.Within(t, "tree nodes", n, parse.MaxNodes)
+		fuzzcheck.Within(t, "tree depth", depth, parse.MaxDepth+1)
+		if nd.Line < 1 {
+			t.Fatalf("node line %d < 1", nd.Line)
+		}
+		for _, k := range nd.Keys {
+			fuzzcheck.Within(t, "key bytes", len(k), parse.MaxKeyBytes)
+		}
+		for _, kid := range nd.Kids {
+			walk(kid, depth+1)
+		}
+	}
+	walk(root, 0)
+	return n
+}
+
+// checkErr fails t when a parse error is not one of the package's fixed errors or
+// repeats input: its text may become a warning.
+func checkErr(t *testing.T, data []byte, err error) {
+	t.Helper()
+	if !errors.Is(err, parse.ErrParse) && !errors.Is(err, parse.ErrUnsupported) && !errors.Is(err, parse.ErrNotebookTooLarge) {
+		t.Fatalf("error %T is not a fixed parse error", err)
+	}
+	fuzzcheck.NoInput(t, data, "parse error", err.Error())
+}
+
 // fuzzParse runs one parser over arbitrary bytes and then selects from the result: it
-// must not panic or hang, and every returned line must be at least 1.
+// must not panic or hang, the tree stays within the limits, every returned line is at
+// least 1 and an error carries no input.
 func fuzzParse(f *testing.F, format string, seeds ...string) {
 	for _, s := range seeds {
 		f.Add([]byte(s))
@@ -24,9 +67,13 @@ func fuzzParse(f *testing.F, format string, seeds ...string) {
 	f.Fuzz(func(t *testing.T, data []byte) {
 		roots, err := parse.Parse(format, data)
 		if err != nil {
+			checkErr(t, data, err)
 			return
 		}
+		total := 0
 		for _, r := range roots {
+			total += checkTree(t, r)
+			fuzzcheck.Within(t, "nodes in all documents", total, parse.MaxNodes)
 			for _, m := range parse.Select(r, sels) {
 				for _, it := range m.Items {
 					if it.Line < 1 {
@@ -68,18 +115,24 @@ func FuzzParseJSONL(f *testing.F) {
 	}
 	sel, _ := parse.ParseSelector("**")
 	f.Fuzz(func(t *testing.T, data []byte) {
-		last := 0
-		_, err := parse.ScanJSONL(strings.NewReader(string(data)), 128, func(line int, root *parse.Node) bool {
+		const maxLine = 128
+		last, records := 0, 0
+		res, err := parse.ScanJSONL(strings.NewReader(string(data)), maxLine, func(line int, root *parse.Node) bool {
 			if line <= last {
 				t.Fatalf("line %d after %d", line, last)
 			}
 			last = line
+			records++
+			// A record is one line of at most maxLine bytes, so its tree is small.
+			fuzzcheck.Within(t, "record nodes", checkTree(t, root), maxLine)
 			parse.Select(root, []parse.Selector{sel})
 			return true
 		})
 		if err != nil {
 			t.Fatal(err)
 		}
+		lines := strings.Count(string(data), "\n") + 1
+		fuzzcheck.Within(t, "records and skipped lines", records+res.Malformed+res.TooLong, lines)
 	})
 }
 
@@ -109,6 +162,7 @@ func FuzzReadNotebook(f *testing.F) {
 		const maxText = 64
 		nb, err := parse.ReadNotebook(strings.NewReader(string(data)), maxText, 1<<20)
 		if err != nil {
+			checkErr(t, data, err)
 			return
 		}
 		total := 0
@@ -126,4 +180,16 @@ func FuzzReadNotebook(f *testing.F) {
 			t.Fatalf("retained %d bytes, limit %d", total, maxText)
 		}
 	})
+}
+
+// TestFuzzInventory fails when a parse format of the surface schema has no fuzz
+// target (internal/fuzzcheck.Inventory), so a new format cannot ship without one.
+func TestFuzzInventory(t *testing.T) {
+	formats := registry.ParseFormats()
+	for _, format := range formats {
+		if !parse.Supported(format) {
+			t.Errorf("format %s is in the schema but has no parser", format)
+		}
+	}
+	fuzzcheck.CheckRegistry(t, fuzzcheck.KindParseFormat, formats)
 }

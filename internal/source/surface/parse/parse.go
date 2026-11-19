@@ -139,7 +139,8 @@ func addKid(parent *Node, key string, kid *Node) {
 }
 
 // cutKey bounds a key and replaces control characters, so a key can be shown in a
-// field path.
+// field path. Replacing turns each invalid UTF-8 byte into a three-byte U+FFFD, so
+// the replaced key is cut again to stay within MaxKeyBytes.
 func cutKey(k string) string {
 	if len(k) > MaxKeyBytes {
 		k = strings.ToValidUTF8(k[:MaxKeyBytes], "")
@@ -147,12 +148,16 @@ func cutKey(k string) string {
 	if strings.IndexFunc(k, func(r rune) bool { return r < 0x20 || r == 0x7f }) < 0 {
 		return k
 	}
-	return strings.Map(func(r rune) rune {
+	k = strings.Map(func(r rune) rune {
 		if r < 0x20 || r == 0x7f {
 			return '_'
 		}
 		return r
 	}, k)
+	if len(k) > MaxKeyBytes {
+		k = strings.ToValidUTF8(k[:MaxKeyBytes], "")
+	}
+	return k
 }
 
 // lineCounter turns increasing byte offsets into 1-based line numbers.

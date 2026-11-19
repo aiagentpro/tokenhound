@@ -112,15 +112,15 @@ func TestGenerateTwiceChangesNothingAndCheckCatchesHandEdits(t *testing.T) {
 func TestBenchmarkBlockIsLeftAlone(t *testing.T) {
 	root := copyRepo(t)
 	// The published numbers change with every benchmark run, so find the row.
-	row := regexp.MustCompile(`\| TokenHound \| [0-9.]+% \|`).FindString(read(t, root, readmeFile))
+	row := regexp.MustCompile(`\| TokenHound \| [0-9,]+ \|`).FindString(read(t, root, readmeFile))
 	if row == "" {
 		t.Fatal("no TokenHound row in the benchmark block")
 	}
-	edit(t, root, readmeFile, row, "| TokenHound | 11.11% |")
+	edit(t, root, readmeFile, row, "| TokenHound | 11 |")
 	if code, out := call(root); code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}
-	if !strings.Contains(read(t, root, readmeFile), "| TokenHound | 11.11% |") {
+	if !strings.Contains(read(t, root, readmeFile), "| TokenHound | 11 |") {
 		t.Fatal("readmegen rewrote the benchmark block")
 	}
 }
@@ -261,11 +261,19 @@ func TestReadmeOrder(t *testing.T) {
 		want string
 	}{
 		"benchmark before quickstart": {func(s string) string { return moveSection(s, "Benchmark", "Quickstart") }, `section "Benchmark" is out of order`},
-		"why-not after quickstart": {func(s string) string { return moveSection(s, "Why not just ask your agent?", "Benchmark") },
-			`section "Quickstart" is out of order`},
+		"why-not before quickstart": {func(s string) string { return moveSection(s, "Why not just ask your agent?", "Quickstart") },
+			`section "Why not just ask your agent?" is out of order`},
+		"what you get after the benchmark": {func(s string) string { return moveSection(s, "What you get", "What it scans") },
+			`out of order`},
+		"internals section back": {func(s string) string {
+			return strings.Replace(s, "## Contributing\n", "## How it works\n\nstages\n\n## Contributing\n", 1)
+		},
+			`unexpected section "## How it works"`},
 		"missing community": {func(s string) string { return strings.Replace(s, "## Community\n", "", 1) }, `section "Community" is missing`},
 		"extra section":     {func(s string) string { return strings.Replace(s, "## Licence\n", "## FAQ\n\nx\n\n## Licence\n", 1) }, `unexpected section "## FAQ"`},
-		"privacy demoted":   {func(s string) string { return strings.Replace(s, "### Privacy\n", "#### Privacy\n", 1) }, `section "Privacy" is missing`},
+		"privacy demoted": {func(s string) string {
+			return strings.Replace(s, "## Privacy and safety\n", "### Privacy and safety\n", 1)
+		}, `section "Privacy and safety" is missing`},
 		"badges after the demo": {func(s string) string {
 			s = strings.Replace(s, "<!-- badges:start -->\n", "", 1)
 			return strings.Replace(s, "<!-- demo:end -->\n", "<!-- demo:end -->\n<!-- badges:start -->\n", 1)
@@ -458,9 +466,9 @@ func TestHookClaimsOutsideTheSection(t *testing.T) {
 		t.Fatalf("repository README: %v", errs)
 	}
 	cases := map[string]struct{ old, new, want string }{
-		"intro overclaim": {"hooks block live and high-confidence keys before Claude Code", "hooks block every key before Claude Code",
-			`README.md:51: "- **Prevent** new leaks: hooks block every key`},
-		"table overclaim": {"| Hooks block live and high-confidence keys before", "| Hooks block keys before", `"| Hooks block keys before`},
+		"intro overclaim": {"the Claude Code hook blocks live and high-confidence keys\n  before Claude Code", "the Claude Code hook blocks every key\n  before Claude Code",
+			`"- Prevent new leaks: the Claude Code hook blocks every key`},
+		"table overclaim": {"| The Claude Code hook blocks live and high-confidence keys before", "| The Claude Code hook blocks keys before", `"The Claude Code hook blocks keys before`},
 		"fenced comment":  {"# Claude Code: PreToolUse hook plus", "# Claude Code: blocks all keys plus", "# Claude Code: blocks all keys plus"},
 		"new paragraph": {"## Community\n", "## Community\n\nTokenHound prevents every agent leak.\n\n",
 			`"TokenHound prevents every agent leak."`},
@@ -476,6 +484,20 @@ func TestHookClaimsOutsideTheSection(t *testing.T) {
 				t.Fatalf("want %q in %q", tc.want, errs)
 			}
 		})
+	}
+	// The policy wording given to git hooks or the Action is an overclaim: they fail
+	// on fail_on, live keys by default (hands-on test, Story 4.24).
+	for _, over := range [][2]string{
+		{"before Claude Code writes or runs them. High-confidence", "before Claude Code writes or runs them or git commits them. High-confidence"},
+		{"written or run; git hooks and the GitHub Action fail", "written, run or committed; git hooks and the GitHub Action fail"},
+	} {
+		s := string(readme)
+		if !strings.Contains(s, over[0]) {
+			t.Fatalf("%q not in README", over[0])
+		}
+		if errs := strings.Join(checkHookClaims(strings.Replace(s, over[0], over[1], 1)), "\n"); !strings.Contains(errs, "gives git hooks or the GitHub Action") {
+			t.Errorf("git overclaim %q not flagged: %q", over[1], errs)
+		}
 	}
 	// A negated statement claims nothing.
 	s := strings.Replace(string(readme), "## Community\n", "## Community\n\nThe scan does not prevent leaks.\n\n", 1)
@@ -616,5 +638,27 @@ func TestInstallTablePinsTheReleaseVersion(t *testing.T) {
 		if code := run(append([]string{"-root", root}, args...), &stdout, &stderr); code != 2 || stdout.Len() != 0 {
 			t.Errorf("%v: exit %d stdout %q", args, code, stdout.String())
 		}
+	}
+}
+
+// TestProviderCountsMatchTheRegistry: a hand-written "N providers that support it"
+// must equal the registry's verified count.
+func TestProviderCountsMatchTheRegistry(t *testing.T) {
+	reg, _, err := registry.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	verified, _ := splitProviders(reg)
+	readme := read(t, repoRoot, readmeFile)
+	if n := len(verifiedCountRE.FindAllString(readme, -1)); n == 0 {
+		t.Fatal("README has no verified provider count to check")
+	}
+	if errs := checkProviderCounts(readme, len(verified)); len(errs) != 0 {
+		t.Fatalf("repository README: %v", errs)
+	}
+	root := copyRepo(t)
+	edit(t, root, readmeFile, fmt.Sprintf("%d providers that support it", len(verified)), "99 providers that support it")
+	if code, out := call(root, "-check"); code != 1 || !strings.Contains(out, "says 99 providers support the live or dead check") {
+		t.Fatalf("exit %d: %s", code, out)
 	}
 }

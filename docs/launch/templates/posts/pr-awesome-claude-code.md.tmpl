@@ -13,7 +13,7 @@
 
 {{bench.results.tokenhound.default.overall.recall|pct}} recall on {{bench.counts.keys}} planted AI keys, against {{bench.union_recall.value|pct}} for gitleaks and TruffleHog combined, and {{bench.results.tokenhound.default.categories.agent-surface.tp}} of {{bench.counts.categories.agent-surface}} keys found in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall.
 
-For Claude Code users: when you answer "don't ask again", Claude Code saves the whole command, keys included, to `settings.local.json`. TokenHound finds those keys, checks which are live, and `npx tokenhound hook install --claude-code` adds a PreToolUse hook and a session-end scan.
+For Claude Code users: when you answer "don't ask again", Claude Code saves the whole command, keys included, to `settings.local.json`. TokenHound finds those keys, checks which are live, and `npx tokenhound hook install --claude-code --command "npx tokenhound"` adds a PreToolUse hook and a session-end scan.
 
 TokenHound's precision is {{bench.results.tokenhound.default.overall.precision|pct}}, below TruffleHog's {{bench.results.trufflehog.default.overall.precision|pct}}: it raises more false alarms ({{bench.results.tokenhound.default.overall.fp}} against {{bench.results.trufflehog.default.overall.fp}}). Method: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md. Raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/{{bench.run_date}}/summary.json.
 

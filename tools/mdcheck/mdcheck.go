@@ -114,6 +114,66 @@ func Sentences(text string) []string {
 	return out
 }
 
+// GitHooksFile documents what the git hooks fail on: fail_on, by default a live key.
+const GitHooksFile = "docs/hooks/git.md"
+
+// The blocking claim is an allowlist: only the Claude Code hook blocks live and
+// high-confidence keys. git hooks, the GitHub Action and other CI fail on
+// fail_on (live keys by default), so a claim that gives them PolicyKeys, or a
+// block or prevent verb at all, is an overclaim.
+var (
+	// gitRE names a git hook, a commit or push, a pull request, a hook manager or
+	// CI (matched on lowercased text).
+	gitRE = regexp.MustCompile(`\b(git|commits?|committed|committing|push|pushes|pushed|pre-commit|pre-push|pull requests?|prs?|husky|lefthook|github actions?|ci)\b`)
+	// actionRE is the GitHub Action by its short name, "the Action" (case
+	// sensitive, so "the action" in plain prose is not a mechanism).
+	actionRE = regexp.MustCompile(`\bActions?\b`)
+	// claudeRE names Claude Code (lowercased text).
+	claudeRE = regexp.MustCompile(`\bclaude[ -]code\b`)
+	// genericHooksRE is "hooks" with no mechanism named: a generic claim.
+	genericHooksRE = regexp.MustCompile(`\bhooks\b`)
+	codeSpanRE     = regexp.MustCompile("`[^`]*`")
+)
+
+const (
+	mechNone = iota
+	mechClaude
+	mechGit
+)
+
+// mechanism returns what a clause names: git (a git hook, commit, push, pull
+// request, hook manager, the Action or CI) wins over Claude Code.
+func mechanism(c string) int {
+	l := strings.ToLower(c)
+	switch {
+	case gitRE.MatchString(l) || actionRE.MatchString(c):
+		return mechGit
+	case claudeRE.MatchString(l):
+		return mechClaude
+	}
+	return mechNone
+}
+
+// clauses splits a sentence at semicolons, and at ", and " when the part after it
+// names a mechanism of its own (so "blocks X, and keeps Y" stays one claim).
+func clauses(sentence string) []string {
+	var out []string
+	for _, part := range strings.Split(sentence, ";") {
+		pieces := strings.Split(part, ", and ")
+		cur := pieces[0]
+		for _, p := range pieces[1:] {
+			if mechanism(p) != mechNone {
+				out = append(out, cur)
+				cur = p
+			} else {
+				cur += ", and " + p
+			}
+		}
+		out = append(out, cur)
+	}
+	return out
+}
+
 var (
 	claimVerbRE = regexp.MustCompile(`(?i)\b(block|blocks|blocked|blocking|prevent|prevents|prevented|preventing)\b`)
 	negatedRE   = regexp.MustCompile(`(?i)\b(does not|do not|doesn't|don't|not|never)\s+(block|prevent|stop|deny|protect)`)
@@ -124,11 +184,17 @@ var (
 // narrower set, since its pitch says the tool helps "stop them going public".
 var LaunchClaimVerbRE = regexp.MustCompile(`(?i)\b(block|blocks|blocked|blocking|prevent|prevents|prevented|preventing|stop|stops|deny|denies|protect|protects)\b`)
 
-// HookClaims checks every sentence of page (paragraphs, list items, table rows and
-// fenced lines) that says something blocks or prevents keys: it must say
-// PolicyKeys, unless it is negated. skip reports 1-based lines to leave out (for
-// example a section that restates the policy and is checked against it); nil skips
-// nothing. Messages are "file:line: ...".
+// HookClaims checks every clause of page (paragraphs, list items, table cells and
+// fenced lines, split into sentences, then at semicolons and at ", and" before
+// another mechanism) that says something blocks or prevents keys, unless it is
+// negated. Code spans are left out before matching. Such a clause must say
+// PolicyKeys and name the Claude Code hook: the subject itself, or for a pronoun
+// or "the hook" the last mechanism named before it in the same paragraph or table
+// row (a table cell without one takes the row's). Generic "hooks", git hooks,
+// commits, pushes, pull requests, husky, lefthook, the GitHub Action and CI fail
+// it: they fail on fail_on, live keys by default. skip reports 1-based lines to
+// leave out (for example a section that restates the policy and is checked
+// against it); nil skips nothing. Messages are "file:line: ...".
 func HookClaims(file, page string, skip func(line int) bool) []string {
 	return HookClaimsWith(claimVerbRE, file, page, skip)
 }
@@ -140,13 +206,60 @@ func HookClaimsWith(verbs *regexp.Regexp, file, page string, skip func(line int)
 		if skip != nil && skip(u.Line) {
 			continue
 		}
-		for _, s := range Sentences(u.Text) {
-			plain := strings.ToLower(strings.ReplaceAll(s, "**", ""))
-			if !verbs.MatchString(plain) || negatedRE.MatchString(plain) || strings.Contains(plain, PolicyKeys) {
-				continue
+		text := strings.ReplaceAll(codeSpanRE.ReplaceAllString(u.Text, ""), "**", "")
+		cells := []string{text}
+		rowMech := mechNone
+		if strings.HasPrefix(strings.TrimSpace(text), "|") {
+			cells = nil
+			for _, c := range strings.Split(text, "|") {
+				if c = strings.TrimSpace(c); c != "" && strings.Trim(c, "-: ") != "" {
+					cells = append(cells, c)
+					if m := mechanism(c); rowMech == mechNone {
+						rowMech = m
+					}
+				}
 			}
-			errs = append(errs, fmt.Sprintf("%s:%d: %q claims blocking or prevention without the policy's %q (%s)",
-				file, u.Line, strings.TrimSpace(s), PolicyKeys, PolicyFile))
+		}
+		last := mechNone
+		for _, cell := range cells {
+			for _, s := range Sentences(cell) {
+				for _, c := range clauses(s) {
+					own := mechanism(c)
+					m := own
+					if m == mechNone {
+						m = last
+						if m == mechNone {
+							m = rowMech
+						}
+					} else {
+						last = own
+					}
+					plain := strings.ToLower(c)
+					if !verbs.MatchString(plain) || negatedRE.MatchString(plain) {
+						continue
+					}
+					quoted := strings.TrimSpace(c)
+					switch {
+					case m == mechGit:
+						if strings.Contains(plain, PolicyKeys) {
+							errs = append(errs, fmt.Sprintf("%s:%d: %q gives git hooks or the GitHub Action the Claude Code hook's %q; they fail on fail_on, live keys by default (%s, %s)",
+								file, u.Line, quoted, PolicyKeys, PolicyFile, GitHooksFile))
+						} else {
+							errs = append(errs, fmt.Sprintf("%s:%d: %q claims blocking or prevention for git hooks, the GitHub Action or CI; they fail on fail_on, live keys by default: say fail or fails (%s)",
+								file, u.Line, quoted, GitHooksFile))
+						}
+					case !strings.Contains(plain, PolicyKeys):
+						errs = append(errs, fmt.Sprintf("%s:%d: %q claims blocking or prevention without the policy's %q (%s)",
+							file, u.Line, quoted, PolicyKeys, PolicyFile))
+					case own == mechNone && genericHooksRE.MatchString(plain):
+						errs = append(errs, fmt.Sprintf("%s:%d: %q gives generic hooks the policy's %q; name the Claude Code hook (%s)",
+							file, u.Line, quoted, PolicyKeys, PolicyFile))
+					case m != mechClaude:
+						errs = append(errs, fmt.Sprintf("%s:%d: %q says %q without naming the Claude Code hook, the only hook that blocks them (%s)",
+							file, u.Line, quoted, PolicyKeys, PolicyFile))
+					}
+				}
+			}
 		}
 	}
 	return errs

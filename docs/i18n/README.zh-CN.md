@@ -45,7 +45,7 @@
 
 - **发现**智能体四处散落的 AI 服务商密钥，覆盖本机上每个智能体的文件，以及你的仓库的完整 git 历史。
 - **证明**哪些密钥仍然有效（每个密钥只做一次只读调用），每个密钥的**每日风险金额（美元）**是多少，并给每个仓库和每台机器打出 **A 到 F 的评级**。
-- **预防**新的泄露：在 Claude Code 写入或运行密钥之前、在 git 提交之前，hooks 就会拦截；GitHub Action 会让新增密钥的 pull request 检查失败。
+- **预防**新的泄露：Claude Code hook 会在 Claude Code 写入或运行之前拦截有效密钥和高置信度密钥。git hooks 和 GitHub Action 会让新增有效密钥的提交、推送或 pull request 失败；设置 `fail_on` 后，未验证的密钥也会让它们失败。
 
 每一项发现都附带分步骤的修复方案。
 
@@ -84,7 +84,7 @@ $ npx tokenhound
 ```sh
 npx tokenhound                                  # scan this machine's agent files and the current repo
 npx tokenhound fix <finding-id>                 # step-by-step fix plan for one key
-npx tokenhound hook install --claude-code       # block live keys before Claude Code writes or runs them
+npx tokenhound hook install --claude-code --command "npx tokenhound"   # block live keys before Claude Code writes or runs them
 ```
 
 无需账号，无需注册，也没有遥测。想用其他包管理器？请看[安装](#install)。

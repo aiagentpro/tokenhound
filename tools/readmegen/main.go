@@ -152,6 +152,8 @@ func generate(root string, check bool, stdout io.Writer) (int, []string) {
 	}
 	errs = append(errs, checkClaims(string(page), string(policy))...)
 	errs = append(errs, checkHookClaims(string(page))...)
+	verified, _ := splitProviders(in.Reg)
+	errs = append(errs, checkProviderCounts(string(page), len(verified))...)
 	files, msg := leakFiles(root, readmeFile, page)
 	if msg != "" {
 		return 2, append(errs, msg)

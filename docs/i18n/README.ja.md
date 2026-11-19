@@ -45,7 +45,7 @@
 
 - **見つける**: エージェントがばらまいた AI プロバイダーのキーを、このマシン上のすべてのエージェントのファイルと、リポジトリの git 履歴全体から見つけます。
 - **証明する**: キーごとに 1 回の読み取り専用の呼び出しでまだ有効かどうかを確認し、それぞれの**1 日あたりの危険額（ドル）**を示し、リポジトリとマシンのそれぞれに **A から F の評価**を付けます。
-- **防ぐ**: 新たな漏えいを防ぎます。フックは Claude Code がキーを書き込んだり実行したりする前、そして git がコミットする前にブロックし、GitHub Action はキーを追加するプルリクエストを失敗させます。
+- **防ぐ**: 新たな漏えいを防ぎます。Claude Code のフックは、有効なキーと確度の高いキーを Claude Code が書き込んだり実行したりする前にブロックします。git フックと GitHub Action は、有効なキーを追加するコミット、プッシュ、プルリクエストを失敗させます。`fail_on` を設定すれば未確認のキーも対象にできます。
 
 すべての検出結果には、手順を追った修正プランが付いています。
 
@@ -84,7 +84,7 @@ $ npx tokenhound
 ```sh
 npx tokenhound                                  # scan this machine's agent files and the current repo
 npx tokenhound fix <finding-id>                 # step-by-step fix plan for one key
-npx tokenhound hook install --claude-code       # block live keys before Claude Code writes or runs them
+npx tokenhound hook install --claude-code --command "npx tokenhound"   # block live keys before Claude Code writes or runs them
 ```
 
 アカウントもサインアップも不要で、テレメトリもありません。別のパッケージマネージャーを使いたい場合は、[インストール](#install)をご覧ください。

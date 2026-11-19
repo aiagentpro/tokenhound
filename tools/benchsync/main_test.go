@@ -10,7 +10,16 @@ import (
 )
 
 // summaryJSON is a published summary in the benchmark's schema version 2.
-func summaryJSON(runDate string) string {
+func summaryJSON(runDate string) string { return summaryWith(runDate, false) }
+
+// summaryWith is summaryJSON; with sameTuned TruffleHog's tuned run equals its
+// default run.
+func summaryWith(runDate string, sameTuned bool) string {
+	thTP, thFN := 176, 240
+	thRecall := "0.4193"
+	if sameTuned {
+		thTP, thFN, thRecall = 175, 241, "0.4183"
+	}
 	run := func(p, r string, tp, fn, fp int) string {
 		return `{"overall":{"tp":` + itoa(tp*2) + `,"fp":` + itoa(fp) + `,"fn":` + itoa(fn*2) + `,"precision":` + p + `,"recall":` + r + `},` +
 			`"categories":{"agent-surface":{"tp":` + itoa(tp) + `,"fn":` + itoa(fn) + `,"precision":` + p + `,"recall":` + r + `}}}`
@@ -19,8 +28,8 @@ func summaryJSON(runDate string) string {
 		`"corpus_sha256":"` + strings.Repeat("d", 64) + `","counts":{"keys":1047,"decoys":1175},` +
 		`"results":{"tokenhound":{"default":` + run("0.9315", "1", 416, 0, 77) + `},` +
 		`"gitleaks":{"default":` + run("0.8087", "0.7956", 339, 77, 197) + `,"tuned":` + run("0.8087", "0.7956", 339, 77, 197) + `},` +
-		`"trufflehog":{"default":` + run("0.9821", "0.4183", 175, 241, 8) + `,"tuned":` + run("0.9821", "0.4193", 176, 240, 8) + `}},` +
-		`"precision_verified":{"value":1},"not_run":[{"tool":"github-secret-scanning","name":"GitHub secret scanning","reason":"not run yet (Story 5.19)"}],` +
+		`"trufflehog":{"default":` + run("0.9821", "0.4183", 175, 241, 8) + `,"tuned":` + run("0.9821", thRecall, thTP, thFN, 8) + `}},` +
+		`"precision_verified":{"verified":534,"correct":534,"value":1},"not_run":[{"tool":"github-secret-scanning","name":"GitHub secret scanning","reason":"not run yet (Story 5.19)"}],` +
 		`"nfr1":{"pass":true},"tools":{"tokenhound":{"pinned":"feecd1927feb6a7346d19b01622792bee3c7beeb"}},"extra_field":{"kept":true}}`
 }
 
@@ -70,20 +79,25 @@ func TestSyncFromRepoUsesNewestSummary(t *testing.T) {
 	page, _ := os.ReadFile(f.readme)
 	s := string(page)
 	for _, want := range []string{
-		"run on 2026-12-02 against TokenHound commit `feecd1927feb` at seed 20261113: 1,047 planted AI keys and 1,175 decoys",
+		"**Of 1,047 AI keys hidden in agent files, repository files, git history, encoded values and notebooks, TokenHound found 832, gitleaks 678 and TruffleHog 352 (tuned config).**",
+		"Run on 2026-12-02 with the open [agent leak benchmark](bench/results/2026-12-02/RESULTS.md) against TokenHound commit `feecd1927feb`, seed 20261113.",
 		"(bench/results/2026-12-02/RESULTS.md)",
 		"(bench/results/2026-12-02/summary.json)",
-		"gitleaks: tuned config found no additional key at this seed.",
-		"Verified precision 100.00% (against the benchmark's ground-truth responder, not real providers).",
-		"and the fairness check passed) met: yes",
-		"| Tool | Precision | Recall | F1 | Keys missed | False alarms | AI keys in agent files found |",
-		"| TokenHound | 93.15% | 100.00% | 96.45% | 0 | 77 | 416 of 416 |",
-		"| gitleaks (tuned config) | 80.87% | 79.56% | 80.21% | 154 | 197 | 339 of 416 |",
-		"| TruffleHog (default config) | 98.21% | 41.83% | 58.67% | 482 | 8 | 175 of 416 |",
-		"| GitHub secret scanning | not run yet (Story 5.19) | - | - | - | - | - |",
-		"A missed live key is the expensive error, so recall matters most for leak scanning.",
+		"The tuned gitleaks config found no extra keys, so it gets no row of its own.",
+		"Not compared yet: GitHub secret scanning.",
+		"| Tool | Keys found (of 1,047) | Keys missed | False alarms | Real keys among alerts |",
+		"| TokenHound | 832 | 0 | 77 | 93.15% |",
+		"| gitleaks | 678 | 154 | 197 | 80.87% |",
+		"| TruffleHog | 350 | 482 | 8 | 98.21% |",
+		"| TruffleHog (tuned) | 352 | 480 | 8 | 98.21% |",
+		"What these numbers mean:",
+		"- **Keys found**: of the 1,047 keys planted, how many the tool reported.",
+		"- **False alarm**: an alert on something that was not a key (the test also holds 1,175 look-alike decoys).\n- **Real keys among alerts**: the share of a tool's alerts that were real keys.\n",
+		"| TruffleHog (tuned) | 352 | 480 | 8 | 98.21% |\n\nThe test keys are generated from TokenHound's own patterns",
+		"Where others do better: TruffleHog raises fewer false alarms (8 against TokenHound's 77) and has more real keys among its alerts (98.21% against 93.15%); TruffleHog (tuned) raises fewer false alarms",
+		"right answer for 534 of the 534 keys it checked",
 		"[method](bench/METHOD.md)",
-		"which favours TokenHound's recall",
+		"which favours TokenHound at finding them",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("README block lacks %q:\n%s", want, s)
@@ -94,8 +108,12 @@ func TestSyncFromRepoUsesNewestSummary(t *testing.T) {
 	if s[:start] != readme[:strings.Index(readme, "<!-- benchmark:start -->")] || s[end:] != readme[strings.Index(readme, "<!-- benchmark:end -->"):] {
 		t.Fatalf("content outside the markers changed:\n%s", s)
 	}
-	if strings.Contains(s, "TruffleHog: tuned config found no additional key") {
-		t.Error("TruffleHog tuned differs from default but got the note")
+	// Plain language: no F1, no internal story id, no not-run row, no repeated
+	// tuned row that equals the default.
+	for _, bad := range []string{"Each row is a tool at its default config", "F1", "Story", "| GitHub secret scanning", "gitleaks (tuned)", "Precision", "Recall |", "not run yet"} {
+		if strings.Contains(s, bad) {
+			t.Errorf("README block holds %q:\n%s", bad, s)
+		}
 	}
 	if strings.Contains(s, "(bench/RESULTS.md)") {
 		t.Error("links the moving top-level RESULTS.md")
@@ -122,7 +140,7 @@ func TestCheckFailsOnEditedNumber(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 	page, _ := os.ReadFile(f.readme)
-	edited := strings.Replace(string(page), "| TokenHound | 93.15% | 100.00% | 96.45% |", "| TokenHound | 99.15% | 100.00% | 96.45% |", 1)
+	edited := strings.Replace(string(page), "| TokenHound | 832 | 0 | 77 |", "| TokenHound | 832 | 0 | 7 |", 1)
 	if edited == string(page) {
 		t.Fatal("fixture number not found")
 	}
@@ -147,6 +165,8 @@ func TestBadInputLeavesReadmeUntouched(t *testing.T) {
 		"not json":          {summary: "{", want: "not a benchmark summary.json"},
 		"old schema":        {summary: strings.Replace(summaryJSON("2026-11-18"), `"schema_version":2`, `"schema_version":1`, 1), want: "schema_version 1"},
 		"unpublished":       {summary: strings.Replace(summaryJSON("2026-11-18"), `"run_date":"2026-11-18",`, ``, 1), want: "only a published"},
+		"no verified count": {summary: strings.Replace(summaryJSON("2026-11-18"), `"verified":534,`, ``, 1), want: "precision_verified.verified missing"},
+		"no correct count":  {summary: strings.Replace(summaryJSON("2026-11-18"), `"correct":534,`, ``, 1), want: "precision_verified.correct missing"},
 		"missing tuned run": {summary: strings.Replace(summaryJSON("2026-11-18"), `"tuned":`, `"other":`, 1), want: "results.gitleaks.tuned missing"},
 		"no markers":        {summary: summaryJSON("2026-11-18"), readme: "# x\n", want: "needs exactly one"},
 		"two markers":       {summary: summaryJSON("2026-11-18"), readme: readme + "<!-- benchmark:start -->\n", want: "needs exactly one"},
@@ -233,7 +253,7 @@ func TestEmptyNotRun(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 	page, _ := os.ReadFile(f.readme)
-	if strings.Contains(string(page), "GitHub secret scanning") || !strings.Contains(string(page), "| TruffleHog (tuned config) |") {
+	if strings.Contains(string(page), "GitHub secret scanning") || !strings.Contains(string(page), "| TruffleHog (tuned) |") {
 		t.Fatalf("README block:\n%s", page)
 	}
 	if code, out := call(f, "-check"); code != 0 {
@@ -275,10 +295,10 @@ func TestSyncShowsTokenHoundBesideBaselines(t *testing.T) {
 	page, _ := os.ReadFile(f.readme)
 	s := string(page)
 	for _, want := range []string{
-		"| TokenHound | 93.15% | 100.00% | 96.45% | 0 | 77 | 416 of 416 |", // the main table is unchanged
-		"| Tool | Precision | Recall | F1 | Keys missed | False alarms | Keys called live correctly | Model | Run date |",
-		"| TokenHound | 93.15% | 100.00% | 96.45% | 0 | 77 | n/a (verified against the benchmark responder) | - | 2026-12-02 |",
-		"| Claude Code 2.1.327 | 80.00% | 40.11% | 53.43% | 627 | 105 | 25.00% | `claude-opus-5-5` | 2026-12-02 |",
+		"| TokenHound | 832 | 0 | 77 | 93.15% |\n", // the main table is unchanged
+		"| Tool | Keys found (of 1,047) | Keys missed | False alarms | Real keys among alerts | Keys called live correctly | Model | Run date |",
+		"| TokenHound | 832 | 0 | 77 | 93.15% | n/a (verified against the benchmark responder) | - | 2026-12-02 |",
+		"| Claude Code 2.1.327 | 420 | 627 | 105 | 80.00% | 25.00% | `claude-opus-5-5` | 2026-12-02 |",
 		"(bench/METHOD.md#coding-agent-baselines)",
 		"[`docs/benchmark/baseline-claude-code.json`](docs/benchmark/baseline-claude-code.json)",
 	} {
@@ -297,7 +317,7 @@ func TestSyncShowsTokenHoundBesideBaselines(t *testing.T) {
 		t.Fatalf("check: exit %d: %s", code, out)
 	}
 	// Editing a baseline number in the README fails the drift check.
-	_ = os.WriteFile(f.readme, []byte(strings.Replace(s, "| 80.00% | 40.11% | 53.43% |", "| 80.00% | 90.11% | 53.43% |", 1)), 0o644)
+	_ = os.WriteFile(f.readme, []byte(strings.Replace(s, "| 420 | 627 | 105 | 80.00% |", "| 920 | 627 | 105 | 80.00% |", 1)), 0o644)
 	if code, out := call(f, "-check"); code != 1 || !strings.Contains(out, "differs") {
 		t.Fatalf("edited baseline row: exit %d: %s", code, out)
 	}
@@ -379,7 +399,7 @@ func TestDefaultSummaryIsTheBenchDirectory(t *testing.T) {
 	}
 	page, _ := os.ReadFile(f.readme)
 	if !strings.Contains(string(page), "[agent leak benchmark](bench/results/2026-12-02/RESULTS.md)") ||
-		!strings.Contains(string(page), "[METHOD.md](bench/METHOD.md)") {
+		!strings.Contains(string(page), "[method](bench/METHOD.md)") {
 		t.Fatalf("links are not relative to the README:\n%s", page)
 	}
 	if strings.Contains(string(page), "https://") {
@@ -421,7 +441,7 @@ func TestNotesForReleaseNotes(t *testing.T) {
 	}
 	got := out.String()
 	for _, want := range []string{
-		"| TokenHound | 93.15% | 100.00% |",
+		"| TokenHound | 832 | 0 | 77 | 93.15% |",
 		"](" + base + "/benchmark/METHOD.md)",
 		"](" + base + "/benchmark/results/2026-12-02/RESULTS.md)",
 	} {
@@ -488,5 +508,79 @@ func TestNotesFromRepositoryResults(t *testing.T) {
 	}
 	if !strings.Contains(out.String(), "| TokenHound |") {
 		t.Errorf("no TokenHound row:\n%s", out.String())
+	}
+}
+
+// renderFor syncs one summary body into a fresh fixture and returns the block.
+func renderFor(t *testing.T, body string) string {
+	t.Helper()
+	f := setup(t)
+	p := filepath.Join(f.dir, "summary.json")
+	_ = os.WriteFile(p, []byte(body), 0o644)
+	if code, out := call(f, "-summary", p); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	page, _ := os.ReadFile(f.readme)
+	s := string(page)
+	return s[strings.Index(s, "<!-- benchmark:start -->"):strings.Index(s, "<!-- benchmark:end -->")]
+}
+
+// TestWhereOthersDoBetterNamesACompetitorThatFindsMore: when a competitor finds
+// more keys than TokenHound, the block says so, from the data.
+func TestWhereOthersDoBetterNamesACompetitorThatFindsMore(t *testing.T) {
+	// gitleaks (both configs) finds 900 keys against TokenHound's 832.
+	body := strings.ReplaceAll(summaryJSON("2026-11-18"), `{"overall":{"tp":678,`, `{"overall":{"tp":900,`)
+	block := renderFor(t, body)
+	for _, want := range []string{
+		"Where others do better: gitleaks finds more keys (900 against TokenHound's 832); TruffleHog raises fewer false alarms",
+		"TokenHound found 832, gitleaks 900 and TruffleHog 352 (tuned config).",
+		"| gitleaks | 900 | 154 | 197 | 80.87% |",
+	} {
+		if !strings.Contains(block, want) {
+			t.Errorf("block lacks %q:\n%s", want, block)
+		}
+	}
+}
+
+// TestWhereOthersDoBetterOmittedWhenNoneIs: no competitor better on any measure,
+// no line.
+func TestWhereOthersDoBetterOmittedWhenNoneIs(t *testing.T) {
+	body := strings.ReplaceAll(summaryJSON("2026-11-18"), `"fp":8,`, `"fp":200,`)
+	body = strings.ReplaceAll(body, `"precision":0.9821`, `"precision":0.6`)
+	block := renderFor(t, body)
+	if strings.Contains(block, "Where others do better") {
+		t.Fatalf("line shown with no better competitor:\n%s", block)
+	}
+}
+
+// TestTunedRowsWhenEveryTunedConfigDiffers: no "found no extra keys" line, and a
+// "(tuned)" row for each competitor.
+func TestTunedRowsWhenEveryTunedConfigDiffers(t *testing.T) {
+	body := strings.Replace(summaryJSON("2026-11-18"), `"tuned":{"overall":{"tp":678,`, `"tuned":{"overall":{"tp":680,`, 1)
+	block := renderFor(t, body)
+	if strings.Contains(block, "found no extra keys") || !strings.Contains(block, "| gitleaks (tuned) | 680 |") || !strings.Contains(block, "| TruffleHog (tuned) |") {
+		t.Fatalf("block:\n%s", block)
+	}
+}
+
+// TestBothTunedEqualDefault: one row per tool and one line naming both.
+func TestBothTunedEqualDefault(t *testing.T) {
+	body := summaryWith("2026-11-18", true)
+	block := renderFor(t, body)
+	if strings.Contains(block, "(tuned)") || !strings.Contains(block, "Each row is a tool at its default config: the tuned gitleaks and TruffleHog configs found no extra keys, so they get no rows of their own.") {
+		t.Fatalf("block:\n%s", block)
+	}
+}
+
+// TestTunedRowFromShownFields: a tuned run that differs only in a field the table
+// does not show (recall precision digits, categories, duplicates) gets no row.
+func TestTunedRowFromShownFields(t *testing.T) {
+	body := summaryWith("2026-11-18", true)
+	// Change only the TruffleHog tuned agent-surface category (not shown).
+	i := strings.LastIndex(body, `"agent-surface":{"tp":175`)
+	body = body[:i] + strings.Replace(body[i:], `"agent-surface":{"tp":175`, `"agent-surface":{"tp":170`, 1)
+	block := renderFor(t, body)
+	if strings.Contains(block, "(tuned)") {
+		t.Fatalf("a tuned row that shows the same cells:\n%s", block)
 	}
 }

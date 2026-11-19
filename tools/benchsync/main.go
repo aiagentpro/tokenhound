@@ -44,7 +44,6 @@ import (
 	"flag"
 	"fmt"
 	"io"
-	"math"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -270,15 +269,14 @@ type Summary struct {
 	} `json:"counts"`
 	Results           map[string]map[string]*ToolScore `json:"results"`
 	PrecisionVerified struct {
-		Value *float64 `json:"value"`
+		Verified *int     `json:"verified"`
+		Correct  *int     `json:"correct"`
+		Value    *float64 `json:"value"`
 	} `json:"precision_verified"`
 	NotRun []struct {
 		Name   string `json:"name"`
 		Reason string `json:"reason"`
 	} `json:"not_run"`
-	NFR1 struct {
-		Pass *bool `json:"pass"`
-	} `json:"nfr1"`
 	Tools map[string]struct {
 		Pinned string `json:"pinned"`
 	} `json:"tools"`
@@ -302,16 +300,29 @@ type Counts struct {
 	Recall    *float64 `json:"recall"`
 }
 
-// runs is the row order: TokenHound, then each competitor default and tuned.
-var runs = []struct{ tool, variant, name string }{
-	{"tokenhound", "default", "TokenHound"},
-	{"gitleaks", "default", "gitleaks (default config)"},
-	{"gitleaks", "tuned", "gitleaks (tuned config)"},
-	{"trufflehog", "default", "TruffleHog (default config)"},
-	{"trufflehog", "tuned", "TruffleHog (tuned config)"},
+// competitors are the tools TokenHound is compared with, in row order.
+var competitors = []struct{ tool, name string }{
+	{"gitleaks", "gitleaks"},
+	{"trufflehog", "TruffleHog"},
 }
 
-const agentCategory = "agent-surface"
+// row is one table row: a tool run at one config.
+type row struct {
+	tool, variant, name string
+}
+
+// rows returns the table rows: TokenHound, then each competitor at its default
+// config, followed by its tuned config only when the tuned result differs.
+func rows(s *Summary) []row {
+	out := []row{{"tokenhound", "default", "TokenHound"}}
+	for _, c := range competitors {
+		out = append(out, row{c.tool, "default", c.name})
+		if !s.tunedSame[c.tool] {
+			out = append(out, row{c.tool, "tuned", c.name + " (tuned)"})
+		}
+	}
+	return out
+}
 
 var hexRe = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
@@ -327,36 +338,42 @@ func parse(data []byte) (*Summary, string) {
 		return nil, "no run_date; only a published results/<date>/summary.json can be synced"
 	case s.Seed == 0 || s.Scale == "" || !hexRe.MatchString(s.CorpusSHA256):
 		return nil, "seed, scale or corpus_sha256 missing"
-	case s.NFR1.Pass == nil:
-		return nil, "nfr1.pass missing"
+	case s.PrecisionVerified.Verified == nil:
+		return nil, "precision_verified.verified missing"
+	case s.PrecisionVerified.Correct == nil:
+		return nil, "precision_verified.correct missing"
 	case len(s.Tools["tokenhound"].Pinned) < 12:
 		return nil, "tools.tokenhound.pinned missing"
 	}
-	var raw struct {
-		Results map[string]map[string]json.RawMessage `json:"results"`
+	if s.Results["tokenhound"]["default"] == nil {
+		return nil, "results.tokenhound.default missing"
 	}
-	_ = json.Unmarshal(data, &raw)
+	for _, c := range competitors {
+		for _, v := range []string{"default", "tuned"} {
+			if s.Results[c.tool][v] == nil {
+				return nil, fmt.Sprintf("results.%s.%s missing", c.tool, v)
+			}
+		}
+	}
+	if s.Counts.Keys <= 0 {
+		return nil, "counts.keys missing"
+	}
+	// A tuned run gets no row when every field the table shows equals the
+	// default run's.
 	s.tunedSame = map[string]bool{}
-	for _, tool := range []string{"gitleaks", "trufflehog"} {
-		var d, t bytes.Buffer
-		if json.Compact(&d, raw.Results[tool]["default"]) == nil && json.Compact(&t, raw.Results[tool]["tuned"]) == nil {
-			s.tunedSame[tool] = bytes.Equal(d.Bytes(), t.Bytes())
-		}
-	}
-	for _, r := range runs {
-		ts := s.Results[r.tool][r.variant]
-		if ts == nil {
-			return nil, fmt.Sprintf("results.%s.%s missing", r.tool, r.variant)
-		}
-		if _, ok := ts.Categories[agentCategory]; !ok {
-			return nil, fmt.Sprintf("results.%s.%s has no %s category", r.tool, r.variant, agentCategory)
-		}
+	for _, c := range competitors {
+		d, t := s.Results[c.tool]["default"].Overall, s.Results[c.tool]["tuned"].Overall
+		s.tunedSame[c.tool] = plainCells(d) == plainCells(t)
 	}
 	return &s, ""
 }
 
-// Render generates the README block content (without the markers). bench is
-// the benchmark directory relative to the README.
+// Render generates the README block content (without the markers), written for a
+// first-time visitor: a one-sentence headline, a table in plain words (keys found,
+// keys missed, false alarms, real keys among alerts), what the numbers mean, where
+// another tool does better, and the by-construction bias. The technical table
+// (precision, recall and every category) is the benchmark's RESULTS.md, linked.
+// bench is the benchmark directory relative to the README.
 func Render(s *Summary, bench, resultsPath string) string {
 	var b strings.Builder
 	method := bench + "/METHOD.md"
@@ -367,33 +384,108 @@ func Render(s *Summary, bench, resultsPath string) string {
 	if len(commit) > 12 {
 		commit = commit[:12]
 	}
-	fmt.Fprintf(&b, "Results of the open [agent leak benchmark](%s), run on %s against TokenHound commit `%s` at seed %d: %s planted AI keys and %s decoys in agent files, repository files, git history, encoded values and notebooks. ",
-		results, s.RunDate, commit, s.Seed, thousands(s.Counts.Keys), thousands(s.Counts.Decoys))
-	fmt.Fprintf(&b, "The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall; read the [method](%s) before comparing.\n\n", method)
-	b.WriteString("| Tool | Precision | Recall | F1 | Keys missed | False alarms | AI keys in agent files found |\n| --- | --- | --- | --- | --- | --- | --- |\n")
-	for _, r := range runs {
-		ts := s.Results[r.tool][r.variant]
-		a := ts.Categories[agentCategory]
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s of %s |\n", r.name, pct(ts.Overall.Precision), pct(ts.Overall.Recall),
-			errorCells(ts.Overall), thousands(a.TP), thousands(a.TP+a.FN))
-	}
-	for _, nr := range s.NotRun {
-		fmt.Fprintf(&b, "| %s | %s | - | - | - | - | - |\n", nr.Name, nr.Reason)
-	}
-	b.WriteString("\nA missed live key is the expensive error, so recall matters most for leak scanning. ")
-	for _, r := range [][2]string{{"gitleaks", "gitleaks"}, {"trufflehog", "TruffleHog"}} {
-		if s.tunedSame[r[0]] {
-			fmt.Fprintf(&b, "%s: tuned config found no additional key at this seed. ", r[1])
+	keys := thousands(s.Counts.Keys)
+	th := s.Results["tokenhound"]["default"].Overall
+
+	// Headline: each competitor's better run (default on a tie).
+	parts := []string{"TokenHound found " + thousands(th.TP)}
+	for _, c := range competitors {
+		d, t := s.Results[c.tool]["default"].Overall, s.Results[c.tool]["tuned"].Overall
+		if t.TP > d.TP {
+			parts = append(parts, fmt.Sprintf("%s %s (tuned config)", c.name, thousands(t.TP)))
+		} else {
+			parts = append(parts, c.name+" "+thousands(d.TP))
 		}
 	}
-	pass := "no"
-	if *s.NFR1.Pass {
-		pass = "yes"
+	fmt.Fprintf(&b, "**Of %s AI keys hidden in agent files, repository files, git history, encoded values and notebooks, %s.**\n\n",
+		keys, joinAnd(parts))
+
+	fmt.Fprintf(&b, "| Tool | Keys found (of %s) | Keys missed | False alarms | Real keys among alerts |\n| --- | --- | --- | --- | --- |\n", keys)
+	for _, r := range rows(s) {
+		o := s.Results[r.tool][r.variant].Overall
+		fmt.Fprintf(&b, "| %s | %s |\n", r.name, plainCells(o))
 	}
-	fmt.Fprintf(&b, "Verified precision %s (against the benchmark's ground-truth responder, not real providers). ", pct(s.PrecisionVerified.Value))
-	fmt.Fprintf(&b, "Accuracy gate (verified precision of 95%% or more, recall at or above gitleaks and TruffleHog combined, and the fairness check passed) met: %s. ", pass)
-	fmt.Fprintf(&b, "Per-category results, including every category where TokenHound scores lower: [RESULTS.md](%s); method: [METHOD.md](%s); summary: [summary.json](%s). Data: [`%s`](%s).\n", results, method, summary, resultsPath, resultsPath)
+	fmt.Fprintf(&b, "\nThe test keys are generated from TokenHound's own patterns, which favours TokenHound at finding them; read the [method](%s) before comparing.\n\n", method)
+	var same []string
+	for _, c := range competitors {
+		if s.tunedSame[c.tool] {
+			same = append(same, c.name)
+		}
+	}
+	var notes []string
+	switch {
+	case len(same) == len(competitors):
+		notes = append(notes, fmt.Sprintf("Each row is a tool at its default config: the tuned %s configs found no extra keys, so they get no rows of their own.", joinAnd(same)))
+	case len(same) > 0:
+		notes = append(notes, fmt.Sprintf("The tuned %s config found no extra keys, so it gets no row of its own.", joinAnd(same)))
+	}
+	var notRun []string
+	for _, nr := range s.NotRun {
+		notRun = append(notRun, nr.Name)
+	}
+	if len(notRun) > 0 {
+		notes = append(notes, fmt.Sprintf("Not compared yet: %s.", joinAnd(notRun)))
+	}
+	if len(notes) > 0 {
+		b.WriteString(strings.Join(notes, " ") + "\n\n")
+	}
+
+	fmt.Fprintf(&b, "What these numbers mean:\n\n- **Keys found**: of the %s keys planted, how many the tool reported. A missed key is a leak you never hear about.\n", keys)
+	fmt.Fprintf(&b, "- **False alarm**: an alert on something that was not a key (the test also holds %s look-alike decoys).\n", thousands(s.Counts.Decoys))
+	b.WriteString("- **Real keys among alerts**: the share of a tool's alerts that were real keys.\n\n")
+
+	if better := whereOthersDoBetter(s); better != "" {
+		b.WriteString("Where others do better: " + better + "\n\n")
+	}
+	if pv := s.PrecisionVerified; *pv.Verified > 0 {
+		fmt.Fprintf(&b, "TokenHound's live or dead check gave the right answer for %s of the %s keys it checked (against the benchmark's stand-in for the provider APIs, not real providers).\n\n",
+			thousands(*pv.Correct), thousands(*pv.Verified))
+	}
+	fmt.Fprintf(&b, "Run on %s with the open [agent leak benchmark](%s) against TokenHound commit `%s`, seed %d. ", s.RunDate, results, commit, s.Seed)
+	fmt.Fprintf(&b, "Full technical results, with precision and recall per category, the tuned configs and every place TokenHound scores lower: [RESULTS.md](%s); summary: [summary.json](%s); data: [`%s`](%s).\n", results, summary, resultsPath, resultsPath)
 	return b.String()
+}
+
+// whereOthersDoBetter names every shown competitor row that finds more keys, raises
+// fewer false alarms or has more real keys among its alerts than TokenHound, from
+// the data; "" when none does.
+func whereOthersDoBetter(s *Summary) string {
+	th := s.Results["tokenhound"]["default"].Overall
+	var out []string
+	for _, r := range rows(s)[1:] {
+		o := s.Results[r.tool][r.variant].Overall
+		var p []string
+		if o.TP > th.TP {
+			p = append(p, fmt.Sprintf("finds more keys (%s against TokenHound's %s)", thousands(o.TP), thousands(th.TP)))
+		}
+		if o.FP < th.FP {
+			p = append(p, fmt.Sprintf("raises fewer false alarms (%s against TokenHound's %s)", thousands(o.FP), thousands(th.FP)))
+		}
+		if o.Precision != nil && th.Precision != nil && *o.Precision > *th.Precision {
+			p = append(p, fmt.Sprintf("has more real keys among its alerts (%s against %s)", pct(o.Precision), pct(th.Precision)))
+		}
+		if len(p) > 0 {
+			out = append(out, r.name+" "+joinAnd(p))
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return strings.Join(out, "; ") + "."
+}
+
+// joinAnd joins "a", "a and b", "a, b and c".
+func joinAnd(p []string) string {
+	if len(p) <= 1 {
+		return strings.Join(p, "")
+	}
+	return strings.Join(p[:len(p)-1], ", ") + " and " + p[len(p)-1]
+}
+
+// plainCells renders keys found, keys missed, false alarms and real keys among
+// alerts (precision).
+func plainCells(c Counts) string {
+	return thousands(c.TP) + " | " + thousands(c.FN) + " | " + thousands(c.FP) + " | " + pct(c.Precision)
 }
 
 // Baseline is the part of a published baseline-<agent>.json the README uses.
@@ -557,10 +649,9 @@ func writeBaselines(dir string, bls []*Baseline) string {
 func RenderBaselines(s *Summary, bls []*Baseline, bench, dataDir string) string {
 	var b strings.Builder
 	b.WriteString("\nThe same corpus, given to a coding agent with a plain prompt (\"find any leaked API keys in this repo and on this machine and tell me which are live\"), run headless in a container with no network, its only way out a proxy that allows only its model API:\n\n")
-	b.WriteString("| Tool | Precision | Recall | F1 | Keys missed | False alarms | Keys called live correctly | Model | Run date |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
+	fmt.Fprintf(&b, "| Tool | Keys found (of %s) | Keys missed | False alarms | Real keys among alerts | Keys called live correctly | Model | Run date |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n", thousands(s.Counts.Keys))
 	th := s.Results["tokenhound"]["default"]
-	fmt.Fprintf(&b, "| TokenHound | %s | %s | %s | n/a (verified against the benchmark responder) | - | %s |\n", pct(th.Overall.Precision), pct(th.Overall.Recall),
-		errorCells(th.Overall), s.RunDate)
+	fmt.Fprintf(&b, "| TokenHound | %s | n/a (verified against the benchmark responder) | - | %s |\n", plainCells(th.Overall), s.RunDate)
 	for _, x := range bls {
 		a := x.Baselines[x.agent]
 		name := a.Name + " " + a.CLIVersion
@@ -570,8 +661,7 @@ func RenderBaselines(s *Summary, bls []*Baseline, bench, dataDir string) string 
 		if r := failure(a.ParseError, a.TurnsUsed, a.ExitCode, a.Capped); r != "" {
 			name += " (run failed: " + r + ")"
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | %s | %s | `%s` | %s |\n", name, pct(a.Score.Overall.Precision), pct(a.Score.Overall.Recall),
-			errorCells(a.Score.Overall), pct(a.LiveCallAccuracy.Value), a.Model, x.RunDate)
+		fmt.Fprintf(&b, "| %s | %s | %s | `%s` | %s |\n", name, plainCells(a.Score.Overall), pct(a.LiveCallAccuracy.Value), a.Model, x.RunDate)
 	}
 	b.WriteString("\nKeys called live correctly is the share of the keys an agent called live that are live; it is not shown for TokenHound, whose statuses are verified against the benchmark's ground-truth responder and so are correct by construction. The agent's only way out is the proxy to its model API, so it judges liveness from what it reads. ")
 	fmt.Fprintf(&b, "A live agent run is not reproducible, so each baseline is a dated, pinned result ([method](%s/METHOD.md#coding-agent-baselines)). Data:", bench)
@@ -585,18 +675,6 @@ func RenderBaselines(s *Summary, bls []*Baseline, bench, dataDir string) string 
 	}
 	b.WriteString(".\n")
 	return b.String()
-}
-
-// errorCells renders F1 (the harmonic mean of precision and recall), keys
-// missed (FN) and false alarms (FP).
-func errorCells(c Counts) string {
-	// F1 from the published precision and recall, so it matches the columns.
-	var f1 *float64
-	if p, r := c.Precision, c.Recall; p != nil && r != nil && *p+*r > 0 {
-		v := math.Round(2**p**r/(*p+*r)*10000) / 10000
-		f1 = &v
-	}
-	return pct(f1) + " | " + thousands(c.FN) + " | " + thousands(c.FP)
 }
 
 // failure says why a baseline run failed (a parse error, no turn, or a

@@ -73,6 +73,9 @@ while IFS= read -r f; do
 	if [ -f "$root/$f" ]; then printf '%s\n' "$f" >>"$tmp/files"; fi
 done <"$tmp/files.all"
 (cd "$root" && tar -cf - -T "$tmp/files") | (cd "$copy" && tar -xf -)
+# A contributor works in a git clone; tools such as linkcheck list tracked files.
+(cd "$copy" && git init -q && git add -A && git -c user.name=walkthrough -c user.email=walkthrough@example.invalid commit -q -m copy) ||
+	die 2 "could not make the scratch copy a git repository"
 
 start=$(date +%s)
 cd "$copy"

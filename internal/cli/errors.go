@@ -3,12 +3,18 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"path/filepath"
 	"strconv"
 	"strings"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
+
+// quotePath is a path as messages show it: with forward slashes, so a Windows path
+// reads "C:/Users/me/r.json" and not strconv.Quote's "C:\\Users\\me\\r.json", then
+// quoted so a control character in the name never reaches the terminal raw.
+func quotePath(p string) string { return strconv.Quote(filepath.ToSlash(p)) }
 
 // usageError is a command line mistake: printed as one line plus the correct form,
 // exit 2. Its message is built only from fixed TokenHound text and the user's own

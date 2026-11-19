@@ -115,9 +115,9 @@ oneline() { tr '\r\n' '  ' <"$1" | cut -c1-240; }
 
 sha256() {
 	if command -v sha256sum >/dev/null 2>&1; then
-		sha256sum "$1" | awk '{ print tolower($1) }'
+		sha256sum <"$1" | awk '{ print tolower($1) }'
 	else
-		shasum -a 256 "$1" | awk '{ print tolower($1) }'
+		shasum -a 256 <"$1" | awk '{ print tolower($1) }'
 	fi
 }
 

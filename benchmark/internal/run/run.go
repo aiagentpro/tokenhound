@@ -269,10 +269,32 @@ type spec struct {
 	args  []string
 }
 
-// gitEnv lets git read the read-only corpus repo whatever its owner uid.
-var gitEnv = []string{"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*"}
+// GitconfigFile is a git config under the build directory that marks every
+// directory safe, so git in a container reads the read-only corpus repo whatever
+// its owner uid (on Linux runners the bind-mounted files keep the host uid).
+const GitconfigFile = "bench.gitconfig"
+
+const gitconfigBody = "[safe]\n\tdirectory = *\n"
+
+// gitEnv lets git read the read-only corpus repo whatever its owner uid. The
+// GIT_CONFIG_COUNT form reaches gitleaks' and TruffleHog's git; TokenHound passes
+// only GIT_CONFIG_GLOBAL to git (internal/gitx envAllow), so the same setting also
+// comes from GitconfigFile through GIT_CONFIG_GLOBAL.
+var gitEnv = []string{
+	"GIT_CONFIG_COUNT=1", "GIT_CONFIG_KEY_0=safe.directory", "GIT_CONFIG_VALUE_0=*",
+	"GIT_CONFIG_GLOBAL=" + ScanRoot(GitconfigFile),
+}
+
+// writeGitconfig writes GitconfigFile under the build directory, before the
+// read-only mount.
+func (r *Runner) writeGitconfig() error {
+	return os.WriteFile(filepath.Join(r.Work, GitconfigFile), []byte(gitconfigBody), 0o644)
+}
 
 func (r *Runner) docker(ctx context.Context, s spec, stdout, stderr io.Writer) (int, error) {
+	if err := r.writeGitconfig(); err != nil {
+		return 0, &ToolError{Tool: s.tool, Msg: "cannot write " + GitconfigFile + ": " + err.Error()}
+	}
 	args := []string{"run", "--rm", "--network", "none", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"}
 	host := r.Work
 	if runtime.GOOS == "windows" {

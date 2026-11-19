@@ -344,11 +344,21 @@ func (p *Pattern) isNearMissPrefix(v []byte) bool {
 	return false
 }
 
+// versionRE matches a semantic version with an optional v, pre-release and build
+// metadata (v1.2.3, 1.0.0-rc.1, v0.3.1-0.20261119130823-c753058aceb8, the Go
+// pseudo-version, 0.3.1-snapshot+c753058). No provider key has this shape.
+var versionRE = regexp.MustCompile(`^v?(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$`)
+
+// isVersion reports whether v is exactly a semantic version. It is a false positive
+// whenever the name holds a credential word, such as a product called tokenhound in
+// an SBOM's CPE string (cpe:2.3:a:aiagentpro:tokenhound:v0.3.1-0.2026...).
+func isVersion(v []byte) bool { return versionRE.Match(v) }
+
 // skipGeneric reports whether a generic value that overlaps no provider match is
-// still not a generic finding: a hex digest or an id UUID by its name, a truncated
-// provider key shape, or the encoding of a provider key.
+// still not a generic finding: a hex digest or an id UUID by its name, a semantic
+// version, a truncated provider key shape, or the encoding of a provider key.
 func (p *Pattern) skipGeneric(name, v []byte) bool {
-	return isHexDigest(name, v) || isIDUUID(name, v) || p.isNearMissPrefix(v) || p.decodesToProvider(v)
+	return isHexDigest(name, v) || isIDUUID(name, v) || isVersion(v) || p.isNearMissPrefix(v) || p.decodesToProvider(v)
 }
 
 // decodesToProvider reports whether a generic value is base64 (standard or URL-safe,

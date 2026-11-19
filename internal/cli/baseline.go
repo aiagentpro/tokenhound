@@ -6,7 +6,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strconv"
 
 	"github.com/spf13/cobra"
 
@@ -77,7 +76,7 @@ func (a *app) runBaseline(cmd *cobra.Command, path string) error {
 		return err
 	}
 	if err := os.MkdirAll(filepath.Dir(a.baselinePath), 0o755); err != nil {
-		return &fatalError{msg: "could not create directory " + strconv.Quote(filepath.ToSlash(filepath.Dir(a.baselinePath)))}
+		return &fatalError{msg: "could not create directory " + quotePath(filepath.Dir(a.baselinePath))}
 	}
 	if err := writePrivate(a.baselinePath, buf.Bytes()); err != nil {
 		return err

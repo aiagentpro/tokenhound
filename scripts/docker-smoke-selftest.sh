@@ -50,7 +50,7 @@ set -e
 
 # context
 sha() {
-	if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | awk '{ print $1 }'; else shasum -a 256 "$1" | awk '{ print $1 }'; fi
+	if command -v sha256sum >/dev/null 2>&1; then sha256sum <"$1" | awk '{ print $1 }'; else shasum -a 256 <"$1" | awk '{ print $1 }'; fi
 }
 arch_dir="$tmp/archives"
 mkdir -p "$arch_dir"

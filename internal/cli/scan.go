@@ -6,7 +6,6 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
-	"strconv"
 
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
@@ -257,13 +256,13 @@ func (a *app) scanOnly(cmd *cobra.Command, opts tokenhound.Options, path string)
 	case errors.Is(err, tokenhound.ErrInvalidSource) && path == "":
 		return nil, &fatalError{msg: "this machine's agent surfaces cannot be scanned (is the home directory set?)"}
 	case errors.Is(err, tokenhound.ErrInvalidSource):
-		return nil, usageErrorf("path %q cannot be scanned", path)
+		return nil, usageErrorf("path %s cannot be scanned", quotePath(path))
 	case errors.Is(err, tokenhound.ErrRegistry):
 		return nil, &fatalError{msg: "embedded registry failed to load"}
 	case err != nil && path == "":
 		return nil, &fatalError{msg: "scan of this machine's agent surfaces failed"}
 	case err != nil || rep == nil:
-		return nil, &fatalError{msg: "scan of " + strconv.Quote(path) + " failed"}
+		return nil, &fatalError{msg: "scan of " + quotePath(path) + " failed"}
 	}
 	a.log.Debug("scan finished",
 		slog.Int("findings", len(rep.Findings)),
@@ -315,7 +314,7 @@ func (a *app) writeReport(rep *tokenhound.Report) error {
 		}
 	default:
 		if err := os.MkdirAll(out, 0o755); err != nil {
-			return &fatalError{msg: "could not create directory " + strconv.Quote(out)}
+			return &fatalError{msg: "could not create directory " + quotePath(out)}
 		}
 		for _, f := range a.formats {
 			info, ok := formatInfo(f)
@@ -388,7 +387,7 @@ func (a *app) writeFile(path, format string, rep *tokenhound.Report, opts report
 
 // writePrivate writes data to path with mode 0600.
 func writePrivate(path string, data []byte) error {
-	fail := &fatalError{msg: "could not write " + strconv.Quote(filepath.ToSlash(path))}
+	fail := &fatalError{msg: "could not write " + quotePath(path)}
 	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
 	if err != nil {
 		return fail

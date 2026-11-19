@@ -144,6 +144,7 @@ Then run the whole suite:
 
 ```sh
 make registry-test
+make readme-gen launch-render
 go test ./...
 ```
 
@@ -154,7 +155,8 @@ Schema and loader errors are printed as `file:line: field: message`, for example
 Fix the line it names and run `make registry-test` again.
 
 **7. Open the pull request.** Commit the two YAML files, the fixture template,
-`registry/snapshot.yaml` and the rewritten goldens (`git status` lists them), with a
+`registry/snapshot.yaml`, `README.md` and `docs/launch/` (`make readme-gen launch-render`
+adds the provider to the README providers table and the provider counts) and the rewritten goldens (`git status` lists them), with a
 message like `feat: add the Acme AI provider [TH-<epic>.<story>]`. CI fails if a
 provider has no golden section. Run `make ci` once before you push. Registry pull
 requests are reviewed by the registry reviewers in [CODEOWNERS](.github/CODEOWNERS)

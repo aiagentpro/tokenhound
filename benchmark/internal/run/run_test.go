@@ -209,3 +209,29 @@ func TestRunFailsWithoutTunedConfig(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// TestGitReadsTheCorpusRepoOfAnyOwner: on Linux runners the bind-mounted corpus
+// keeps the host uid, so git in the container refuses it unless safe.directory is
+// set. TokenHound passes only GIT_CONFIG_GLOBAL to git, so every run gets a global
+// config file under the build directory that marks every directory safe (the first
+// GitHub CI run failed with "not a git repository: /work/corpus/repo").
+func TestGitReadsTheCorpusRepoOfAnyOwner(t *testing.T) {
+	docker, logf := fakeDocker(t)
+	r := runner(t, docker)
+	out := t.TempDir()
+	for _, tool := range lock.Tools {
+		if err := r.Tool(context.Background(), tool, truth.TargetRepo, "corpus/"+truth.TargetRepo, out); err != nil {
+			t.Fatal(err)
+		}
+	}
+	data, _ := os.ReadFile(logf)
+	for _, l := range strings.Split(strings.TrimSpace(string(data)), "\n") {
+		if !strings.Contains(l, "-e GIT_CONFIG_GLOBAL=/work/"+GitconfigFile) {
+			t.Errorf("run without GIT_CONFIG_GLOBAL: %s", l)
+		}
+	}
+	cfg, err := os.ReadFile(filepath.Join(r.Work, GitconfigFile))
+	if err != nil || string(cfg) != "[safe]\n\tdirectory = *\n" {
+		t.Fatalf("%s = %q, %v", GitconfigFile, cfg, err)
+	}
+}

@@ -38,6 +38,7 @@
 package main
 
 import (
+	"bytes"
 	"flag"
 	"fmt"
 	"io"
@@ -130,6 +131,13 @@ func generate(root string, check bool, stdout io.Writer) (int, []string) {
 	if msg != "" {
 		return 2, []string{readmeFile + ": " + msg}
 	}
+	verified, _ := splitProviders(in.Reg)
+	if fixed := fixProviderCounts(out, len(verified)); !bytes.Equal(fixed, out) {
+		out = fixed
+		if !check {
+			changed = append(changed, "provider count")
+		}
+	}
 	if !check {
 		if len(changed) == 0 {
 			_, _ = fmt.Fprintln(stdout, "readmegen: README.md is up to date")
@@ -152,7 +160,6 @@ func generate(root string, check bool, stdout io.Writer) (int, []string) {
 	}
 	errs = append(errs, checkClaims(string(page), string(policy))...)
 	errs = append(errs, checkHookClaims(string(page))...)
-	verified, _ := splitProviders(in.Reg)
 	errs = append(errs, checkProviderCounts(string(page), len(verified))...)
 	files, msg := leakFiles(root, readmeFile, page)
 	if msg != "" {

@@ -42,6 +42,14 @@ with Story 5.16; the rule protects them from the first one):
       `goreleaser snapshot`, `npm packages`, `PyPI wheels`, `container image`,
       `reproducible build (compare)`) and the CodeQL jobs `analyze (go)`,
       `analyze (javascript-typescript)` and `analyze (python)`.
+- [ ] On `main` only, also require the `release-gates` check (workflow
+      `Release gates`, `.github/workflows/release-gates.yml`). It runs every v1.0
+      gate on release-please pull requests and fails naming the gate, the measured
+      value and the threshold; on every other pull request its jobs are skipped,
+      which counts as passing. Keep "Require branches to be up to date before
+      merging" enabled on `main`, so the gates ran on the exact commit that merges. With it required, a release PR cannot be merged, and
+      so no release tag can be created, while a gate fails or is pending
+      (`docs/releasing.md`, Release gates).
 - [ ] Block force pushes and deletions.
 - [ ] Tag ruleset for the pattern `v*` (Rulesets, New tag ruleset): block updates
       and deletions, so a release tag is never moved. If you also restrict creation,

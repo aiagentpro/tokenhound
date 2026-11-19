@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "tokenhound": {
-    "commit": "feecd1927feb6a7346d19b01622792bee3c7beeb",
+    "commit": "b6aa45ed4bc92828bc50021121dc9b90caaee7fb",
     "runner_image": "cgr.dev/chainguard/git@sha256:026a22f984cfdab8d9863d5e9c19d7a943f670cb56e0635b843e43edef428bcb"
   },
   "gitleaks": {

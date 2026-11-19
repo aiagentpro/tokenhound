@@ -83,25 +83,44 @@ a trailing `.` or `~x`). A generic value that is the base64 or percent-encoding 
 text a provider pattern matches is not a generic finding: the provider finding
 comes from the decoded content instead.
 
-Three more shape rules drop values that are not credentials. They apply only to a
-generic value that overlaps no provider match, so a provider detector still finds
-its keys whatever their shape (for example a 32-hex Azure OpenAI key in Azure
-keyword context, or a provider whose keys are UUIDs), and the generic detector is
-still listed in `also_matched_by` when it overlaps one:
+Three precision rules drop shapes that are far more often a digest, an id or a
+mistyped provider key than a credential. Each is a trade-off, so each is narrow:
+it only applies to a generic value that overlaps no provider match, so a provider
+detector still finds its keys whatever their shape (a 32-hex Azure OpenAI key in
+Azure keyword context, for example), and the generic detector is still listed in
+`also_matched_by` when it overlaps one. The identifier is the name the value is
+assigned to, split into words at `_`, `.`, `-` and lower-to-upper case changes
+(`tokenSha256` is `token`, `sha256`), compared in any case.
 
-| Rule | A generic value is not a finding when it is |
+| Rule | A generic value is not a finding when |
 |---|---|
-| UUID | exactly `8-4-4-4-12` hex digits separated by `-`, in any case |
-| hex digest | only hex digits (any case) and exactly 32, 40, 56, 64, 96 or 128 long: the md5, sha1, sha224, sha256, sha384 and sha512 lengths |
-| near-miss prefix | starts with a registry key `prefix` (for example `sk-`, `gsk_`, `pcsk_`) and no pattern of any provider declaring that prefix matches it |
+| hex digest | it is only hex digits (any case) and 56, 96 or 128 long (sha224, sha384, sha512), whatever the name; or 32, 40 or 64 long (md5, sha1, sha256) and a word of the identifier is `sha`, `md5`, `hash`, `digest`, `checksum`, `integrity`, `etag` or `commit`, alone or followed by digits, `s`, `es` or `sum` (`token_sha256`, `secret_md5sum`) |
+| id UUID | it is exactly `8-4-4-4-12` hex digits separated by `-`, in any case, and a word of the identifier is `id`, `uuid` or `guid`, or ends in `uuid` or `guid` (`token_id`, `tokenId`, `secretUuid`) |
+| truncated provider key | it starts with the `prefix` of a registry pattern, is shorter than that pattern's shortest match, and every byte after the prefix is in the pattern's first character class after the prefix (both derived from the pattern's regex) |
 
-The near-miss rule reads the prefixes from the loaded registry, so a new provider
-with a `prefix` extends it with no code change. A value like `sk-ant-...` that
-starts with `sk-` but fails every OpenAI, DeepSeek and Stability pattern is a
-mistyped, truncated or made-up key shape, not an unknown credential. Hex values of
-other lengths, and values that contain a prefix later on, are still checked by the
-entropy rules above. The rules are general shape rules; none is derived from a test
-or benchmark corpus.
+The truncated-key rule reads the prefixes and regexes from the loaded registry, so
+a new provider with a `prefix` extends it with no code change. For example
+`gsk_` followed by 30 letters and digits is a cut-short Groq key (Groq keys have
+52), and `sk-ant-api03-` followed by 40 such characters is a cut-short Anthropic
+key. A pattern whose body after the prefix does not start with a character class
+(`lsv2_(?:pt|sk)_...`) takes no part.
+
+Shapes deliberately still flagged, because real secrets use them:
+
+- hex of 32, 40 or 64 characters under a name with no hash word, such as
+  `JWT_SECRET`, `SESSION_SECRET`, `SHARED_SECRET` or `DD_API_KEY`, and hex of any
+  other length;
+- UUIDs under a name with no id word, such as `PINECONE_API_KEY` or
+  `HEROKU_API_KEY`;
+- values that share a registry prefix but have bytes outside that pattern's
+  character class after it, or are long enough: Stripe `sk_live_` and `sk_test_`
+  keys (the `_` after `live` is not hex, so the ElevenLabs `sk_` rule does not
+  apply), Claude Code `sk-ant-oat01-` OAuth tokens, OpenAI `sk-None-` keys, proxy
+  `sk-` keys with `-` or `_` in the body, and a `gsk_` value holding `-`;
+- values that contain a prefix later on.
+
+The rules are general shape rules; none is derived from a test or benchmark
+corpus.
 
 ## Confidence rule table
 

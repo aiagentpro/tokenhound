@@ -508,11 +508,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   data: errors the SDK builds itself (an unknown method, a malformed request, an
   unknown prompt or resource) used to echo the method name or a parameter.
 - Generic false positive rules (Story 4.21): the generic entropy detector no longer
-  reports a value that is a UUID, a bare hex digest of a standard length (md5, sha1,
-  sha224, sha256, sha384, sha512) or a near-miss of a registry key prefix that fails
-  every pattern of the providers declaring that prefix. Provider detectors are
-  unchanged, so provider keys of those shapes are still found. See
-  `docs/detection.md`.
+  reports bare hex of a sha224, sha384 or sha512 length, bare hex of an md5, sha1 or
+  sha256 length assigned to a name with a hash word (`token_sha256`), a UUID
+  assigned to a name with an id word (`token_id`), or a cut-short provider key: a
+  value starting with a registry prefix, shorter than that pattern allows, with only
+  the pattern's own characters after the prefix. Session, JWT and Datadog hex
+  secrets, UUID API keys and other keys that only share a prefix (Stripe `sk_live_`,
+  `sk-ant-oat01-`, `sk-None-`, proxy `sk-` keys) are still found. Provider detectors
+  are unchanged. See `docs/detection.md`.
 
 ### Changed
 

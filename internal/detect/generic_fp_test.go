@@ -7,8 +7,9 @@ import (
 	"crypto/sha256"
 	"crypto/sha512"
 	"encoding/hex"
-	"fmt"
 	"math/rand/v2"
+	"regexp/syntax"
+	"slices"
 	"strings"
 	"testing"
 
@@ -78,71 +79,185 @@ func TestIsUUID(t *testing.T) {
 	}
 }
 
-func TestIsHexDigest(t *testing.T) {
-	for name, d := range digests() {
-		if !isHexDigest([]byte(d)) || !isHexDigest([]byte(strings.ToUpper(d))) {
-			t.Errorf("%s digest not recognised", name)
+func TestIdentifierWords(t *testing.T) {
+	if got := identWords([]byte("api_tokenSha256.v2-X")); !slices.Equal(got, []string{"api", "token", "sha256", "v2", "x"}) {
+		t.Errorf("identWords = %q", got)
+	}
+	for name, want := range map[string]bool{
+		"token_sha256": true, "TOKEN_SHA": true, "tokenChecksum": true, "secret_md5sum": true, "api_token_hashes": true,
+		"etag_token": true, "commit_secret": true, "token_integrity": true, "token_digest": true,
+		"SHARED_SECRET": false, "JWT_SECRET": false, "SESSION_SECRET": false, "DD_API_KEY": false, "token_shadow": false,
+	} {
+		if got := namesHash([]byte(name)); got != want {
+			t.Errorf("namesHash(%s) = %v, want %v", name, got, want)
 		}
 	}
-	for _, n := range []int{20, 31, 33, 48, 63, 65, 127, 129} {
-		if v := randFrom(uint64(n), "0123456789abcdef", n); isHexDigest([]byte(v)) {
-			t.Errorf("%d hex chars recognised as a digest", n)
+	for name, want := range map[string]bool{
+		"token_id": true, "tokenId": true, "TOKEN_ID": true, "secretUuid": true, "api_key_guid": true, "clientuuid_token": true,
+		"PINECONE_API_KEY": false, "HEROKU_API_KEY": false, "token_idle": false, "paid_token": false,
+	} {
+		if got := namesID([]byte(name)); got != want {
+			t.Errorf("namesID(%s) = %v, want %v", name, got, want)
 		}
-	}
-	if v := randFrom(9, "0123456789abcdef", 63) + "g"; isHexDigest([]byte(v)) {
-		t.Error("non-hex 64 char value recognised as a digest")
 	}
 }
 
-// TestGenericSkipsFalsePositiveShapes covers the Story 4.21 matrix rows for the
-// generic detector: UUIDs, bare hex digests and near-miss provider prefixes give no
-// finding; an ordinary generic secret still does.
-func TestGenericSkipsFalsePositiveShapes(t *testing.T) {
-	reg := defaultRegistry(t)
-	type tc struct{ name, text, value string }
-	var none []tc
-	for i, upper := range []bool{false, true} {
-		v := uuidShape(uint64(10+i), upper)
-		none = append(none, tc{fmt.Sprintf("uuid upper=%v", upper), `api_key = "` + v + `"`, v})
-	}
-	mixed := uuidShape(12, false)
-	mixed = strings.ToUpper(mixed[:13]) + mixed[13:]
-	none = append(none, tc{"uuid mixed case", "client_secret: " + mixed, mixed})
+func TestIsHexDigest(t *testing.T) {
 	for name, d := range digests() {
-		none = append(none, tc{"hex " + name, "token = " + d, d}, tc{"hex upper " + name, "TOKEN=" + strings.ToUpper(d), strings.ToUpper(d)})
+		always := len(d) == 56 || len(d) == 96 || len(d) == 128
+		for _, v := range []string{d, strings.ToUpper(d)} {
+			if got := isHexDigest([]byte("api_token"), []byte(v)); got != always {
+				t.Errorf("%s under api_token: skipped %v, want %v", name, got, always)
+			}
+			if !isHexDigest([]byte("token_sha"), []byte(v)) {
+				t.Errorf("%s under token_sha not skipped", name)
+			}
+		}
 	}
-	body := randFrom(30, alnum, 40)
-	for _, pre := range []string{"sk-", "gsk_", "sk-ant-", "sk-proj-", "hf_", "pcsk_", "xai-"} {
-		v := pre + body
-		none = append(none, tc{"near miss " + pre, "api_token=" + v, v})
+	for _, n := range []int{20, 31, 33, 48, 63, 65, 127, 129} {
+		if v := randFrom(uint64(n), "0123456789abcdef", n); isHexDigest([]byte("token_hash"), []byte(v)) {
+			t.Errorf("%d hex chars recognised as a digest", n)
+		}
 	}
-	for _, c := range none {
-		t.Run(c.name, func(t *testing.T) {
-			acceptedByGeneric(t, c.text, c.value)
-			if got := detectOne(t, newDetector(t, reg), chunk("c.env", c.text+"\n")); len(got) != 0 {
-				t.Errorf("%d candidates (%s), want none", len(got), got[0].Finding.Detector)
+	if v := randFrom(9, "0123456789abcdef", 55) + "g"; isHexDigest([]byte("token_hash"), []byte(v)) {
+		t.Error("non-hex 56 char value recognised as a digest")
+	}
+}
+
+func TestPrefixShape(t *testing.T) {
+	for _, tc := range []struct {
+		regex, prefix string
+		min           int
+		class         bool
+	}{
+		{`\bsk-proj-[A-Za-z0-9_-]{20,200}T3BlbkFJ[A-Za-z0-9_-]{20,200}`, "sk-proj-", 56, true},
+		{`\bgsk_[A-Za-z0-9]{52}\b`, "gsk_", 56, true},
+		{`\bsk-ant-api03-[A-Za-z0-9_-]{93}AA`, "sk-ant-api03-", 108, true},
+		{`\blsv2_(?:pt|sk)_[a-f0-9]{32}_[a-f0-9]{10}\b`, "lsv2_", 0, false},
+		{`\bsk-ant-api03-[A-Za-z0-9_-]{93}AA`, "sk-", 0, false},
+	} {
+		tree, err := syntax.Parse(tc.regex, syntax.Perl)
+		if err != nil {
+			t.Fatal(err)
+		}
+		class := bodyClass(tree, tc.prefix)
+		if (class != nil) != tc.class || tc.class && minLen(tree) != tc.min {
+			t.Errorf("%s: class %v min %d", tc.regex, class, minLen(tree))
+		}
+	}
+}
+
+// TestNearMissPrefix: only a truncated, in-class body after a pattern's own prefix
+// is a near miss.
+func TestNearMissPrefix(t *testing.T) {
+	reg := defaultRegistry(t)
+	d := newDetector(t, reg)
+	for _, id := range []string{"groq", "openai", "anthropic", "xai"} {
+		key, err := keygen.Key(reg, id, 40)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if d.isNearMissPrefix([]byte(key)) {
+			t.Errorf("full %s key is a near miss", id)
+		}
+		if !d.isNearMissPrefix([]byte(key[:len(key)-8])) {
+			t.Errorf("%s key cut short is not a near miss", id)
+		}
+	}
+	for _, v := range []string{"gsk_", "sk_live_" + randFrom(42, alnum, 24), "gsk_" + randFrom(43, alnum, 10) + "-" + randFrom(44, alnum, 10), randFrom(41, alnum, 30)} {
+		if d.isNearMissPrefix([]byte(v)) {
+			t.Errorf("%q is a near miss", v)
+		}
+	}
+}
+
+// urlSafe returns n seeded URL-safe characters holding at least one - and one _.
+func urlSafe(seed uint64, n int) string {
+	v := randFrom(seed, alnum+"-_", n-2)
+	return v[:n/3] + "-" + v[n/3:2*n/3] + "_" + v[2*n/3:]
+}
+
+func hexN(seed uint64, n int) string { return randFrom(seed, "0123456789abcdef", n) }
+
+// TestGenericFalsePositiveRules covers the Story 4.21 recall-first rules: realistic
+// secrets that share a shape with digests, ids or provider prefixes keep their
+// generic finding; digests by name or length, id UUIDs and truncated provider key
+// shapes do not.
+func TestGenericFalsePositiveRules(t *testing.T) {
+	reg := defaultRegistry(t)
+	d := digests()
+	found := map[string]string{
+		"stripe live 24":      "secret_key=sk_live_" + randFrom(60, alnum, 24),
+		"stripe live 99":      "secret_key=sk_live_" + randFrom(61, alnum, 99),
+		"stripe test":         "STRIPE_SECRET_KEY=sk_test_" + randFrom(62, alnum, 30),
+		"claude code oauth":   "CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-" + urlSafe(63, 90),
+		"openai sk-None":      "OPENAI_API_TOKEN=sk-None-" + randFrom(64, alnum, 20) + "T3BlbkFJ" + randFrom(65, alnum, 20),
+		"proxy sk-":           "LITELLM_API_KEY=sk-" + urlSafe(66, 48),
+		"jwt secret 64 hex":   "JWT_SECRET=" + hexN(67, 64),
+		"session secret 32":   "SESSION_SECRET=" + hexN(68, 32),
+		"datadog 32 hex":      "DD_API_KEY=" + hexN(69, 32),
+		"shared secret sha1":  "SHARED_SECRET=" + d["sha1"],
+		"pinecone uuid":       "PINECONE_API_KEY=" + uuidShape(70, false),
+		"heroku uuid":         "HEROKU_API_KEY=" + uuidShape(71, true),
+		"ordinary":            `api_token = "` + genericValue(t, alnum, 26, genericHighEntropy, 9) + `"`,
+		"hex odd length":      "token=" + hexN(72, 33) + keygen.Marker,
+		"wrong charset gsk_":  "GROQ_API_KEY=gsk_" + urlSafe(73, 30),
+		"prefix inside value": "api_key=" + randFrom(74, alnum, 6) + "sk-" + randFrom(75, alnum, 20),
+	}
+	for name, text := range found {
+		t.Run("found/"+name, func(t *testing.T) {
+			got := detectOne(t, newDetector(t, reg), chunk("f.env", text+"\n"))
+			if len(got) != 1 || got[0].Finding.Detector != model.DetectorGenericHighEntropy {
+				var ids []string
+				for _, c := range got {
+					ids = append(ids, c.Finding.Detector)
+				}
+				t.Errorf("candidates %v, want one generic finding", ids)
 			}
 		})
 	}
 
-	// Still found by the generic detector: an ordinary mixed-case value, a hex value
-	// of a non-digest length, and a value that only contains a prefix later on.
-	high := genericValue(t, alnum, 26, genericHighEntropy, 9)
-	hex33 := randFrom(33, "0123456789abcdef", 33) + keygen.Marker
-	for name, text := range map[string]string{
-		"ordinary":       `api_token = "` + high + `"`,
-		"hex odd length": "token=" + hex33,
-		"prefix inside":  "api_key=" + high[:6] + "sk-" + high[6:],
-	} {
-		got := detectOne(t, newDetector(t, reg), chunk("o.env", text+"\n"))
-		if len(got) != 1 || got[0].Finding.Detector != model.DetectorGenericHighEntropy {
-			t.Errorf("%s: %d candidates, want one generic finding", name, len(got))
+	groq, err := keygen.Key(reg, "groq", 76)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ant, err := keygen.Key(reg, "anthropic", 77)
+	if err != nil {
+		t.Fatal(err)
+	}
+	type tc struct{ name, text, value string }
+	skipped := []tc{
+		{"truncated sk-proj-", "api_key=", "sk-proj-" + urlSafe(78, 30)},
+		{"truncated sk-ant-api03-", "ANTHROPIC_API_KEY=", ant[:40]},
+		{"truncated gsk_", "GROQ_API_KEY=", groq[:30]},
+		{"token sha256", "token_sha256=", d["sha256"]},
+		{"secret commit sha1", "secret_commit: ", d["sha1"]},
+		{"api token md5", "api_token_md5 = ", strings.ToUpper(d["md5"])},
+		{"token checksum", "tokenChecksum=", d["sha256"]},
+		{"sha224 under token", "auth_token=", d["sha224"]},
+		{"sha384 under token", "auth_token=", d["sha384"]},
+		{"sha512 under token", "SECRET=", d["sha512"]},
+		{"token id uuid", "token_id = ", uuidShape(79, false)},
+		{"secretUuid", "secretUuid: ", uuidShape(80, true)},
+		{"api key guid", "api_key_guid=", uuidShape(81, false)},
+	}
+	for _, c := range skipped {
+		t.Run("skipped/"+c.name, func(t *testing.T) {
+			acceptedByGeneric(t, c.text+c.value, c.value)
+			if got := detectOne(t, newDetector(t, reg), chunk("s.env", c.text+c.value+"\n")); len(got) != 0 {
+				t.Errorf("%d candidates (%s), want none", len(got), got[0].Finding.Detector)
+			}
+		})
+	}
+	// Names without a credential word never reach the generic detector at all.
+	for _, text := range []string{"sha256=" + d["sha256"], "commit_sha: " + d["sha1"], "request_id = " + uuidShape(82, false)} {
+		if got := detectOne(t, newDetector(t, reg), chunk("n.env", text+"\n")); len(got) != 0 {
+			t.Errorf("%d candidates, want none", len(got))
 		}
 	}
 }
 
-// uuidYAML is a keyword-gated provider whose keys are UUIDs, like several real
-// providers' legacy formats.
+// uuidYAML is a keyword-gated provider whose keys are UUIDs.
 const uuidYAML = `id: uuidco
 name: UUID Co
 docs_url: https://uuid.example.com/docs
@@ -158,47 +273,30 @@ patterns:
 `
 
 // TestProviderKeysShapedLikeFalsePositives: a provider whose keys are UUIDs or bare
-// hex still finds them in keyword context; only the generic detector skips them.
+// hex still finds them in keyword context, even under an id or hash name, and the
+// generic detector is still listed in also_matched_by.
 func TestProviderKeysShapedLikeFalsePositives(t *testing.T) {
 	reg := loadRegistry(t, map[string]string{"providers/uuidco.yaml": uuidYAML})
 	// A UUID has no run long enough for the AD-16 marker, so the key is a seeded
 	// hand-made shape.
 	key := uuidShape(50, false)
-	got := detectOne(t, newDetector(t, reg), chunk("u.env", "UUIDCO_API_KEY="+key+"\n"))
-	if len(got) != 1 || got[0].Finding.Detector != "uuidco.api-key" || got[0].Key.Reveal() != key {
+	got := detectOne(t, newDetector(t, reg), chunk("u.env", "UUIDCO_TOKEN_ID="+key+"\n"))
+	if len(got) != 1 || got[0].Finding.Detector != "uuidco.api-key" || got[0].Key.Reveal() != key ||
+		!slices.Contains(got[0].Finding.AlsoMatchedBy, model.DetectorGenericHighEntropy) {
 		t.Fatalf("uuid provider: %d candidates", len(got))
 	}
 
 	def := defaultRegistry(t)
-	akey := part(t, def, "azure-openai", "api_key", 3)
-	if !isHexDigest([]byte(akey)) {
-		t.Fatalf("generated azure key is not 32 hex (len %d)", len(akey))
+	// The generated Azure key carries the hex marker, whose low entropy keeps the
+	// generic detector out, so a seeded random 32 hex key exercises the overlap.
+	akey := hexN(83, 32)
+	if !hasLetterAndDigit([]byte(akey)) || shannon([]byte(akey)) < genericMinEntropy {
+		t.Fatal("seeded azure key is not a generic value")
 	}
 	var s sink
 	newDetector(t, def).Detect(context.Background(), chunk("a.env", "AZURE_OPENAI_API_KEY="+akey+"\n"), s.emit, s.event)
-	if len(s.cands) != 1 || s.cands[0].Finding.Provider != "azure-openai" || s.cands[0].Key.Reveal() != akey {
+	if len(s.cands) != 1 || s.cands[0].Finding.Provider != "azure-openai" || s.cands[0].Key.Reveal() != akey ||
+		!slices.Contains(s.cands[0].Finding.AlsoMatchedBy, model.DetectorGenericHighEntropy) {
 		t.Fatalf("azure: %d candidates", len(s.cands))
-	}
-}
-
-// TestNearMissNeedsEveryOwnerToFail: a value starting with a prefix that a pattern
-// of an owning provider matches is not a near miss.
-func TestNearMissNeedsEveryOwnerToFail(t *testing.T) {
-	reg := defaultRegistry(t)
-	d := newDetector(t, reg)
-	for _, id := range []string{"groq", "openai", "deepseek", "anthropic"} {
-		key, err := keygen.Key(reg, id, 40)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if d.isNearMissPrefix([]byte(key)) {
-			t.Errorf("%s key is a near miss", id)
-		}
-		if !d.isNearMissPrefix([]byte(key[:len(key)-8])) {
-			t.Errorf("%s key cut short is not a near miss", id)
-		}
-	}
-	if d.isNearMissPrefix([]byte(randFrom(41, alnum, 30))) {
-		t.Error("value with no registry prefix is a near miss")
 	}
 }

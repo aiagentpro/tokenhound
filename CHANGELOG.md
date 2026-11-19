@@ -601,6 +601,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `tools/mdcheck`, shared by `tools/readmegen` and `tools/launchrender`, with a
   stricter split: a numbered list item is now its own unit, as bulleted items were,
   so a claim in one is reported on its own line.
+- Benchmark republished at a new seed (Story 4.21): the agent leak benchmark ran
+  again on 2026-11-19 at seed 20261119, which the generic rules were never tested
+  against, with TokenHound pinned to the commit carrying them. TokenHound
+  precision rose from 93.15% to 96.41% (false alarms 77 to 39) with recall still
+  100%; the README block and `docs/benchmark/results.json` are synced, METHOD.md
+  records both seeds, and the 2026-11-18 run stays published.
 
 ### Changed
 

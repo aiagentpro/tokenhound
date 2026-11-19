@@ -7,11 +7,11 @@
 **To:** TLDR Sec (the submission address or form on their site)
 **Subject:** TokenHound: 100.00% recall on AI keys in coding agent files, open benchmark
 
-100.00% recall on 1,047 planted AI keys, against 88.06% for gitleaks and TruffleHog combined, and 416 of 416 keys found in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall.
+100.00% recall on 1,047 planted AI keys, against 87.01% for gitleaks and TruffleHog combined, and 416 of 416 keys found in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall.
 
 TokenHound is an open source scanner for leaked AI keys in repositories and in the files coding agents write (Claude Code's "don't ask again" allowlist, MCP configs, transcripts, shell history). It verifies which keys are live with one read-only call per provider and shows what each live key could cost per day. For security readers: the benchmark corpus, the seed and the scoring are public, and gitleaks and TruffleHog run with default and tuned configs.
 
-TokenHound's precision is 93.15%, below TruffleHog's 98.21%: it raises more false alarms (77 against 8). Method: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md. Raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-18/summary.json.
+TokenHound's precision is 96.41%, below TruffleHog's 98.21%: it raises more false alarms (39 against 8). Method: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md. Raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-19/summary.json.
 
 The Claude Code hook blocks live and high-confidence keys in Bash commands, file writes, edits and MCP calls before they run, and keeps a blocked command out of the "don't ask again" allowlist. It does not see keys pasted into a prompt or keys the agent reads into its context.
 

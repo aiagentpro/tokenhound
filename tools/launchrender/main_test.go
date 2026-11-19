@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -404,27 +405,49 @@ func TestCodeSpanClaimsBiasPlacementAndVideoScope(t *testing.T) {
 }
 
 func TestRenderStopsWhenStatedComparisonsNoLongerHold(t *testing.T) {
-	for _, tc := range []struct{ old, new, want string }{
-		{`"fp": 77,`, `"fp": 1,`, "TokenHound raises more false alarms than TruffleHog"},
-		{`"precision": 0.9315,`, `"precision": 0.9999,`, "TokenHound's precision is below TruffleHog's"},
-		{`"tp": 922, "value": 0.8806`, `"tp": 922, "value": 1.5`, "at or above gitleaks and TruffleHog combined"},
+	// Each case edits one field of the published results.json through its JSON path,
+	// so the test keeps working after the benchmark is republished with new numbers.
+	for _, tc := range []struct {
+		path []string
+		val  any
+		want string
+	}{
+		{[]string{"results", "tokenhound", "default", "overall", "fp"}, 1, "TokenHound raises more false alarms than TruffleHog"},
+		{[]string{"results", "tokenhound", "default", "overall", "precision"}, 0.9999, "TokenHound's precision is below TruffleHog's"},
+		{[]string{"union_recall", "value"}, 1.5, "at or above gitleaks and TruffleHog combined"},
 	} {
 		root := copyLaunch(t)
-		data, _ := os.ReadFile(filepath.Join(root, resultsFile))
-		compact := string(data)
-		if !strings.Contains(compact, tc.old) {
-			// results.json is indented; match on a whitespace-normalised form.
-			compact = strings.Join(strings.Fields(compact), " ")
-			if !strings.Contains(compact, tc.old) {
-				t.Fatalf("%q not in results.json", tc.old)
-			}
-		}
-		if err := os.WriteFile(filepath.Join(root, resultsFile), []byte(strings.Replace(compact, tc.old, tc.new, 1)), 0o644); err != nil {
+		path := filepath.Join(root, resultsFile)
+		data, err := os.ReadFile(path)
+		if err != nil {
 			t.Fatal(err)
 		}
-		code, out := call(t, root)
-		if code != 2 || !strings.Contains(out, tc.want) || !strings.Contains(out, "rewrite the template") || !strings.Contains(out, templateDir+"/") {
-			t.Fatalf("%s: exit %d:\n%s", tc.new, code, out)
+		var doc map[string]any
+		if err := json.Unmarshal(data, &doc); err != nil {
+			t.Fatal(err)
+		}
+		node := doc
+		for _, k := range tc.path[:len(tc.path)-1] {
+			next, ok := node[k].(map[string]any)
+			if !ok {
+				t.Fatalf("%v not in results.json", tc.path)
+			}
+			node = next
+		}
+		if _, ok := node[tc.path[len(tc.path)-1]]; !ok {
+			t.Fatalf("%v not in results.json", tc.path)
+		}
+		node[tc.path[len(tc.path)-1]] = tc.val
+		out, err := json.Marshal(doc)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(path, out, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		code, msg := call(t, root)
+		if code != 2 || !strings.Contains(msg, tc.want) || !strings.Contains(msg, "rewrite the template") || !strings.Contains(msg, templateDir+"/") {
+			t.Fatalf("%v=%v: exit %d:\n%s", tc.path, tc.val, code, msg)
 		}
 	}
 }

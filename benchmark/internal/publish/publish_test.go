@@ -133,7 +133,7 @@ func TestPublishWritesSummaryAndResults(t *testing.T) {
 	}
 	page, _ := os.ReadFile(md)
 	for _, want := range []string{
-		"Run date 2026-11-18. Seed 20261113, full corpus",
+		"Run date 2026-11-18. Seed 20261119, full corpus",
 		"**nfr1.pass: true.**",
 		"| GitHub secret scanning | - | not run yet (Story 5.19) |",
 		"| gitleaks | tuned |",
@@ -194,7 +194,7 @@ func TestPublishRefusesLeaksAndWrongRuns(t *testing.T) {
 		s := sample()
 		mut(s)
 		_, err := Publish(Options{BuildDir: build(t, s, neutral), ResultsDir: res, ResultsMD: md, Date: "2026-11-18", RepoDir: rp})
-		if !errors.Is(err, ErrInput) || !strings.Contains(err.Error(), "full run at seed 20261113") {
+		if !errors.Is(err, ErrInput) || !strings.Contains(err.Error(), "full run at seed 20261119") {
 			t.Errorf("%s: %v", name, err)
 		}
 	}

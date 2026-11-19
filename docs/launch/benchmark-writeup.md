@@ -2,7 +2,7 @@
 
 # Benchmark write-up: TokenHound, gitleaks and TruffleHog on AI keys
 
-100.00% recall on 1,047 planted AI keys, against 88.06% for gitleaks and TruffleHog combined; 416 of 416 keys found in coding agent files.
+100.00% recall on 1,047 planted AI keys, against 87.01% for gitleaks and TruffleHog combined; 416 of 416 keys found in coding agent files.
 
 The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall:
 18 of its 26 providers have no gitleaks rule and 13 have no
@@ -14,28 +14,28 @@ The open [agent leak benchmark](https://github.com/aiagentpro/agent-leak-benchma
 generates a corpus from a published seed, plants AI keys and decoys in it and scores
 every tool against the ground truth. This run:
 
-- Run date: 2026-11-18; seed `20261113`; scale `full`.
-- Corpus hash (sha256): `da5d4e810a7f21eedf934cb4fe66096c1a67ffd5ac8ae8ec72a919322a017a9c`.
+- Run date: 2026-11-19; seed `20261119`; scale `full`.
+- Corpus hash (sha256): `f75756b81b17a0e12b252b5390a72b4d2a122dabe01d2413da1cbbcad4bda99a`.
 - 1,047 planted keys and 1,175 decoys from 26 providers, in 20 places keys hide (agent configs, transcripts, shell history, dotenv files).
 - Keys per category: agent files 416, repository files 216, git history 150, encoded values 165, notebooks 100.
-- TokenHound at commit `feecd1927feb`, gitleaks `v8.30.1` and TruffleHog `3.99.9`, each in a pinned container with no network. Competitors ran with their default config and a tuned config.
+- TokenHound at commit `b6aa45ed4bc9`, gitleaks `v8.30.1` and TruffleHog `3.99.9`, each in a pinned container with no network. Competitors ran with their default config and a tuned config.
 
 ## Results
 
 | Tool | Precision | Recall | Keys missed | False alarms | Keys in agent files found |
 | --- | --- | --- | --- | --- | --- |
-| TokenHound | 93.15% | 100.00% | 0 | 77 | 416 of 416 |
-| gitleaks (default config) | 80.87% | 79.56% | 214 | 197 | 339 of 416 |
-| gitleaks (tuned config) | 80.87% | 79.56% | 214 | 197 | 339 of 416 |
-| TruffleHog (default config) | 98.21% | 41.83% | 609 | 8 | 175 of 416 |
-| TruffleHog (tuned config) | 98.21% | 41.93% | 608 | 8 | 176 of 416 |
+| TokenHound | 96.41% | 100.00% | 0 | 39 | 416 of 416 |
+| gitleaks (default config) | 80.25% | 78.80% | 222 | 203 | 333 of 416 |
+| gitleaks (tuned config) | 80.25% | 78.80% | 222 | 203 | 333 of 416 |
+| TruffleHog (default config) | 98.21% | 42.02% | 607 | 8 | 176 of 416 |
+| TruffleHog (tuned config) | 98.21% | 42.02% | 607 | 8 | 176 of 416 |
 | GitHub secret scanning | not run yet | - | - | - | - |
 
 The gitleaks tuned row equals its default row: the tuned config found no additional
 key at this seed.
 
 Combined recall of gitleaks and TruffleHog (a key counts when either finds it, best
-config of each): 88.06%. Verified precision of TokenHound:
+config of each): 87.01%. Verified precision of TokenHound:
 100.00%, measured against the benchmark's ground-truth
 responder, not real providers. Accuracy gate met (verified precision at or above
 95.00%, recall at or above the combined recall,
@@ -43,18 +43,18 @@ fairness check passed): yes.
 
 ## Where TokenHound scores lower
 
-TokenHound raises more false alarms than TruffleHog: 77
+TokenHound raises more false alarms than TruffleHog: 39
 against 8, so its precision is
-93.15% against
+96.41% against
 98.21%. By category:
 
 | Category | TokenHound precision | gitleaks precision | TruffleHog precision |
 | --- | --- | --- | --- |
-| Agent files | 92.44% | 82.68% | 95.63% |
-| Repository files | 87.80% | 72.69% | 100.00% |
-| Git history | 100.00% | 73.82% | 100.00% |
-| Encoded values | 100.00% | 94.70% | 100.00% |
-| Notebooks | 88.50% | 100.00% | 100.00% |
+| Agent files | 96.07% | 81.42% | 95.65% |
+| Repository files | 93.51% | 72.11% | 100.00% |
+| Git history | 100.00% | 75.53% | 100.00% |
+| Encoded values | 100.00% | 92.90% | 100.00% |
+| Notebooks | 93.46% | 100.00% | 100.00% |
 
 Every category where TokenHound scores lower is in the published per-category
 results. GitHub secret scanning is not run yet.
@@ -76,8 +76,8 @@ corpus byte for byte (the corpus hash above) and the same scores. The method, th
 tuned configs and the commands are in METHOD.md.
 
 - Method: [METHOD.md](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md)
-- Per-category results: [RESULTS.md](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-18/RESULTS.md)
-- Raw results: [summary.json](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-18/summary.json) and this repository's copy, [`docs/benchmark/results.json`](../benchmark/results.json)
+- Per-category results: [RESULTS.md](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-19/RESULTS.md)
+- Raw results: [summary.json](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-19/summary.json) and this repository's copy, [`docs/benchmark/results.json`](../benchmark/results.json)
 
 This write-up is rendered from `docs/benchmark/results.json` by `make launch-render`;
 when the benchmark is republished, `make bench-sync` and `make launch-render` update

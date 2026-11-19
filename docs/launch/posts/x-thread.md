@@ -4,10 +4,10 @@
 
 # X thread draft
 
-1. 100.00% recall on 1,047 planted AI keys vs 88.06% for gitleaks and TruffleHog combined (corpus built from TokenHound's own patterns, which favours its recall). Find leaked AI keys in repos and agent files: https://github.com/aiagentpro/tokenhound
+1. 100.00% recall on 1,047 planted AI keys vs 87.01% for gitleaks and TruffleHog combined (corpus built from TokenHound's own patterns, which favours its recall). Find leaked AI keys in repos and agent files: https://github.com/aiagentpro/tokenhound
 2. Where keys hide: Claude Code's "don't ask again" allowlist stores whole commands, MCP configs keep keys in `env`, transcripts and shell history keep what was typed. TokenHound reads 20 places keys hide (agent configs, transcripts, shell history, dotenv files).
 3. It checks which keys are live, with one read-only call per provider, and shows what each live key could cost per day. Keys are only ever shown redacted.
-4. Honest caveat: the corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall. TokenHound's precision is 93.15%, below TruffleHog's 98.21%: it raises more false alarms (77 against 8).
+4. Honest caveat: the corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall. TokenHound's precision is 96.41%, below TruffleHog's 98.21%: it raises more false alarms (39 against 8).
 5. Method and raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md
 6. The Claude Code hook blocks live and high-confidence keys in Bash commands, file writes, edits and MCP calls before they run, and keeps a blocked command out of the "don't ask again" allowlist. It does not see keys pasted into a prompt or keys the agent reads into its context.
 7. Try it: `npx tokenhound`. Then `npx tokenhound fix <finding-id>` and `npx tokenhound hook install --claude-code`.

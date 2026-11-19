@@ -41,12 +41,12 @@ Run every target from this directory (`cd benchmark`, or `make -C benchmark
 <target>` from the repository root).
 
 ```sh
-make corpus SEED=20261113   # build/corpus, build/ground_truth.jsonl, build/corpus.sha256
-make bench  SEED=20261113   # corpus, then run, normalize, fairness and score
+make corpus SEED=20261119   # build/corpus, build/ground_truth.jsonl, build/corpus.sha256
+make bench  SEED=20261119   # corpus, then run, normalize, fairness and score
 cat build/summary.json
 ```
 
-`make publish` runs the full bench at the published seed (20261113) and writes
+`make publish` runs the full bench at the published seed (20261119) and writes
 the leak-checked `results/<date>/summary.json` and `RESULTS.md` (nothing is
 written if the leak check fails). `make reproduce` starts from a clean `build/`,
 reruns everything at the newest published summary's seed and scale, and exits 1

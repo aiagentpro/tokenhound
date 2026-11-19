@@ -9,7 +9,7 @@
 
 ## Text
 
-100.00% recall on 1,047 planted AI keys, against 88.06% for gitleaks and TruffleHog combined, and 416 of 416 keys found in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall. TokenHound's precision is 93.15%, below TruffleHog's 98.21%: it raises more false alarms (77 against 8). Method: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md; raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-18/summary.json.
+100.00% recall on 1,047 planted AI keys, against 87.01% for gitleaks and TruffleHog combined, and 416 of 416 keys found in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall. TokenHound's precision is 96.41%, below TruffleHog's 98.21%: it raises more false alarms (39 against 8). Method: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md; raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-19/summary.json.
 
 Coding agents copy API keys into places nobody reviews: Claude Code's "don't ask
 again" allowlist stores the whole approved command, `curl` header and all; MCP

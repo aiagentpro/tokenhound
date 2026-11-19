@@ -111,7 +111,12 @@ func TestGenerateTwiceChangesNothingAndCheckCatchesHandEdits(t *testing.T) {
 
 func TestBenchmarkBlockIsLeftAlone(t *testing.T) {
 	root := copyRepo(t)
-	edit(t, root, readmeFile, "| TokenHound | 93.15% |", "| TokenHound | 11.11% |")
+	// The published numbers change with every benchmark run, so find the row.
+	row := regexp.MustCompile(`\| TokenHound \| [0-9.]+% \|`).FindString(read(t, root, readmeFile))
+	if row == "" {
+		t.Fatal("no TokenHound row in the benchmark block")
+	}
+	edit(t, root, readmeFile, row, "| TokenHound | 11.11% |")
 	if code, out := call(root); code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}

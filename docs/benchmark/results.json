@@ -1,9 +1,9 @@
 {
   "schema_version": 2,
-  "run_date": "2026-11-18",
-  "seed": 20261113,
+  "run_date": "2026-11-19",
+  "seed": 20261119,
   "scale": "full",
-  "corpus_sha256": "da5d4e810a7f21eedf934cb4fe66096c1a67ffd5ac8ae8ec72a919322a017a9c",
+  "corpus_sha256": "f75756b81b17a0e12b252b5390a72b4d2a122dabe01d2413da1cbbcad4bda99a",
   "counts": {
     "keys": 1047,
     "decoys": 1175,
@@ -41,8 +41,8 @@
       }
     },
     "tokenhound": {
-      "pinned": "feecd1927feb6a7346d19b01622792bee3c7beeb",
-      "reported": "0.0.0-dev.feecd1927feb+benchmark feecd1927feb6a7346d19b01622792bee3c7beeb",
+      "pinned": "b6aa45ed4bc92828bc50021121dc9b90caaee7fb",
+      "reported": "0.0.0-dev.b6aa45ed4bc9+benchmark b6aa45ed4bc92828bc50021121dc9b90caaee7fb",
       "image": "cgr.dev/chainguard/git@sha256:026a22f984cfdab8d9863d5e9c19d7a943f670cb56e0635b843e43edef428bcb",
       "variants": [
         "default"
@@ -73,110 +73,110 @@
     "gitleaks": {
       "default": {
         "overall": {
-          "tp": 833,
-          "fp": 197,
-          "fn": 214,
+          "tp": 825,
+          "fp": 203,
+          "fn": 222,
           "duplicates": 22,
-          "precision": 0.8087,
-          "recall": 0.7956
+          "precision": 0.8025,
+          "recall": 0.788
         },
         "categories": {
           "agent-surface": {
-            "tp": 339,
-            "fp": 71,
-            "fn": 77,
-            "duplicates": 3,
-            "precision": 0.8268,
-            "recall": 0.8149
+            "tp": 333,
+            "fp": 76,
+            "fn": 83,
+            "duplicates": 5,
+            "precision": 0.8142,
+            "recall": 0.8005
           },
           "encoded": {
-            "tp": 143,
-            "fp": 8,
-            "fn": 22,
-            "duplicates": 15,
-            "precision": 0.947,
-            "recall": 0.8667
+            "tp": 144,
+            "fp": 11,
+            "fn": 21,
+            "duplicates": 14,
+            "precision": 0.929,
+            "recall": 0.8727
           },
           "git-history": {
-            "tp": 141,
-            "fp": 50,
-            "fn": 9,
-            "duplicates": 2,
-            "precision": 0.7382,
-            "recall": 0.94
+            "tp": 142,
+            "fp": 46,
+            "fn": 8,
+            "duplicates": 1,
+            "precision": 0.7553,
+            "recall": 0.9467
           },
           "notebook": {
-            "tp": 29,
+            "tp": 25,
             "fp": 0,
-            "fn": 71,
-            "duplicates": 1,
+            "fn": 75,
+            "duplicates": 0,
             "precision": 1,
-            "recall": 0.29
+            "recall": 0.25
           },
           "repo-file": {
             "tp": 181,
-            "fp": 68,
+            "fp": 70,
             "fn": 35,
-            "duplicates": 1,
-            "precision": 0.7269,
+            "duplicates": 2,
+            "precision": 0.7211,
             "recall": 0.838
           }
         },
-        "fp_on_decoys": 197,
+        "fp_on_decoys": 203,
         "unmapped_locations": 0
       },
       "tuned": {
         "overall": {
-          "tp": 833,
-          "fp": 197,
-          "fn": 214,
+          "tp": 825,
+          "fp": 203,
+          "fn": 222,
           "duplicates": 22,
-          "precision": 0.8087,
-          "recall": 0.7956
+          "precision": 0.8025,
+          "recall": 0.788
         },
         "categories": {
           "agent-surface": {
-            "tp": 339,
-            "fp": 71,
-            "fn": 77,
-            "duplicates": 3,
-            "precision": 0.8268,
-            "recall": 0.8149
+            "tp": 333,
+            "fp": 76,
+            "fn": 83,
+            "duplicates": 5,
+            "precision": 0.8142,
+            "recall": 0.8005
           },
           "encoded": {
-            "tp": 143,
-            "fp": 8,
-            "fn": 22,
-            "duplicates": 15,
-            "precision": 0.947,
-            "recall": 0.8667
+            "tp": 144,
+            "fp": 11,
+            "fn": 21,
+            "duplicates": 14,
+            "precision": 0.929,
+            "recall": 0.8727
           },
           "git-history": {
-            "tp": 141,
-            "fp": 50,
-            "fn": 9,
-            "duplicates": 2,
-            "precision": 0.7382,
-            "recall": 0.94
+            "tp": 142,
+            "fp": 46,
+            "fn": 8,
+            "duplicates": 1,
+            "precision": 0.7553,
+            "recall": 0.9467
           },
           "notebook": {
-            "tp": 29,
+            "tp": 25,
             "fp": 0,
-            "fn": 71,
-            "duplicates": 1,
+            "fn": 75,
+            "duplicates": 0,
             "precision": 1,
-            "recall": 0.29
+            "recall": 0.25
           },
           "repo-file": {
             "tp": 181,
-            "fp": 68,
+            "fp": 70,
             "fn": 35,
-            "duplicates": 1,
-            "precision": 0.7269,
+            "duplicates": 2,
+            "precision": 0.7211,
             "recall": 0.838
           }
         },
-        "fp_on_decoys": 197,
+        "fp_on_decoys": 203,
         "unmapped_locations": 0
       }
     },
@@ -184,19 +184,19 @@
       "default": {
         "overall": {
           "tp": 1047,
-          "fp": 77,
+          "fp": 39,
           "fn": 0,
           "duplicates": 0,
-          "precision": 0.9315,
+          "precision": 0.9641,
           "recall": 1
         },
         "categories": {
           "agent-surface": {
             "tp": 416,
-            "fp": 34,
+            "fp": 17,
             "fn": 0,
             "duplicates": 0,
-            "precision": 0.9244,
+            "precision": 0.9607,
             "recall": 1
           },
           "encoded": {
@@ -217,88 +217,34 @@
           },
           "notebook": {
             "tp": 100,
-            "fp": 13,
+            "fp": 7,
             "fn": 0,
             "duplicates": 0,
-            "precision": 0.885,
+            "precision": 0.9346,
             "recall": 1
           },
           "repo-file": {
             "tp": 216,
-            "fp": 30,
+            "fp": 15,
             "fn": 0,
             "duplicates": 0,
-            "precision": 0.878,
+            "precision": 0.9351,
             "recall": 1
           }
         },
-        "fp_on_decoys": 77,
+        "fp_on_decoys": 39,
         "unmapped_locations": 0
       }
     },
     "trufflehog": {
       "default": {
         "overall": {
-          "tp": 438,
+          "tp": 440,
           "fp": 8,
-          "fn": 609,
+          "fn": 607,
           "duplicates": 0,
           "precision": 0.9821,
-          "recall": 0.4183
-        },
-        "categories": {
-          "agent-surface": {
-            "tp": 175,
-            "fp": 8,
-            "fn": 241,
-            "duplicates": 0,
-            "precision": 0.9563,
-            "recall": 0.4207
-          },
-          "encoded": {
-            "tp": 63,
-            "fp": 0,
-            "fn": 102,
-            "duplicates": 0,
-            "precision": 1,
-            "recall": 0.3818
-          },
-          "git-history": {
-            "tp": 70,
-            "fp": 0,
-            "fn": 80,
-            "duplicates": 0,
-            "precision": 1,
-            "recall": 0.4667
-          },
-          "notebook": {
-            "tp": 40,
-            "fp": 0,
-            "fn": 60,
-            "duplicates": 0,
-            "precision": 1,
-            "recall": 0.4
-          },
-          "repo-file": {
-            "tp": 90,
-            "fp": 0,
-            "fn": 126,
-            "duplicates": 0,
-            "precision": 1,
-            "recall": 0.4167
-          }
-        },
-        "fp_on_decoys": 8,
-        "unmapped_locations": 0
-      },
-      "tuned": {
-        "overall": {
-          "tp": 439,
-          "fp": 8,
-          "fn": 608,
-          "duplicates": 0,
-          "precision": 0.9821,
-          "recall": 0.4193
+          "recall": 0.4202
         },
         "categories": {
           "agent-surface": {
@@ -310,20 +256,20 @@
             "recall": 0.4231
           },
           "encoded": {
-            "tp": 63,
+            "tp": 62,
             "fp": 0,
-            "fn": 102,
+            "fn": 103,
             "duplicates": 0,
             "precision": 1,
-            "recall": 0.3818
+            "recall": 0.3758
           },
           "git-history": {
-            "tp": 70,
+            "tp": 69,
             "fp": 0,
-            "fn": 80,
+            "fn": 81,
             "duplicates": 0,
             "precision": 1,
-            "recall": 0.4667
+            "recall": 0.46
           },
           "notebook": {
             "tp": 40,
@@ -334,12 +280,66 @@
             "recall": 0.4
           },
           "repo-file": {
-            "tp": 90,
+            "tp": 93,
             "fp": 0,
-            "fn": 126,
+            "fn": 123,
             "duplicates": 0,
             "precision": 1,
-            "recall": 0.4167
+            "recall": 0.4306
+          }
+        },
+        "fp_on_decoys": 8,
+        "unmapped_locations": 0
+      },
+      "tuned": {
+        "overall": {
+          "tp": 440,
+          "fp": 8,
+          "fn": 607,
+          "duplicates": 0,
+          "precision": 0.9821,
+          "recall": 0.4202
+        },
+        "categories": {
+          "agent-surface": {
+            "tp": 176,
+            "fp": 8,
+            "fn": 240,
+            "duplicates": 0,
+            "precision": 0.9565,
+            "recall": 0.4231
+          },
+          "encoded": {
+            "tp": 62,
+            "fp": 0,
+            "fn": 103,
+            "duplicates": 0,
+            "precision": 1,
+            "recall": 0.3758
+          },
+          "git-history": {
+            "tp": 69,
+            "fp": 0,
+            "fn": 81,
+            "duplicates": 0,
+            "precision": 1,
+            "recall": 0.46
+          },
+          "notebook": {
+            "tp": 40,
+            "fp": 0,
+            "fn": 60,
+            "duplicates": 0,
+            "precision": 1,
+            "recall": 0.4
+          },
+          "repo-file": {
+            "tp": 93,
+            "fp": 0,
+            "fn": 123,
+            "duplicates": 0,
+            "precision": 1,
+            "recall": 0.4306
           }
         },
         "fp_on_decoys": 8,
@@ -348,8 +348,8 @@
     }
   },
   "precision_verified": {
-    "verified": 535,
-    "correct": 535,
+    "verified": 534,
+    "correct": 534,
     "value": 1
   },
   "union_recall": {
@@ -359,10 +359,10 @@
     ],
     "variants": {
       "gitleaks": "default",
-      "trufflehog": "tuned"
+      "trufflehog": "default"
     },
-    "tp": 922,
-    "value": 0.8806
+    "tp": 911,
+    "value": 0.8701
   },
   "not_run": [
     {
@@ -372,13 +372,13 @@
     }
   ],
   "fairness": {
-    "seed": 20261113,
-    "corpus_sha256": "da5d4e810a7f21eedf934cb4fe66096c1a67ffd5ac8ae8ec72a919322a017a9c",
+    "seed": 20261119,
+    "corpus_sha256": "f75756b81b17a0e12b252b5390a72b4d2a122dabe01d2413da1cbbcad4bda99a",
     "pass": true,
     "tools": {
       "gitleaks": {
         "version": "v8.30.1",
-        "checked": 228,
+        "checked": 223,
         "rule_providers": [
           "anthropic",
           "aws",
@@ -416,7 +416,7 @@
               "huggingface-organization-api-token"
             ],
             "reason": "the rule accepts letters only after api_org_; generated tokens also hold digits.",
-            "keys": 19,
+            "keys": 14,
             "detected": 0
           },
           {
@@ -426,8 +426,8 @@
               "huggingface-access-token"
             ],
             "reason": "the rule accepts letters only after hf_; generated tokens also hold digits, so only all-letter tokens match.",
-            "keys": 21,
-            "detected": 0
+            "keys": 26,
+            "detected": 1
           },
           {
             "detector": "openai.admin-key",
@@ -446,7 +446,7 @@
               "openai-api-key"
             ],
             "reason": "the rule matches the full-length sk-proj- form; generated keys use the shortest body the registry regex allows.",
-            "keys": 11,
+            "keys": 14,
             "detected": 0
           },
           {
@@ -456,7 +456,7 @@
               "openai-api-key"
             ],
             "reason": "the rule matches the full-length sk-svcacct- form; generated keys use the shortest body the registry regex allows.",
-            "keys": 6,
+            "keys": 7,
             "detected": 0
           }
         ],
@@ -465,7 +465,7 @@
       },
       "trufflehog": {
         "version": "3.99.9",
-        "checked": 486,
+        "checked": 487,
         "rule_providers": [
           "anthropic",
           "aws",
@@ -497,18 +497,7 @@
           "voyage"
         ],
         "format_gaps": [],
-        "default_filter_drops": [
-          {
-            "detector": "groq.api-key",
-            "provider": "groq",
-            "rules": [
-              "Groq"
-            ],
-            "cases": [
-              "k00310"
-            ]
-          }
-        ],
+        "default_filter_drops": [],
         "failures": []
       }
     }
@@ -518,7 +507,7 @@
     "precision_verified_min": 0.95,
     "fairness_pass": true,
     "tokenhound_recall": 1,
-    "union_recall": 0.8806,
+    "union_recall": 0.8701,
     "pass": true
   }
 }

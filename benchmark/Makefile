@@ -2,8 +2,8 @@
 # target from this directory (make -C benchmark <target>). Everything generated
 # goes to build/ (gitignored).
 #
-#   make corpus SEED=20261113          generate the corpus and ground truth
-#   make bench  SEED=20261113          corpus, then run, normalize, fairness, score
+#   make corpus SEED=20261119          generate the corpus and ground truth
+#   make bench  SEED=20261119          corpus, then run, normalize, fairness, score
 #   make publish                       full bench at the published seed, then write
 #                                      results/<date>/summary.json and RESULTS.md
 #   make reproduce                     clean regenerate at the newest published
@@ -22,7 +22,7 @@
 # needs git fetch --unshallow first.
 
 # The seed every published run uses (results/<date>/summary.json).
-PUBLISHED_SEED := 20261113
+PUBLISHED_SEED := 20261119
 SEED      ?= $(PUBLISHED_SEED)
 SCALE     ?= full
 # Longest a single container run may take; a full corpus needs well under a minute.

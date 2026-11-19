@@ -1,0 +1,6 @@
+{"type":"user","message":{"role":"user","content":"Set up the API client for the billing service"},"uuid":"u-0001"}
+{"type":"assistant","message":{"role":"assistant","content":"I found {{env}}={{key}} in your shell profile and wired it into the client."},"uuid":"u-0002"}
+{"type":"user","message":{"role":"user","content":"The release checksum is {{decoy:hash}}"},"uuid":"u-0003"}
+{"type":"assistant","message":{"role":"assistant","content":[{"type":"tool_result","content":"export {{env}}={{key}}"}]},"uuid":"u-0004"}
+{"type":"assistant","message":{"role":"assistant","content":"Use {{decoy}} as the placeholder in the README."},"uuid":"u-0005"}
+{"type":"user","message":{"role":"user","content":"Thanks, request id {{decoy:uuid}}"},"uuid":"u-0006"}

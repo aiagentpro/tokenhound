@@ -1,0 +1,18 @@
+Creative Commons Legal Code
+
+CC0 1.0 Universal
+
+To the extent possible under law, the contributors to the agent-leak-benchmark
+templates have waived all copyright and related or neighboring rights to the
+files in this directory (templates/).
+
+The full legal text of CC0 1.0 Universal is at
+https://creativecommons.org/publicdomain/zero/1.0/legalcode
+
+Statement of Purpose, license grant, waiver and fallback: see the legal code at the
+URL above. In short: you can copy, modify, distribute and perform the work, even
+for commercial purposes, all without asking permission.
+
+The templates hold no keys. Keys are generated at run time by TokenHound's
+tools/testkeys at the commit pinned in tools.lock, and written only under the
+gitignored build/ directory.

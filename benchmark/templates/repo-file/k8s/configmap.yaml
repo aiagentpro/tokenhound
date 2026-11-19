@@ -1,0 +1,12 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: app-config
+  annotations:
+    checksum/config: "{{decoy:hash}}"
+data:
+  {{env}}: "{{key}}"
+  LOG_LEVEL: info
+  EXAMPLE_TOKEN: "{{decoy}}"
+  {{env}}: "{{key}}"
+  RELEASE_ID: "{{decoy:uuid}}"

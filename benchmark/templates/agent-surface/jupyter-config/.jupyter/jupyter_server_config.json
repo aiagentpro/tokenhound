@@ -1,0 +1,19 @@
+{
+  "ServerApp": {
+    "ip": "127.0.0.1",
+    "port": 8888,
+    "token": "{{decoy:hash}}"
+  },
+  "AiExtension": {
+    "api_keys": {
+      "{{env}}": "{{key}}",
+      "EXAMPLE_KEY": "{{decoy:placeholder}}",
+      "FALLBACK_{{env}}": "{{key}}",
+      "PROVIDER": "default"
+    },
+    "default_model": "chat:default"
+  },
+  "Session": {
+    "key": "{{decoy:uuid}}"
+  }
+}

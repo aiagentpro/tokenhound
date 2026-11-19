@@ -640,6 +640,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- `scripts/repo-settings.sh` also allows GitHub Actions to create pull requests (the
+  default token stays read): release-please needs it to open the release pull
+  request, and the first Release run on `main` failed without it.
+
 - The README is rewritten for a first-time visitor (Story 4.24), in the order: the
   one-line value, the demo, Quickstart, what you get (Find, Prove, Prevent, Fix), why
   not just ask your agent, the benchmark, what it scans, install, CI and hooks,

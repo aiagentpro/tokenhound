@@ -507,6 +507,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The MCP server now writes every JSON-RPC error response as a fixed line without
   data: errors the SDK builds itself (an unknown method, a malformed request, an
   unknown prompt or resource) used to echo the method name or a parameter.
+- Generated and checked README (Story 4.16): `make readme-gen` (`tools/readmegen`)
+  regenerates the badge row (a fixed list plus `docs/data/badges.yaml`; a badge whose
+  status is `pending` is not shown, so the OpenSSF Scorecard badge is hidden until its
+  first published score), the demo block, the surfaces table (one row per agent from
+  the surface registry, macOS paths, with a pointer to the other OSes), the providers table (verified when the registry has a verify
+  block, otherwise detected) and the install matrix, now generated from the new
+  `docs/data/install-matrix.yaml` (npm, PyPI, Homebrew, Scoop, Docker, `go install`,
+  the GitHub Action and release binaries, with platforms; every one is required). `make readme-check`, part of
+  `make ci` and the CI `workflow lint` job, fails on block drift, on a missing, extra
+  or moved README section (`readme-order`), on a quickstart that is not exactly the
+  three commands, on a prevention claim in "What it prevents and what it does not"
+  that the policy section of `docs/hooks/policy.md` does not list (or a policy limit
+  the README leaves out; fenced lines count), on any other README sentence that says
+  hooks block or prevent keys without the policy's "live and high-confidence keys", on a key-shaped string in the README or the demo tape output
+  log (AD-3), and on a demo GIF of 5 MB or more or longer than 15 seconds.
+  `make link-check` (`tools/linkcheck`) checks every relative link and `#anchor` in the
+  tracked Markdown files offline with GitHub's heading slug rules.
+- Demo GIF setup for the maintainer: the VHS tape `docs/media/demo.tape`,
+  `scripts/demo-env.sh` (a sandboxed HOME and project seeded from disposable keys in
+  `DEMO_OPENAI_KEY`, `DEMO_ANTHROPIC_KEY` and optional `DEMO_GROQ_KEY`, printing no key;
+  exit 2 when a key is missing or the directory is inside a git work tree, and the
+  sandbox is deleted when the script fails) with a self-test on generated test keys
+  (`make demo-env-selftest`), and the recording checklist
+  `docs/media/README-recording.md` (revoke the keys right after recording and re-run to
+  confirm they are dead). Until the GIF is recorded the README keeps the synthetic
+  text output; once `docs/media/demo.gif` and its log exist, the README shows the GIF
+  with the final headline as alt text.
 - Generic false positive rules (Story 4.21): the generic entropy detector no longer
   reports bare hex of a sha224, sha384 or sha512 length, bare hex of an md5, sha1 or
   sha256 length assigned to a name with a hash word (`token_sha256`), a UUID
@@ -519,6 +546,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- README: the install table moved into the generated `install-matrix` block,
+  "What it prevents and what it does not" now lists the hook's limits as the policy
+  does, and every other block or prevent claim says "live and high-confidence keys".
 - The distribution channel sources moved from `packaging/` to `dist/` (npm, PyPI, Scoop,
   the GitHub Action). GoReleaser now writes its build output to `bin/release/`.
 - The public Go packages moved under `pkg/`: the library is now imported as

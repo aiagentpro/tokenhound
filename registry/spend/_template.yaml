@@ -1,0 +1,33 @@
+# yaml-language-server: $schema=../schema/spend.json
+#
+# Example AI spend model. UNCONFIRMED: prices and rate limits were written from public
+# knowledge on 2026-11-19 and have not been checked against the live pricing page
+# (https://example.com/pricing). See docs/spend.md. Prices are per price_unit_size limit units
+# (per 1000000 tokens for token tiers).
+#
+# Spend template. Copy this file to registry/spend/<id>.yaml (the same id as the
+# provider file), replace every value and keep the UNCONFIRMED header above, with the
+# as_of date, in your copy: a test requires both. Every provider has exactly one spend
+# file. Files whose names start with "_" are never embedded or loaded. The schema is
+# registry/schema/spend.json.
+provider: example
+# The date the figures were written, YYYY-MM-DD.
+as_of: "2026-11-19"
+source_url: https://example.com/pricing
+# Optional: data-access for providers with no metered model spend (price zero), with a
+# data_access_note saying why.
+# spend_kind: data-access
+# data_access_note: Read and write access to stored data; no metered model spend.
+# The tier assumed when verification cannot tell the tier.
+default_tier: paid
+tiers:
+  - id: paid
+    name: Paid
+    # The rate limit per minute, in limit_unit.
+    limit_per_min: 100000
+    limit_unit: tokens
+    # The most expensive model the key can reach on this tier.
+    model: "example-large"
+    # US dollars with at most two decimals, per price_unit_size limit units.
+    unit_price_usd: 1.00
+    price_unit_size: 1000000

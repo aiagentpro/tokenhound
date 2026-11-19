@@ -1,0 +1,56 @@
+# Repository labels (Story 4.14), synced to GitHub by .github/workflows/labels.yml
+# (go run ./tools/labelsync) and validated in CI by tools/communitycheck.
+#
+# supported_branches lists the release branches that receive backports; each one has a
+# "backport <branch>" label below, and every backport label names one of them. Add the
+# branch and its label when a minor release ships; remove both when its support ends
+# (SECURITY.md, "Supported versions").
+#
+# Colors are six lowercase hex digits without '#'. Descriptions are at most 100
+# characters. Sync creates and updates labels; it never deletes one.
+supported_branches:
+  - release/v0.3
+
+labels:
+  - name: bug
+    color: "d73a4a"
+    description: Something does not work as expected
+  - name: false-positive
+    color: "e99695"
+    description: TokenHound flagged something that is not a leaked key
+  - name: possible-secret
+    color: "b60205"
+    description: An automated check found what looks like a key in this issue; rotate it
+  - name: security
+    color: "b60205"
+    description: Security hardening; report vulnerabilities privately, never in an issue
+  - name: release-blocker
+    color: "d93f0b"
+    description: Must be fixed before the next release
+  - name: registry
+    color: "f2a93b"
+    description: Provider, surface or spend data under registry/
+  - name: provider
+    color: "fbca04"
+    description: A provider to add or change
+  - name: surface
+    color: "fef2c0"
+    description: An agent surface to add or change
+  - name: fuzz
+    color: "5319e7"
+    description: Found by or about fuzzing
+  - name: good first issue
+    color: "7057ff"
+    description: A small, well described change for a first contribution
+  - name: help wanted
+    color: "008672"
+    description: Maintainers would welcome a pull request
+  - name: documentation
+    color: "0075ca"
+    description: Docs, guides and examples
+  - name: dependencies
+    color: "0366d6"
+    description: Dependency updates (Dependabot)
+  - name: backport release/v0.3
+    color: "c5def5"
+    description: Backport the merged change to release/v0.3

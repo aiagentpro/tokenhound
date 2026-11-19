@@ -502,6 +502,34 @@ the argument `mcp`: npm `tokenhound`, PyPI `tokenhound` and OCI
    `mcp-publisher_linux_amd64.tar.gz` asset of a registry release at least two weeks
    old.
 
+## Repository settings (manual)
+
+Some settings cannot be changed from a workflow, or must not be: the maintainer applies
+them by hand, once when the repository goes public and again whenever they change.
+CI never runs them.
+
+1. **Discussions and topics.** Run `sh scripts/repo-settings.sh` (needs `gh auth
+   login` with admin rights on the repository; `--dry-run` first shows what it would
+   change). It enables Discussions and sets exactly the 20 repository topics. It is
+   idempotent: a second run changes nothing. GitHub has no API to create a discussion
+   category, so the script lists any of Q&A, Ideas, Show and tell and Registry that is
+   missing, with the link to create it, and exits 1 until all four exist; create them
+   (Registry for provider and surface proposals) and run it again.
+   `scripts/repo-settings-selftest.sh` tests it against a fake `gh`.
+2. **Social preview.** Upload `docs/media/social-preview.png` (1280x640) in Settings,
+   General, Social preview. It is rendered by `go run ./tools/socialpreview` (also
+   `make social-preview`) from the share card fonts and DESIGN.md colours, and CI
+   (`community` job) fails if the committed file drifts from its renderer. Upload it
+   again whenever the file changes.
+3. **Labels.** `.github/workflows/labels.yml` syncs `.github/labels.yml` when it
+   changes on `main`; run it by hand (Actions, Labels, Run workflow) after the first
+   push, and add a `backport release/vX.Y` label with its branch in
+   `supported_branches` when a minor release ships.
+4. **Code owners.** In the branch protection rules for `main` and `dev`, require a
+   pull request review from code owners, so `.github/CODEOWNERS` takes effect
+   (maintainer review for `internal/secret`, `internal/netx`, `.github/workflows/` and
+   `.goreleaser.yaml`; registry reviewers for `registry/`).
+
 ## Maintainer setup
 
 - **The repository must be public before the first signed release.** Keyless signing
@@ -549,6 +577,16 @@ Pull request CI and `make ci` run these on every change:
   (`scripts/tool-pins.sh`) and, as one of its steps, the threat model check:
   `go run ./tools/threatmodelcheck` (also `make threat-model-check`) fails if
   `docs/threat-model.md` cites a test, CI job, lint rule or file that does not exist.
+- `community files`: `go run ./tools/communitycheck` (issue forms, labels,
+  `CITATION.cff`, `.all-contributorsrc`, CODEOWNERS, the pull request template and the
+  examples), the issue-guard self-test on fake event payloads, the social preview
+  drift check, the `repo-settings.sh` self-test, `cffconvert --validate` and the dash
+  lint (`make community-check`).
+- `docs walkthrough`: `sh scripts/docs-walkthrough.sh` runs the commands of
+  CONTRIBUTING.md "Add a provider in 10 minutes" for a throwaway provider and fails
+  if one fails or the guide takes more than 10 minutes (`make docs-walkthrough`).
+- `examples`: the Go library example's tests, a run on generated fixtures and
+  actionlint over the workflow example (`make examples-test`).
 - `self-scan`: `tokenhound scan . --history --no-verify` over the working tree and
   every commit (full clone); any finding outside the generated test keys fails it.
 - `goreleaser check` and a snapshot build with SBOMs (`make snapshot`), whose

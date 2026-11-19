@@ -45,7 +45,7 @@ expect() {
 }
 
 # The real files parse to exact versions.
-for tool in npm twine check-wheel-contents; do
+for tool in npm twine check-wheel-contents cffconvert; do
 	set +e
 	v=$(sh "$script" "$tool")
 	code=$?
@@ -91,6 +91,7 @@ req_case() {
 }
 req_case "plain" '# c\ntwine==7.0.0\ncheck-wheel-contents==0.6.3\n' 0 7.0.0 twine
 req_case "other tool" '# c\ntwine==7.0.0\ncheck-wheel-contents==0.6.3\n' 0 0.6.3 check-wheel-contents
+req_case "cffconvert" 'twine==7.0.0\ncffconvert==2.0.0\n' 0 2.0.0 cffconvert
 req_case "CRLF and trailing space" 'twine==7.0.0 \r\n\r\ncheck-wheel-contents==0.6.3\t\r\n' 0 7.0.0 twine
 req_case "similar name only" 'twine-extra==1.0.0\n' 1 "has no twine==X.Y.Z line" twine
 req_case "missing" 'check-wheel-contents==0.6.3\n' 1 "has no twine==X.Y.Z line" twine

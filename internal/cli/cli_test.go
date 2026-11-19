@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -260,9 +261,20 @@ func TestProvidersEmbedded(t *testing.T) {
 	for _, p := range got.Providers {
 		ids = append(ids, p.ID)
 	}
-	want := "anthropic,aws,azure-openai,cerebras,cohere,deepseek,elevenlabs,fireworks,google-gemini,google-vertex,groq,helicone,huggingface,jina,langfuse,langsmith,mistral,openai,openrouter,perplexity,pinecone,replicate,stability,together,voyage,xai"
-	if strings.Join(ids, ",") != want {
-		t.Errorf("provider ids = %v, want sorted %s", ids, want)
+	// Every embedded provider, sorted by id. Derived from the registry so a new
+	// provider file needs no edit here (CONTRIBUTING.md, "Add a provider in 10
+	// minutes"); internal/registry pins the ids themselves.
+	embedded, _, err := registry.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var want []string
+	for _, p := range embedded.Providers() {
+		want = append(want, p.ID)
+	}
+	slices.Sort(want)
+	if len(want) < 26 || strings.Join(ids, ",") != strings.Join(want, ",") {
+		t.Errorf("provider ids = %v, want the %d embedded providers sorted: %v", ids, len(want), want)
 	}
 }
 
@@ -313,8 +325,12 @@ func TestProvidersSpendOrderAndShape(t *testing.T) {
 	for _, row := range all.Spend {
 		seen[row.Provider] = true
 	}
-	if len(seen) != 26 {
-		t.Errorf("spend covers %d providers, want 26", len(seen))
+	embedded, _, err := registry.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := len(embedded.Providers()); len(seen) != n || n < 26 {
+		t.Errorf("spend covers %d providers, want all %d embedded providers", len(seen), n)
 	}
 }
 

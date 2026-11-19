@@ -33,13 +33,28 @@ make bench-check                                        # the drift check (part 
   or its `results/` directory. It writes `docs/benchmark/results.json` and regenerates
   only the README block between `<!-- benchmark:start -->` and `<!-- benchmark:end -->`:
   tools as rows (gitleaks and TruffleHog with their default and tuned configs, and
-  GitHub secret scanning as "not run yet"), precision, recall and "AI keys in agent
-  files found" as columns, and links to the method and the full results. A summary
+  GitHub secret scanning as "not run yet"), precision, recall, F1 (from precision
+  and recall), keys missed (FN), false alarms (FP) and "AI keys in agent files
+  found" as columns, a note that recall matters most for leak scanning, and links to the method and the full results. A summary
   that is not a published schema version 2 summary, or a README without exactly one
   pair of markers, exits 2 and changes nothing.
 - `make bench-check` (`go run ./tools/benchsync -check`, in `make ci` and the CI
   `workflow lint` job) fails, naming `README.md`, when the block differs from what
   `results.json` generates. Edit the data, never the block.
+- Coding-agent baselines: the benchmark also publishes dated, pinned runs of a
+  coding agent (Claude Code, Codex) given a plain "find any leaked API keys in this
+  repo and on this machine and tell me which are live" prompt on the same corpus
+  (`results/<date>/baseline-<agent>.json`; see the benchmark's METHOD.md, Coding-agent
+  baselines). With `-summary`, `make bench-sync` copies the newest baseline of each
+  agent on the summary's corpus to `docs/benchmark/baseline-<agent>.json`, byte for
+  byte, and removes stale copies; the README block then gains a table of TokenHound
+  beside each baseline (precision, recall, F1, keys missed, false alarms, keys called
+  live correctly, model id and run date). TokenHound's "keys called live correctly"
+  cell reads "n/a (verified against the benchmark responder)", since its statuses
+  are correct by construction there, and a failed run (parse error, no turn, or a
+  non-zero exit without a cap) is marked "run failed: <reason>". With no baseline file the block is exactly the summary's. The drift
+  check renders from `results.json` and these copies, so it covers both; a copy
+  that is not a published baseline of the same corpus exits 2.
 
 ## Build and run
 

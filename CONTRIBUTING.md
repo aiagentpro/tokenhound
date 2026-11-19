@@ -77,22 +77,89 @@ Providers and surfaces are data, not code: each is one YAML file under
 data is CC0, so by contributing it you dedicate it to the public domain. Open a
 "Provider to add" or "Surface to add" issue first if you are unsure.
 
-### Adding a provider
+## Add a provider in 10 minutes
 
-1. Copy `registry/providers/_template.yaml` to `registry/providers/<id>.yaml` and
-   follow its comments. The schema is `registry/schema/provider.json`.
-2. Run `make registry-test`. It validates every registry file, generates a synthetic
-   key for every pattern, checks each key matches its own regex, records which
-   detectors match it, and checks that every `negative_examples` entry matches
-   nothing. Errors are printed as `file:line: field: message`, for example
-   `registry/providers/foo.yaml:12: patterns[0].confidence: value must be one of high, medium, low`.
-3. Record the golden output for your provider with
-   `go test ./internal/registry/... ./tools/testkeys/keygen -update` and commit
-   `internal/registry/testdata` and `tools/testkeys/keygen/testdata`.
-   CI fails when a provider has no golden section.
-4. Bump `snapshot_version` in `registry/snapshot.yaml`.
+You need the tools from [Getting started](#getting-started). Run every command from
+the repository root, in a POSIX shell (on Windows, Git Bash). The commands below
+are checked: CI's `docs-walkthrough` job (`sh scripts/docs-walkthrough.sh`) runs them
+in a copy of the repository, exactly as written with only `ID=` changed to a
+throwaway provider id, and fails if they stop working or take longer than 10 minutes.
 
-Rules the schema and loader enforce:
+<!-- docs-walkthrough:start -->
+
+**1. Name it.** Pick the provider id (lowercase kebab-case, **permanent** once
+released), its display name and the environment variable its key usually lives in.
+
+```sh
+ID=acme
+NAME="Acme AI"
+KEYVAR=ACME_API_KEY
+```
+
+**2. Copy the templates.** This copies `registry/providers/_template.yaml` and
+`registry/spend/_template.yaml` with every `example` placeholder renamed. The copies
+load as they are, so you can check your work at any step.
+
+```sh
+sed -e "s/example/$ID/g" -e "s/negative_${ID}s/negative_examples/" -e "s/EXAMPLE_API_KEY/$KEYVAR/g" -e "s/Example AI/$NAME/g" registry/providers/_template.yaml > "registry/providers/$ID.yaml"
+sed -e "s/example/$ID/g" -e "s/Example AI/$NAME/g" registry/spend/_template.yaml > "registry/spend/$ID.yaml"
+```
+
+**3. Fill the fields.** Open both files and follow their comments:
+
+- `registry/providers/<id>.yaml` (schema `registry/schema/provider.json`): the
+  `regex`, `prefix` (replace the `xmpl_` placeholder with the provider's real key
+  prefix), `keywords`, `entropy` and `test_marker` of each pattern, at
+  least one `negative_examples` entry (a placeholder or look-alike, never a real
+  key), the four `https` links and a read-only `verify` block (see the rules below).
+- `registry/spend/<id>.yaml` (schema `registry/schema/spend.json`): the rate limit
+  tiers, the most expensive model each tier reaches and its price, the `as_of` date,
+  and the `UNCONFIRMED` header naming that date (a test requires it).
+
+**4. Add a golden fixture.** Fixtures never hold a key. They hold a template that
+the test expands into a synthetic key with the `TOKENHOUNDTEST` marker (AD-16), so
+nothing realistic is ever committed:
+
+```sh
+printf '%s={{key "%s"}}\n' "$KEYVAR" "$ID" > "internal/engine/testdata/frontier/$ID.env.tmpl"
+```
+
+**5. Bump the snapshot and record the goldens.** Registry data changed, so
+`snapshot_version` in `registry/snapshot.yaml` moves to today, and the golden files
+that list providers, detectors and fixture findings are rewritten:
+
+```sh
+sed "s/^snapshot_version: .*/snapshot_version: \"$(date -u +%Y.%m.%d)\"/" registry/snapshot.yaml > snapshot.yaml.tmp && mv snapshot.yaml.tmp registry/snapshot.yaml
+go test ./internal/registry/ ./internal/detect/ ./internal/engine/ ./internal/cli/ ./internal/mcpserver/ ./tools/testkeys/keygen -update
+```
+
+**6. Test.** `make registry-test` validates every registry file, generates a
+synthetic key for every pattern, checks each key matches its own regex, records which
+detectors match it, and checks that every `negative_examples` entry matches nothing.
+Then run the whole suite:
+
+```sh
+make registry-test
+go test ./...
+```
+
+<!-- docs-walkthrough:end -->
+
+Schema and loader errors are printed as `file:line: field: message`, for example
+`registry/providers/acme.yaml:12: patterns[0].confidence: value must be one of high, medium, low`.
+Fix the line it names and run `make registry-test` again.
+
+**7. Open the pull request.** Commit the two YAML files, the fixture template,
+`registry/snapshot.yaml` and the rewritten goldens (`git status` lists them), with a
+message like `feat: add the Acme AI provider [TH-<epic>.<story>]`. CI fails if a
+provider has no golden section. Run `make ci` once before you push. Registry pull
+requests are reviewed by the registry reviewers in [CODEOWNERS](.github/CODEOWNERS)
+under the rules in [GOVERNANCE.md](GOVERNANCE.md#registry-review), and every merged
+registry contributor is credited in the release notes.
+
+### Registry rules
+
+The schema and the loader enforce these:
 
 - Provider `id` and pattern `name` are lowercase kebab-case and **permanent** once
   released. `make registry-ids` (and CI) fails if an id present in the latest `v*`
@@ -107,9 +174,10 @@ Rules the schema and loader enforce:
   skipped with a `registry_entry_skipped` warning.
 - Links (`docs_url`, `revoke_url`, `rotate_doc`, `usage_url`) are `https` URLs.
   TokenHound never calls revoke or rotate URLs; it only shows them.
-- `env_vars` (optional) lists the conventional environment variable names of the
-  key (`^[A-Z][A-Z0-9_]*$`, unique), one per credential part in part order for a
+- `env_vars` lists the conventional environment variable names of the key
+  (`^[A-Z][A-Z0-9_]*$`, unique), one per credential part in part order for a
   multi-part credential. Fix plans suggest them in the replace step.
+- Every provider has exactly one spend file with the same id.
 - `snapshot.yaml` holds `links.scopekeeper`, the https link that ends every fix plan.
 - Files whose names start with `_` are never embedded or loaded.
 

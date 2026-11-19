@@ -31,6 +31,8 @@ Start with the [README](../README.md). Everything else:
 - [Architecture decisions](adr/)
 - [Repository layout](repo-layout.md)
 - [Releasing and verifying a release](releasing.md)
+- [v1.0 release checklist](release/v1-checklist.md): every adoption blocker and NFR
+  with its end-to-end test, gate job or `v1.x` story
 - [Maintainer security setup](security-setup.md)
 - [Translations](i18n/README.md)
 - JSON schemas: [report](schema/report.v1.json), [config](schema/config.v1.json),

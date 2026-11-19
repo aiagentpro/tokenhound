@@ -39,10 +39,16 @@ build, tag or upload step. Nobody pushes tags by hand.
    with the freshly built binary. Any finding fails the job before anything is
    uploaded; the log names finding ids only, never key material. It then verifies the
    cosign bundle with the same `cosign verify-blob` command shown below.
-9. It builds the release notes: that version's `CHANGELOG.md` section
-   (`changelogrelease notes`) plus a "Registry contributors" list of the authors of
-   merged `registry/` pull requests since the previous tag (`tools/releasecredits`;
-   bots, the `dev` integration PR and release-please PRs excluded).
+9. It builds the release notes with `changelogrelease notes -repo`: that version's
+   `CHANGELOG.md` section, the benchmark table rendered from
+   `docs/benchmark/results.json` with links into the tag (`benchsync -notes`), the
+   `cosign verify-blob`, `sha256sum` and `cosign verify` commands for this release,
+   the install matrix from `docs/data/install-matrix.yaml` with version-pinned commands such as the Action pinned to this release (`readmegen -install-table -version X.Y.Z`),
+   and a "Registry contributors" list of the authors of merged `registry/` pull
+   requests since the previous tag (`tools/releasecredits`; bots, the `dev`
+   integration PR and release-please PRs excluded). A missing CHANGELOG section,
+   benchmark table or install matrix fails the step, so nothing is uploaded or
+   published.
 10. Only then does it upload the archives, SBOMs, `checksums.txt` and the bundle to the
    draft release with `gh release upload` (GoReleaser runs with `--skip=publish`, so
    its `release.mode: keep-existing` setting does not upload anything here), set the
@@ -104,7 +110,8 @@ Milestone tags: before the first release, each completed epic was tagged on `dev
 (`v0.1.0` find, verify and price; `v0.2.0` act on findings; `v0.3.0` prevent). They
 are annotated git tags only, with no GitHub Release and no artefacts, and the
 manifest starts at `0.3.0` so release-please never proposes one of those versions
-again. The launch release is cut with a `Release-As: 1.0.0` footer.
+again. The launch release is cut with a `Release-As: 1.0.0` footer (see
+[Cutting v1.0.0](#cutting-v100)).
 
 ## Release gates
 
@@ -129,7 +136,7 @@ failing gate: `release gate <gate> failed: measured <value>, threshold <threshol
 | `no-benchmark-tag` | No binary of a snapshot build of the release commit is a benchmark build. |
 | `reproducible-build` | Two independent builds of the release commit give identical binaries. |
 | `golden-inventory` | Every provider pattern has a line in `internal/registry/testdata/detect.golden` and every surface appears in an `internal/engine/testdata/surfaces-*.golden`. |
-| `golden-inventory:e2e-ubuntu`, `-macos`, `-windows` | `go test ./...` (unit, black-box and end-to-end suites) passed on that OS for the release commit. |
+| `golden-inventory:e2e-ubuntu`, `-macos`, `-windows` | `go test ./...` (unit, black-box and end-to-end suites) and the v1.0 adoption suite (`go test -tags e2e ./e2e/adoption/`, see [the checklist](release/v1-checklist.md)) passed on that OS for the release commit. |
 
 A gate whose job did not run or did not record a result fails (`not measured`), and a
 record from another commit fails (`gates evaluate` requires `-commit`). Making `release-gates` a required check is a
@@ -222,6 +229,101 @@ release-please outputs (`release_created`, `tag_name`), so the goreleaser job ru
 again for the same tag, and uploads replace earlier assets. If the fix needs a code
 change, ship it forward as a new release. Never move, delete or force-push a tag.
 
+## Cutting v1.0.0
+
+v1.0.0 is cut once, by the maintainer, with the same workflows as every release. The
+version comes from a `Release-As: 1.0.0` footer; nothing is tagged or published by
+hand.
+
+Preconditions, all on `main`:
+
+1. Every `v1.0` row of [the v1.0 release checklist](release/v1-checklist.md) is green:
+   CI passed for the latest merge into `main`, including the `e2e-adoption` job on
+   every OS of its matrix, and `make checklist-check` passes. A `v1.x` row is not a
+   blocker: it is tracked to its Epic 5 story.
+2. The published benchmark is current: `docs/benchmark/results.json` comes from the
+   newest run under `benchmark/results/` (`make bench-sync`, `make bench-check`), and
+   it meets the accuracy gate.
+3. The one-time setup is done: the [maintainer setup](#maintainer-setup), the npm
+   [bootstrap](#one-time-bootstrap), the PyPI
+   [pending publisher](#one-time-setup-pending-publisher), the
+   [tap and bucket](#one-time-setup-tap-and-bucket), [ghcr.io](#one-time-setup-ghcrio)
+   and [MCP registry](#one-time-setup-mcp-registry) setup, and `release-gates` as a
+   required check on `main` with up-to-date branches
+   ([security setup](security-setup.md), section 3).
+4. No issue labelled `release-blocker` is open.
+
+Steps:
+
+1. On `dev`, commit the version footer and merge `dev` into `main` with the usual
+   pull request (merge commit):
+
+   ```sh
+   git commit --allow-empty -m "chore: release 1.0.0" -m "Release-As: 1.0.0"
+   ```
+
+2. release-please opens the release pull request for `1.0.0`, and the `changelog` job
+   cuts `## [1.0.0]` in `CHANGELOG.md`. Check the section reads as the launch notes.
+3. The release gates run on the release pull request
+   ([Release gates](#release-gates)). Every gate must pass; `gates-summary.json` names
+   any gate that does not, with its measured value and threshold. Fix forward on `dev`
+   and let release-please update the pull request.
+4. Merge the release pull request on GitHub. The Release workflow tags `v1.0.0`,
+   checks the tag signature, builds, signs and publishes the release with its notes
+   (the CHANGELOG section, the benchmark table, the verification commands, the
+   install matrix and the registry contributor credits), then publishes npm, PyPI,
+   Homebrew, Scoop, the Docker image and the MCP registry entry `1.0.0`. The GitHub
+   Action ships in this repository and is used by path at the tag,
+   `uses: aiagentpro/tokenhound/dist/github-action@v1.0.0`: there is no separate
+   action repository and no `v1` action tag to cut.
+5. Merge `main` back into `dev`.
+6. Watch the [post-publish install check](#post-publish-install-check) for `v1.0.0`:
+   every row of `docs/data/install-matrix.yaml` on every listed OS and arch must be
+   `pass`, and the `Post-publish install check: v1.0.0` issue, if one was opened,
+   closed. A failure is fixed forward ([Rollback](#rollback)).
+7. Announce the launch (`docs/launch/`) only after that. Any `pending` post-publish
+   row blocks announcing the launch.
+
+## Rollback
+
+A published release is never changed in place. A broken release is fixed forward as
+the next patch release (for `v1.0.0`, `v1.0.1`), and the broken version is then
+pulled from each channel that allows it. No tag is ever moved, deleted or
+force-pushed, and no version number is ever reused.
+
+1. Fix the cause on `dev` with a `fix:` commit and release it as usual: release-please
+   proposes `1.0.1`, the release gates run, and the Release workflow publishes every
+   channel.
+2. Pull the broken version, once `1.0.1` is out (or right away when the broken
+   version is dangerous to install):
+   - **npm:** `npm deprecate tokenhound@1.0.0 "<reason>; use 1.0.1"`, and the same for
+     each `tokenhound-<os>-<arch>@1.0.0` platform package. Never `npm unpublish`.
+   - **PyPI:** yank `1.0.0` on pypi.org (Manage project, Releases, Options, Yank) with
+     the reason. Never delete the release or its files.
+   - **Homebrew and Scoop:** if `1.0.1` cannot ship soon, `git revert` the
+     `tokenhound 1.0.0` commit in `aiagentpro/homebrew-tap` and
+     `aiagentpro/scoop-bucket` so both point at the previous version again; the
+     `1.0.1` release then moves them forward. Never force-push either repository.
+   - **Docker:** the `1.0.1` release moves `1.0`, `1` and `latest`. Until it ships,
+     the broken digest is also `1.0`, `1` and `latest`, so deleting it early breaks
+     `docker pull` for every one of those tags. Ship forward first and delete the
+     `1.0.0` version in the package settings on GitHub only after `1.0.1` has moved
+     the tags. Only when the image itself is dangerous, delete it early, and accept
+     knowingly that those tags fail to pull until the fix ships: no workflow re-points
+     them to the previous release's digest, and an image is never pushed or re-tagged
+     from a local machine.
+   - **MCP registry:** a version is published once; the `1.0.1` release publishes the
+     new listing, and the registry's newest version is what clients install.
+   - **Go:** the module proxy keeps every version; add
+     `retract v1.0.0 // <reason>` to `go.mod` in the fix so `go install ...@latest`
+     skips it.
+   - **GitHub Release and Action:** edit the `v1.0.0` release notes to start with a
+     warning that names `v1.0.1`; Action users move from `@v1.0.0` to `@v1.0.1`. Keep
+     the release and its tag.
+3. There is no crates.io step: TokenHound is not published there.
+4. Comment on the `release-blocker` issue with what was pulled, and close it once the
+   post-publish check for `v1.0.1` passes.
+
 ## npm
 
 `npx tokenhound` runs the main package `tokenhound`, a launcher with no install
@@ -244,7 +346,8 @@ is stored for it, and `tools/workflowcheck` fails if any workflow except
   `main`, so every release is the newest.
 - **Prereleases:** a version such as `1.0.0-rc.1` is published under the `next`
   dist-tag, never `latest`.
-- **Rollback:** ship forward and `npm deprecate` the bad version; never unpublish.
+- **Rollback:** ship forward and `npm deprecate` the bad version; never unpublish
+  (see [Rollback](#rollback)).
 
 ### One-time bootstrap
 
@@ -334,7 +437,7 @@ directory next to it), never another `tokenhound` on PATH.
   **Re-run failed jobs** finishes a partly uploaded release and a full re-run
   succeeds.
 - **Rollback:** ship forward and yank the bad version on pypi.org; never delete a
-  release (PyPI never accepts the same file name twice).
+  release (PyPI never accepts the same file name twice). See [Rollback](#rollback).
 
 ### One-time setup: pending publisher
 
@@ -423,7 +526,8 @@ go install github.com/aiagentpro/tokenhound/cmd/tokenhound@vX.Y.Z
   ```
 
 - **Rollback**: ship forward; to pull a bad version, revert the `tokenhound X.Y.Z`
-  commit in the tap and the bucket. Never force-push either repository.
+  commit in the tap and the bucket. Never force-push either repository. See
+  [Rollback](#rollback).
 
 ### One-time setup: tap and bucket
 
@@ -495,7 +599,7 @@ registry's ownership marker for OCI packages).
   tags to it; it fails if a newer release has appeared since (see Tags).
 - **Rollback:** ship forward; the next release moves `X.Y`, `X` and `latest`. To
   pull a bad version, delete it in the package settings on GitHub. Never push an
-  image from a local machine.
+  image from a local machine. See [Rollback](#rollback).
 
 ### One-time setup: ghcr.io
 

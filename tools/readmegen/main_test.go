@@ -563,3 +563,58 @@ func TestDemoTape(t *testing.T) {
 		t.Error("the tape does not wait for the headline frame")
 	}
 }
+
+// TestInstallTableMode: -install-table prints exactly the README install-matrix block
+// (for the release notes) and writes nothing; an invalid matrix prints nothing.
+func TestInstallTableMode(t *testing.T) {
+	root := copyRepo(t)
+	before := read(t, root, readmeFile)
+	code, out := call(root, "-install-table", "-version", "1.0.0")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	start, end, msg := block([]byte(before), "install-matrix")
+	if msg != "" {
+		t.Fatal(msg)
+	}
+	if want := before[start:end]; strings.TrimSpace(out) != strings.TrimSpace(want) {
+		t.Errorf("-install-table differs from the README block\ngot\n%s\nwant\n%s", out, want)
+	}
+	if read(t, root, readmeFile) != before {
+		t.Error("-install-table changed the README")
+	}
+	if code, out := call(root, "-install-table", "-version", "1.0.0", "-check"); code != 2 || !strings.Contains(out, "separate modes") {
+		t.Errorf("with -check: exit %d %s", code, out)
+	}
+	edit(t, root, installMatrixFile, "id: docker", "id: Docker!")
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"-root", root, "-install-table", "-version", "1.0.0"}, &stdout, &stderr); code != 2 || stdout.Len() != 0 {
+		t.Errorf("invalid matrix: exit %d stdout %q", code, stdout.String())
+	}
+}
+
+// TestInstallTablePinsTheReleaseVersion: the release notes of a fix release pin the
+// Action (and any other version-pinned command) to that release, never to the version
+// the matrix names; unpinned commands are unchanged and the README keeps the matrix.
+func TestInstallTablePinsTheReleaseVersion(t *testing.T) {
+	root := copyRepo(t)
+	code, out := call(root, "-install-table", "-version", "1.0.1")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	if !strings.Contains(out, "`uses: aiagentpro/tokenhound/dist/github-action@v1.0.1`") || strings.Contains(out, "@v1.0.0") {
+		t.Errorf("1.0.1 notes do not pin the Action to @v1.0.1:\n%s", out)
+	}
+	if !strings.Contains(out, "@latest`") || !strings.Contains(out, "`npx tokenhound`") {
+		t.Errorf("unpinned commands changed:\n%s", out)
+	}
+	if code, _ := call(root, "-check"); code != 0 {
+		t.Error("the README check fails after -install-table")
+	}
+	for _, args := range [][]string{{"-install-table"}, {"-install-table", "-version", "v1.0.1"}, {"-version", "1.0.1"}} {
+		var stdout, stderr bytes.Buffer
+		if code := run(append([]string{"-root", root}, args...), &stdout, &stderr); code != 2 || stdout.Len() != 0 {
+			t.Errorf("%v: exit %d stdout %q", args, code, stdout.String())
+		}
+	}
+}

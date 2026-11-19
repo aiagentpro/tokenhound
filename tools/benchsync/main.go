@@ -11,6 +11,13 @@
 //	go run ./tools/benchsync -summary <summary.json | benchmark dir | results dir>
 //	go run ./tools/benchsync -summary=  regenerate the README block from results.json only
 //	go run ./tools/benchsync -check     fail if the README block drifted
+//	go run ./tools/benchsync -notes https://github.com/<owner>/<repo>/blob/vX.Y.Z
+//	                                    print the block for the release notes
+//
+// -notes prints the same content as the README block, rendered from results.json and
+// the baselines next to it, with absolute links under the given base URL (the release
+// tag's tree), for the GitHub Release notes (Story 4.19). It writes nothing and fails
+// with exit 2, printing nothing, when results.json is missing or invalid.
 //
 // -summary (default the -bench directory, benchmark/) accepts a published
 // summary.json, the benchmark directory (its newest
@@ -69,8 +76,20 @@ func run(args []string, stdout, stderr io.Writer) int {
 	results := fs.String("results", defaultResults, "results data file")
 	bench := fs.String("bench", defaultBench, "benchmark directory, linked from the README (RESULTS.md, METHOD.md)")
 	check := fs.Bool("check", false, "only check that the README block matches results.json")
+	notesBase := fs.String("notes", "", "print the benchmark block for release notes, with links under this https base URL (the release tag's tree)")
 	if err := fs.Parse(args); err != nil {
 		return 2
+	}
+	if *notesBase != "" {
+		if *check || fs.NArg() > 0 {
+			_, _ = fmt.Fprintln(stderr, "benchsync: -notes takes no other mode or argument")
+			return 2
+		}
+		code, msg := releaseNotes(*results, *notesBase, stdout)
+		if msg != "" {
+			_, _ = fmt.Fprintln(stderr, "benchsync: "+msg)
+		}
+		return code
 	}
 	summarySet := false
 	fs.Visit(func(f *flag.Flag) { summarySet = summarySet || f.Name == "summary" })
@@ -169,6 +188,34 @@ func sync(summary, readme, results, benchLink string, check bool, stdout io.Writ
 	}
 	_, _ = fmt.Fprintf(stdout, "benchsync: %s from %s (run %s), %s benchmark block regenerated\n",
 		filepath.ToSlash(results), filepath.ToSlash(src), s.RunDate, filepath.ToSlash(readme))
+	return 0, ""
+}
+
+// releaseNotes prints the benchmark block rendered from results (and the baselines
+// beside it) with every link absolute under base.
+func releaseNotes(results, base string, stdout io.Writer) (int, string) {
+	if !strings.HasPrefix(base, "https://") || strings.ContainsAny(base, " ()") {
+		return 2, "-notes needs an https base URL such as https://github.com/<owner>/<repo>/blob/vX.Y.Z"
+	}
+	base = strings.TrimSuffix(base, "/")
+	data, err := os.ReadFile(results)
+	if err != nil {
+		return 2, "cannot read " + filepath.ToSlash(results)
+	}
+	s, msg := parse(data)
+	if msg != "" {
+		return 2, filepath.ToSlash(results) + ": " + msg
+	}
+	bls, msg := readBaselines(filepath.Dir(results), s.CorpusSHA256)
+	if msg != "" {
+		return 2, msg
+	}
+	dataDir := base + "/" + filepath.ToSlash(filepath.Dir(results))
+	block := Render(s, base+"/"+defaultBench, base+"/"+filepath.ToSlash(results))
+	if len(bls) > 0 {
+		block += RenderBaselines(s, bls, base+"/"+defaultBench, dataDir)
+	}
+	_, _ = fmt.Fprint(stdout, block)
 	return 0, ""
 }
 

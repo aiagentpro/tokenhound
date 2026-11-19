@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/aiagentpro/tokenhound/tools/internal/evidence"
 )
 
 // fixture writes a small repository with one test, one workflow, one forbidigo rule,
@@ -115,7 +117,7 @@ func TestCheck(t *testing.T) {
 	root := fixture(t)
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			c := &checker{root: root, jobs: map[string]map[string]bool{}}
+			c := &checker{root: root, ev: evidence.New(root)}
 			probs, _, _ := c.check("tm.md", []byte(tc.doc))
 			if len(probs) != len(tc.want) {
 				t.Fatalf("got %d problems %v, want %d", len(probs), probs, len(tc.want))

@@ -211,11 +211,16 @@ jobs:
             bin/release/checksums.txt
           if-no-files-found: error
           retention-days: 7
-      - name: Release notes from CHANGELOG.md plus registry credits
+      # The notes: the CHANGELOG section, the benchmark table from
+      # docs/benchmark/results.json, the verification commands, the install matrix and
+      # the registry contributor credits (Story 4.19). Any missing input fails this step,
+      # so nothing is uploaded or published.
+      - name: Release notes (CHANGELOG, benchmark table, verification, install matrix, registry credits)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          go run ./tools/changelogrelease notes "${TAG#v}" > bin/notes.md
+          go run ./tools/benchsync -notes "https://github.com/${GITHUB_REPOSITORY}/blob/${TAG}" > bin/notes-benchmark.md
+          go run ./tools/readmegen -install-table -version "${TAG#v}" > bin/notes-install.md
           prev=$(git describe --tags --abbrev=0 --match 'v*' "$TAG^" 2>/dev/null || true)
           range=$TAG
           if [ -n "$prev" ]; then
@@ -226,10 +231,8 @@ jobs:
             gh api "repos/$GITHUB_REPOSITORY/commits/$sha/pulls" >> bin/pulls.json
           done
           go run ./tools/releasecredits bin/pulls.json > bin/credits.md
-          if [ -s bin/credits.md ]; then
-            printf '\n' >> bin/notes.md
-            cat bin/credits.md >> bin/notes.md
-          fi
+          go run ./tools/changelogrelease notes -repo "$GITHUB_REPOSITORY" -benchmark bin/notes-benchmark.md \
+            -install bin/notes-install.md -credits bin/credits.md "${TAG#v}" > bin/notes.md
       - name: Upload assets and notes to the draft release
         env:
           GH_TOKEN: ${{ github.token }}

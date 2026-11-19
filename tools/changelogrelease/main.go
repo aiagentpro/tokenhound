@@ -5,17 +5,29 @@
 //	                       the Unreleased section is empty or the version already has
 //	                       a section. An "[Unreleased]: <url>" link definition is
 //	                       turned into a compare link and a "[<version>]" link added.
-//	notes <version>        prints the body of that version's section (the release
-//	                       notes) and fails if the section is missing or empty.
+//	notes <version>        prints the body of that version's section and fails if the
+//	                       section is missing or empty.
 //
-// Both take -file to point at a changelog other than ./CHANGELOG.md.
+// With -repo, notes prints the full GitHub Release notes (Story 4.19): the CHANGELOG
+// section, then "Benchmark" (the -benchmark file: the table `benchsync -notes` renders
+// from docs/benchmark/results.json), "Verify this release" (the cosign verify-blob,
+// sha256 and container image commands for -repo's release workflow identity),
+// "Install" (the -install file: the table `readmegen -install-table` renders from
+// docs/data/install-matrix.yaml) and the registry contributor credits (the -credits
+// file from tools/releasecredits, appended when not empty). A missing or empty
+// -benchmark or -install file, or an unreadable -credits file, fails with exit 1 and
+// prints nothing, so the release job stops before it publishes notes.
+//
+// Both commands take -file to point at a changelog other than ./CHANGELOG.md.
 //
 // Usage: go run ./tools/changelogrelease cut [-file CHANGELOG.md] 1.2.3 2026-11-17
 //
 //	go run ./tools/changelogrelease notes [-file CHANGELOG.md] 1.2.3
+//	go run ./tools/changelogrelease notes -repo owner/name -benchmark bench.md \
+//	    -install install.md -credits credits.md 1.2.3
 //
-// Exit codes: 0 done, 1 the changelog is not in a state the command accepts,
-// 2 usage error or the file cannot be read or written.
+// Exit codes: 0 done, 1 the changelog (or a release notes input) is not in a state the
+// command accepts, 2 usage error or the file cannot be read or written.
 package main
 
 import (
@@ -50,6 +62,13 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("changelogrelease "+cmd, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	file := fs.String("file", "CHANGELOG.md", "changelog to read and rewrite")
+	var rel releaseInputs
+	if cmd == "notes" {
+		fs.StringVar(&rel.repo, "repo", "", "owner/name: print the full release notes for this repository")
+		fs.StringVar(&rel.benchmark, "benchmark", "", "benchmark section (benchsync -notes output); needs -repo")
+		fs.StringVar(&rel.install, "install", "", "install matrix table (readmegen -install-table output); needs -repo")
+		fs.StringVar(&rel.credits, "credits", "", "registry contributor credits (releasecredits output); needs -repo")
+	}
 	if err := fs.Parse(args[1:]); err != nil {
 		return 2
 	}
@@ -57,7 +76,9 @@ func run(args []string, stdout, stderr io.Writer) int {
 	switch {
 	case cmd == "cut" && len(rest) == 2:
 		return runCut(*file, rest[0], rest[1], stdout, stderr)
-	case cmd == "notes" && len(rest) == 1:
+	case cmd == "notes" && len(rest) == 1 && rel.repo != "":
+		return runRelease(*file, rest[0], rel, stdout, stderr)
+	case cmd == "notes" && len(rest) == 1 && rel == releaseInputs{}:
 		return runNotes(*file, rest[0], stdout, stderr)
 	}
 	usage(stderr)
@@ -67,6 +88,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 func usage(w io.Writer) {
 	_, _ = fmt.Fprintln(w, "usage: changelogrelease cut [-file CHANGELOG.md] <version> <YYYY-MM-DD>")
 	_, _ = fmt.Fprintln(w, "       changelogrelease notes [-file CHANGELOG.md] <version>")
+	_, _ = fmt.Fprintln(w, "       changelogrelease notes [-file CHANGELOG.md] -repo <owner/name> -benchmark <file> -install <file> -credits <file> <version>")
 }
 
 func runCut(file, version, date string, stdout, stderr io.Writer) int {

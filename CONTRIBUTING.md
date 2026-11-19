@@ -39,6 +39,10 @@ GitHub CI runs only for pull requests into `main`, pushes to `main` and manual r
   that use the shared `internal/fuzzcheck` assertions and an entry in its inventory;
   `go test ./...` fails when a registered decoder or parse format has none. List the
   targets with `make fuzz-list` and run one with `sh scripts/fuzz.sh <dir> <FuzzName>`.
+- **A change to a v1.0 promise keeps its adoption test green.** `make e2e-adoption`
+  (part of `make ci`) runs `e2e/adoption/`, one end-to-end test per adoption-blocker
+  promise in [docs/release/v1-checklist.md](docs/release/v1-checklist.md). A new
+  test there needs a checklist row (`make checklist-check`).
 - **Architecture rules are lint rules.** They are summarised in
   [docs/adr/0001-architecture-rules.md](docs/adr/0001-architecture-rules.md) and
   enforced by `make lint`:

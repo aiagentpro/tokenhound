@@ -57,6 +57,8 @@ jobs:
         run: golangci-lint run ./...
       - name: Lint (benchmark build)
         run: golangci-lint run --build-tags benchmark ./...
+      - name: Lint (adoption suite, build tag e2e)
+        run: golangci-lint run --build-tags e2e ./e2e/...
       - name: Lint (errtext checker)
         run: go run ./tools/errtextlint ./...
       - name: Lint (errtext checker, benchmark build)
@@ -118,6 +120,33 @@ jobs:
       - name: No key substring in any output (AD-3)
         # Same command as `make leak-test` (the AD-3 gate the release gates call).
         run: go test -count=1 -run '^TestLeak' ./internal/cli/ ./internal/engine/ ./internal/netx/ ./internal/mcpserver/ ./tools/testkeys/leakcheck/ ./tests/action/
+
+  e2e-adoption:
+    # The v1.0 adoption suite (Story 4.19, NFR11): one end-to-end test per
+    # adoption-blocker promise, driving the built binary on generated fixtures, with an
+    # egress recorder. docs/release/v1-checklist.md cites each test. Same command as
+    # `make e2e-adoption`.
+    name: e2e adoption (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(github.event.repository.private && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","macos-latest","windows-latest"]') }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Vet the adoption suite
+        run: go vet -tags e2e ./e2e/...
+      - name: Every v1.0 adoption-blocker row end to end (a failure names the row and its promise)
+        run: go test -count=1 -tags e2e ./e2e/adoption/
 
   coverage:
     name: coverage (core packages)
@@ -450,6 +479,8 @@ jobs:
         run: sh scripts/no-benchmark-tag-selftest.sh
       - name: Every test, job, lint rule and file the threat model cites exists
         run: go run ./tools/threatmodelcheck
+      - name: Every v1.0 checklist row has evidence that exists, every PRD blocker and NFR a row (checklist-check)
+        run: go run ./tools/checklistcheck
       - name: README benchmark block matches docs/benchmark/results.json (bench-check)
         run: go run ./tools/benchsync -check
       - name: README blocks, order, quickstart, prevention claims, leak check and demo media (readme-check)

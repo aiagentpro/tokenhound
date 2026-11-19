@@ -22,6 +22,15 @@
 //
 //	go run ./tools/readmegen           regenerate the blocks (make readme-gen)
 //	go run ./tools/readmegen -check    drift and README checks (make readme-check)
+//	go run ./tools/readmegen -install-table -version X.Y.Z
+//	                                   print the install-matrix block (the release notes)
+//
+// -install-table prints the content of the install-matrix block, rendered from
+// docs/data/install-matrix.yaml, for the GitHub Release notes of release X.Y.Z (Story
+// 4.19): every command pinned to a release (`@vA.B.C`, such as the GitHub Action row)
+// is pinned to vX.Y.Z instead, so a fix release never tells users to pin the version
+// it replaces. It writes nothing and fails with exit 2, printing nothing, when the
+// matrix is missing or invalid or -version is not X.Y.Z.
 //
 // Exit codes: 0 done or clean, 1 a check failed, 2 bad input (unreadable or invalid
 // data file, missing markers, bad flags); on exit 2 nothing is written. Messages
@@ -34,6 +43,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -46,11 +56,34 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	root := fs.String("root", ".", "repository root")
 	check := fs.Bool("check", false, "write nothing; fail on drift or a README check")
+	installTable := fs.Bool("install-table", false, "print the install-matrix block for the release notes; write nothing")
+	version := fs.String("version", "", "with -install-table: the release version X.Y.Z that version-pinned commands are pinned to")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 	if fs.NArg() > 0 {
 		_, _ = fmt.Fprintf(stderr, "readmegen: unexpected argument %q\n", fs.Arg(0))
+		return 2
+	}
+	if *installTable {
+		if *check {
+			_, _ = fmt.Fprintln(stderr, "readmegen: -install-table and -check are separate modes")
+			return 2
+		}
+		if !releaseVersion.MatchString(*version) {
+			_, _ = fmt.Fprintf(stderr, "readmegen: -install-table needs -version X.Y.Z, got %q\n", *version)
+			return 2
+		}
+		channels, msg := loadInstall(filepath.Join(*root, installMatrixFile))
+		if msg != "" {
+			_, _ = fmt.Fprintln(stderr, "readmegen: "+msg)
+			return 2
+		}
+		_, _ = fmt.Fprint(stdout, renderInstall(pinTo(channels, *version)))
+		return 0
+	}
+	if *version != "" {
+		_, _ = fmt.Fprintln(stderr, "readmegen: -version is only for -install-table")
 		return 2
 	}
 	code, msgs := generate(*root, *check, stdout)
@@ -61,6 +94,27 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 const readmeFile = "README.md"
+
+var (
+	// releaseVersion is a release version without the v.
+	releaseVersion = regexp.MustCompile(`^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$`)
+	// pinnedVersion is a command's pin to one release, such as @v1.0.0.
+	pinnedVersion = regexp.MustCompile(`@v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?\b`)
+)
+
+// pinTo returns channels with every command pinned to a release (@vA.B.C) pinned to
+// version instead. Unpinned commands (@latest, npx tokenhound) are unchanged.
+func pinTo(channels []Channel, version string) []Channel {
+	out := make([]Channel, len(channels))
+	for i, c := range channels {
+		c.Commands = append([]string(nil), c.Commands...)
+		for j, cmd := range c.Commands {
+			c.Commands[j] = pinnedVersion.ReplaceAllString(cmd, "@v"+version)
+		}
+		out[i] = c
+	}
+	return out
+}
 
 func generate(root string, check bool, stdout io.Writer) (int, []string) {
 	path := filepath.Join(root, readmeFile)

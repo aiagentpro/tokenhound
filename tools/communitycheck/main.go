@@ -15,7 +15,8 @@
 //   - .github/CODEOWNERS covers the paths that always need a maintainer and registry/;
 //   - .github/pull_request_template.md has the checklist items;
 //   - examples/: the pre-commit config names hooks .pre-commit-hooks.yaml defines, the
-//     Claude Code settings run the TokenHound hook, and the workflow uses the Action.
+//     Claude Code settings run the TokenHound hook, and the workflow uses the Action by
+//     its in-repository path, pinned to a release tag or a commit SHA.
 //
 // Usage: go run ./tools/communitycheck [-root .]
 //
@@ -486,8 +487,49 @@ func (c *checker) checkExamples() {
 	const gha = "examples/github-actions/tokenhound.yml"
 	if v, _, ok := c.yamlDoc(gha); ok {
 		data, _ := c.read(gha)
-		if _, isMap := v.(map[string]any); !isMap || !strings.Contains(string(data), "uses: aiagentpro/tokenhound-action@") {
-			c.add(gha, 1, "not a workflow using aiagentpro/tokenhound-action")
+		if _, isMap := v.(map[string]any); !isMap {
+			c.add(gha, 1, "not a workflow using %s", actionPath)
+		} else {
+			c.checkActionUses(gha, string(data))
 		}
+	}
+}
+
+// actionPath is the Action's reference: a path in this repository, not its own repository.
+const actionPath = "aiagentpro/tokenhound/dist/github-action"
+
+// actionRefRe is a pinned Action ref: a release tag (vX.Y.Z, optionally a pre-release)
+// or a full commit SHA. A moving major tag such as v1 does not match.
+var actionRefRe = regexp.MustCompile(`^(v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?|[0-9a-f]{40})$`)
+
+// checkActionUses requires at least one `uses: aiagentpro/tokenhound/dist/github-action@<ref>`
+// pinned by actionRefRe, and rejects any other reference to an aiagentpro/tokenhound
+// action (such as the old separate Action repository, or an unpinned or moving ref).
+func (c *checker) checkActionUses(file, data string) {
+	found := false
+	n := 0
+	for line := range strings.Lines(data) {
+		n++
+		_, ref, ok := strings.Cut(line, "uses:")
+		if !ok {
+			continue
+		}
+		ref, _, _ = strings.Cut(ref, "#")
+		ref = strings.Trim(strings.TrimSpace(ref), `"'`)
+		if !strings.HasPrefix(ref, "aiagentpro/tokenhound") {
+			continue
+		}
+		name, at, hasAt := strings.Cut(ref, "@")
+		switch {
+		case name != actionPath:
+			c.add(file, n, "%s is not the Action; use %s@vX.Y.Z (or a commit SHA)", name, actionPath)
+		case !hasAt || !actionRefRe.MatchString(at):
+			c.add(file, n, "%s@%s is not pinned to a release tag (vX.Y.Z) or a full commit SHA", actionPath, at)
+		default:
+			found = true
+		}
+	}
+	if !found {
+		c.add(file, 1, "not a workflow using %s@<release tag or commit SHA>", actionPath)
 	}
 }

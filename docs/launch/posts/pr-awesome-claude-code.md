@@ -15,7 +15,7 @@
 
 100.00% recall on 1,047 planted AI keys, against 87.01% for gitleaks and TruffleHog combined, and 416 of 416 keys found in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall.
 
-For Claude Code users: when you answer "don't ask again", Claude Code saves the whole command, keys included, to `settings.local.json`. TokenHound finds those keys, checks which are live, and `npx tokenhound hook install --claude-code` adds a PreToolUse hook and a session-end scan.
+For Claude Code users: when you answer "don't ask again", Claude Code saves the whole command, keys included, to `settings.local.json`. TokenHound finds those keys, checks which are live, and `npx tokenhound hook install --claude-code --command "npx tokenhound"` adds a PreToolUse hook and a session-end scan.
 
 TokenHound's precision is 96.41%, below TruffleHog's 98.21%: it raises more false alarms (39 against 8). Method: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md. Raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-19/summary.json.
 

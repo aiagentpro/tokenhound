@@ -15,7 +15,7 @@ recording and never shown unredacted; they are revoked right after.
 | 0 to 5 s | Scan | `npx tokenhound` runs in the sandbox project and prints the headline sentence. | One command, no account. |
 | 5 to 15 s | Allowlist find | The live OpenAI key row, its location `~/.claude/settings.local.json` (the "don't ask again" allowlist) and its dollars at risk per day, redacted as `sk-pro...` with its length. | Claude Code saved this key when you said "don't ask again". |
 | 15 to 22 s | Fix | `npx tokenhound fix <finding-id>` with the id from the scan's `Next:` line: the revoke link, the files to clean and the environment variable to use instead. | Revoke it, then move it to your shell env or a secret manager. |
-| 22 to 30 s | Hook | `npx tokenhound hook install --claude-code`, then Claude Code proposes a `curl` command with a live key. The hook, which blocks live and high-confidence keys, denies it before the permission prompt appears, so nothing reaches the "don't ask again" allowlist. The hook message is on screen (at most two lines). | The hook blocks live and high-confidence keys before the command runs. |
+| 22 to 30 s | Hook | `npx tokenhound hook install --claude-code --command "npx tokenhound"`, then Claude Code proposes a `curl` command with a live key. The hook, which blocks live and high-confidence keys, denies it before the permission prompt appears, so nothing reaches the "don't ask again" allowlist. The hook message is on screen (at most two lines). | The hook blocks live and high-confidence keys before the command runs. |
 
 The hook message on screen has this form (redacted key, environment variable
 suggestion), from `docs/hooks/policy.md`:

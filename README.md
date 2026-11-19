@@ -40,20 +40,6 @@
   <a href="docs/i18n/README.fr.md">Français</a>
 </p>
 
-Coding agents copy API keys into config files, `.env` files, notebooks, shell history
-and session transcripts. TokenHound is a local scanner built for that:
-
-- **Find** the AI provider keys your agents have spread, across every agent's files on
-  this machine and your repositories' full git history.
-- **Prove** which keys are still live with one read-only call each, what each one puts
-  at risk in **dollars per day**, and an **A to F grade** for every repository and
-  machine.
-- **Prevent** new leaks: hooks block live and high-confidence keys before Claude Code
-  writes or runs them or git commits them, and the GitHub Action fails pull requests
-  that add one.
-
-Every finding comes with a step-by-step fix plan.
-
 <!-- demo:start -->
 ```text
 $ npx tokenhound
@@ -70,6 +56,45 @@ $ npx tokenhound
 <sub>Example output on synthetic test keys. Keys are only ever shown redacted.</sub>
 <!-- demo:end -->
 
+## Quickstart
+
+```sh
+npx tokenhound                                  # scan this machine's agent files and the current repo
+npx tokenhound fix <finding-id>                 # step-by-step fix plan for one key
+npx tokenhound hook install --claude-code --command "npx tokenhound"   # block live and high-confidence keys before Claude Code writes or runs them
+```
+
+`--command "npx tokenhound"` makes the hook run TokenHound through npx, so it works
+without an install. Once TokenHound is installed ([Install](#install)), run
+`tokenhound hook install --claude-code` instead and the hook uses that binary.
+
+No account, no sign-up and no telemetry. Prefer Homebrew, pip, Docker or Go? See
+[Install](#install).
+
+## What you get
+
+Coding agents copy API keys into config files, `.env` files, notebooks, shell history
+and session transcripts. TokenHound is a scanner, run on your own machine, built to
+find them:
+
+- **Find** the AI provider keys your agents have spread: in the files of Claude Code,
+  Codex, Cursor, Gemini CLI, Windsurf and more on this machine
+  ([full list](#what-it-scans)), in Claude Code and Codex session transcripts, and in
+  your repositories, with `--history` their full git history too.
+- **Prove** which keys still work, with one read-only call per key to its own
+  provider, how many **dollars per day** each one puts at risk, and an **A to F
+  grade** for every repository and machine. The live or dead check covers the 14
+  providers that support it.
+- **Prevent** new leaks: the Claude Code hook blocks live and high-confidence keys
+  before Claude Code writes or runs them. High-confidence means a strong match that is
+  not verified yet ([policy](docs/hooks/policy.md)). Git hooks and the GitHub Action
+  fail a commit, push or pull request that adds a live key; to fail on unverified
+  keys too, add `not-verified`, `unknown` and `rate-limited` to `fail_on.status`.
+- **Fix** each one with a plan you can paste (`tokenhound fix <id>`): revoke the key
+  on the provider's revoke page, replace it everywhere it is used (with the usual
+  environment variable name), purge it from git history when it was committed, and
+  check usage for abuse.
+
 ## Why not just ask your agent?
 
 "Check this repo for leaked API keys" is a reasonable prompt, but it can't do this job:
@@ -77,43 +102,50 @@ $ npx tokenhound
 | | Asking your agent | TokenHound |
 | --- | --- | --- |
 | **The keys themselves** | The agent has to read every key it checks, so each one lands in its context, its transcript and the model provider's logs. Looking for a leak makes another one. | Redacts each key as it reads it. No key ever reaches a model. |
-| **Where it looks** | The project it is working in, with `grep`. | Every coding agent's config, transcripts and shell history on the machine, plus repositories and their full git history, decoding base64, URL encoding, JSON escapes and notebooks. |
+| **Where it looks** | The project it is working in, with `grep`. | The config files of Claude Code, Codex, Cursor, Gemini CLI, Windsurf and more, Claude Code and Codex transcripts and shell history on the machine, plus repositories (with `--history`, their full git history), decoding base64, URL encoding, JSON escapes and notebooks. |
 | **Live or dead** | Has to `curl` the key itself, which logs it again, and guess a safe endpoint. | One read-only call per key to a vetted endpoint from the [registry](registry/), for the 14 providers that support it. |
 | **What is at risk** | No way to know. | Dollars at risk per day and an A to F grade. |
-| **Same answer twice** | Varies from run to run; "looks clean" proves nothing. | Deterministic, with precision and recall published on an [open benchmark](docs/benchmark.md). |
-| **New leaks** | Caught only when someone remembers to ask. | Hooks block live and high-confidence keys before they are written, run or committed; the Action checks every pull request. |
+| **Same answer twice** | Varies from run to run; "looks clean" proves nothing. | Deterministic, with results published on an [open benchmark](#benchmark). |
+| **New leaks** | Caught only when someone remembers to ask. | The Claude Code hook blocks live and high-confidence keys before they are written or run; git hooks and the GitHub Action fail commits and pull requests that add a live key. |
 | **Cost** | Tokens and minutes for every scan. | Seconds, free, and fully offline with `--no-verify`. |
 
 You can still use your agent: the [MCP server and agent skill](#mcp-server-and-agent-skill)
 let it run TokenHound and get back redacted results instead of raw keys.
 
-## Quickstart
-
-```sh
-npx tokenhound                                  # scan this machine's agent files and the current repo
-npx tokenhound fix <finding-id>                 # step-by-step fix plan for one key
-npx tokenhound hook install --claude-code       # block live and high-confidence keys before Claude Code writes or runs them
-```
-
-No account, no sign-up and no telemetry. Prefer another package manager? See
-[Install](#install).
-
 ## Benchmark
 
+The open agent leak benchmark plants generated AI keys, and decoys that only look like
+keys, in the places coding agents leave them, then runs each scanner over the same
+files.
+
 <!-- benchmark:start -->
-Results of the open [agent leak benchmark](benchmark/results/2026-11-19/RESULTS.md), run on 2026-11-19 against TokenHound commit `b6aa45ed4bc9` at seed 20261119: 1,047 planted AI keys and 1,175 decoys in agent files, repository files, git history, encoded values and notebooks. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall; read the [method](benchmark/METHOD.md) before comparing.
+**Of 1,047 AI keys hidden in agent files, repository files, git history, encoded values and notebooks, TokenHound found 1,047, gitleaks 825 and TruffleHog 440.**
 
-| Tool | Precision | Recall | F1 | Keys missed | False alarms | AI keys in agent files found |
-| --- | --- | --- | --- | --- | --- | --- |
-| TokenHound | 96.41% | 100.00% | 98.17% | 0 | 39 | 416 of 416 |
-| gitleaks (default config) | 80.25% | 78.80% | 79.52% | 222 | 203 | 333 of 416 |
-| gitleaks (tuned config) | 80.25% | 78.80% | 79.52% | 222 | 203 | 333 of 416 |
-| TruffleHog (default config) | 98.21% | 42.02% | 58.86% | 607 | 8 | 176 of 416 |
-| TruffleHog (tuned config) | 98.21% | 42.02% | 58.86% | 607 | 8 | 176 of 416 |
-| GitHub secret scanning | not run yet (Story 5.19) | - | - | - | - | - |
+| Tool | Keys found (of 1,047) | Keys missed | False alarms | Real keys among alerts |
+| --- | --- | --- | --- | --- |
+| TokenHound | 1,047 | 0 | 39 | 96.41% |
+| gitleaks | 825 | 222 | 203 | 80.25% |
+| TruffleHog | 440 | 607 | 8 | 98.21% |
 
-A missed live key is the expensive error, so recall matters most for leak scanning. gitleaks: tuned config found no additional key at this seed. TruffleHog: tuned config found no additional key at this seed. Verified precision 100.00% (against the benchmark's ground-truth responder, not real providers). Accuracy gate (verified precision of 95% or more, recall at or above gitleaks and TruffleHog combined, and the fairness check passed) met: yes. Per-category results, including every category where TokenHound scores lower: [RESULTS.md](benchmark/results/2026-11-19/RESULTS.md); method: [METHOD.md](benchmark/METHOD.md); summary: [summary.json](benchmark/results/2026-11-19/summary.json). Data: [`docs/benchmark/results.json`](docs/benchmark/results.json).
+The test keys are generated from TokenHound's own patterns, which favours TokenHound at finding them; read the [method](benchmark/METHOD.md) before comparing.
+
+Each row is a tool at its default config: the tuned gitleaks and TruffleHog configs found no extra keys, so they get no rows of their own. Not compared yet: GitHub secret scanning.
+
+What these numbers mean:
+
+- **Keys found**: of the 1,047 keys planted, how many the tool reported. A missed key is a leak you never hear about.
+- **False alarm**: an alert on something that was not a key (the test also holds 1,175 look-alike decoys).
+- **Real keys among alerts**: the share of a tool's alerts that were real keys.
+
+Where others do better: TruffleHog raises fewer false alarms (8 against TokenHound's 39) and has more real keys among its alerts (98.21% against 96.41%).
+
+TokenHound's live or dead check gave the right answer for 534 of the 534 keys it checked (against the benchmark's stand-in for the provider APIs, not real providers).
+
+Run on 2026-11-19 with the open [agent leak benchmark](benchmark/results/2026-11-19/RESULTS.md) against TokenHound commit `b6aa45ed4bc9`, seed 20261119. Full technical results, with precision and recall per category, the tuned configs and every place TokenHound scores lower: [RESULTS.md](benchmark/results/2026-11-19/RESULTS.md); summary: [summary.json](benchmark/results/2026-11-19/summary.json); data: [`docs/benchmark/results.json`](docs/benchmark/results.json).
 <!-- benchmark:end -->
+
+How the benchmark is built and kept in sync with this page:
+[docs/benchmark.md](docs/benchmark.md).
 
 ## What it scans
 
@@ -164,24 +196,11 @@ macOS paths shown; Linux and Windows: `tokenhound providers --surfaces` and
 | Reads coding agent files and transcripts on your machine | Built in | Point them at the paths yourself |
 | Live or dead check | Read-only call per key | Varies by tool and detector |
 | Dollars at risk per day and an A to F grade | Yes | No |
-| Blocks live and high-confidence keys in agent tool calls before they run | Claude Code hook | No |
+| Blocks live and high-confidence keys in agent tool calls before they run | Claude Code hook | Not built in |
 | Fix plan with revoke, replace, purge and usage-check steps | Yes | No |
 
 TokenHound is focused on AI provider keys. Keep your general secret scanner for
 everything else; the two work side by side.
-
-### How verification stays safe
-
-- Each key gets **one read-only call** to its own provider (`GET`/`HEAD`, or a `POST`
-  documented as side-effect free), never a generation, billing or write call.
-- TokenHound **never revokes** a key and never calls a revoke URL. `fix --open` only
-  opens the revoke page in your browser.
-- Verify calls go only to the provider host in the [registry](registry/), through
-  your proxy and CA bundle if you set them. `--no-verify` makes no network call at all.
-- No output, log, report or error ever holds more than the redacted form
-  `sk-pro...a1b2 (51)`. A leak test checks every output format on every build.
-
-Details: [docs/verification.md](docs/verification.md).
 
 ## Install
 
@@ -201,6 +220,24 @@ Details: [docs/verification.md](docs/verification.md).
 Every release is built reproducibly and ships with a cosign-signed `checksums.txt`
 and an SPDX SBOM per archive; npm and PyPI packages carry provenance. How to verify a
 download: [docs/releasing.md](docs/releasing.md).
+
+Every command, flag, output format and exit code: [docs/cli.md](docs/cli.md). Config
+file and environment variables: [docs/configuration.md](docs/configuration.md). Go
+library: [docs/library.md](docs/library.md).
+
+### MCP server and agent skill
+
+```sh
+claude mcp add tokenhound -- tokenhound mcp
+```
+
+The MCP server gives any agent `scan`, `verify_status`, `fix_plan` and `report` tools
+that only ever return redacted keys. Setup for Codex, Cursor, Claude Desktop and
+VS Code: [docs/mcp.md](docs/mcp.md). The [agent skill](skills/tokenhound/SKILL.md)
+teaches Claude Code, Codex and Cursor when and how to run TokenHound:
+[docs/skill.md](docs/skill.md).
+
+## CI and hooks
 
 ### GitHub Action
 
@@ -227,7 +264,8 @@ jobs:
           new-only: true      # fail only on keys that are not in the baseline
 ```
 
-Pin both actions by commit SHA in production. Inputs and outputs:
+Without `new-only`, the step fails on every live key it finds in the checkout, not
+only the ones the pull request adds. Pin both actions by commit SHA in production. Inputs and outputs:
 [dist/github-action](dist/github-action/README.md). Other CI systems run
 `tokenhound scan --format sarif` or `--format json` and use the exit code.
 
@@ -238,8 +276,10 @@ tokenhound hook install --claude-code   # Claude Code: PreToolUse hook plus a se
 tokenhound hook install --pre-commit    # git pre-commit (or --pre-push)
 ```
 
-The pre-commit framework, husky and lefthook are supported too: see
-[docs/hooks](docs/hooks/).
+The git hooks fail a commit or push that adds a key matching `fail_on`, by default a
+live key; add `not-verified`, `unknown` and `rate-limited` to `fail_on.status` to
+fail on unverified keys too ([docs/hooks/git.md](docs/hooks/git.md)). The pre-commit framework, husky and lefthook
+are supported too: see [docs/hooks](docs/hooks/).
 
 #### What it prevents and what it does not
 
@@ -259,52 +299,25 @@ The session-end scan reports keys like these after the session, when they end up
 Claude Code's settings files or the session's transcript. It reports; it does not
 prevent. Full policy: [docs/hooks/policy.md](docs/hooks/policy.md).
 
-### MCP server and agent skill
-
-```sh
-claude mcp add tokenhound -- tokenhound mcp
-```
-
-The MCP server gives any agent `scan`, `verify_status`, `fix_plan` and `report` tools
-that only ever return redacted keys. Setup for Codex, Cursor, Claude Desktop and
-VS Code: [docs/mcp.md](docs/mcp.md). The [agent skill](skills/tokenhound/SKILL.md)
-teaches Claude Code, Codex and Cursor when and how to run TokenHound:
-[docs/skill.md](docs/skill.md).
-
-## How it works
-
-```mermaid
-flowchart LR
-  A[Sources<br/>agent files, repo, history, stdin] --> B[Decode<br/>base64, URL, JSON, env]
-  B --> C[Detect<br/>registry patterns, entropy]
-  C --> D[Suppress<br/>ignore, baseline, test keys]
-  D --> E[Verify<br/>one read-only call]
-  E --> F[Enrich<br/>spend tier, dollars, first seen]
-  F --> G[Grade<br/>A to F]
-  G --> H[Report<br/>terminal, JSON, SARIF, gha, card, badge]
-```
-
-Every stage is a separate package with lint-enforced boundaries; providers and agent
-surfaces are YAML data in [`registry/`](registry/), not code. See the
-[architecture rules](docs/adr/0001-architecture-rules.md),
-[detection](docs/detection.md), [spend model](docs/spend.md) and
-[threat model](docs/threat-model.md).
-
-### Privacy
+## Privacy and safety
 
 TokenHound runs on your machine. It sends nothing anywhere except the one read-only
 verify call per key to that key's own provider, and none with `--no-verify`. There is
-no telemetry, no account and no phone-home. Raw keys are held only in memory during the scan
-being verified and never appear in any output, log or report.
+no telemetry, no account and no phone-home. Raw keys are held only in memory during the
+scan and never appear in any output, log or report.
 
-### Fix and rotate
+### How verification stays safe
 
-`tokenhound fix <id>` prints a plan you can paste: revoke the key (with the provider's
-revoke page), replace it everywhere it is used (with the conventional env var name),
-purge it from git history when it was committed, and check usage for abuse. Output
-formats, flags and exit codes: [docs/cli.md](docs/cli.md). Config file and environment
-variables: [docs/configuration.md](docs/configuration.md). Go library:
-[docs/library.md](docs/library.md).
+- Each key gets **one read-only call** to its own provider (`GET`/`HEAD`, or a `POST`
+  documented as side-effect free), never a generation, billing or write call.
+- TokenHound **never revokes** a key and never calls a revoke URL. `fix --open` only
+  opens the revoke page in your browser.
+- Verify calls go only to the provider host in the [registry](registry/), through
+  your proxy and CA bundle if you set them. `--no-verify` makes no network call at all.
+- No output, log, report or error ever holds more than the redacted form
+  `sk-pro...a1b2 (51)`. A leak test checks every output format on every build.
+
+Details: [docs/verification.md](docs/verification.md).
 
 ## Contributing
 
@@ -312,6 +325,11 @@ variables: [docs/configuration.md](docs/configuration.md). Go library:
 `registry/providers/_template.yaml`, fill in the pattern and the read-only verify call,
 run `make registry-test`, and open a pull request. Everything else, including how to
 run every CI gate locally with `make ci`, is in [CONTRIBUTING.md](CONTRIBUTING.md).
+
+How TokenHound works inside, for contributors: [architecture rules](docs/adr/0001-architecture-rules.md),
+[detection](docs/detection.md), [spend model](docs/spend.md) and
+[threat model](docs/threat-model.md). Providers and agent surfaces are YAML data in
+[`registry/`](registry/), not code.
 
 ## Community
 

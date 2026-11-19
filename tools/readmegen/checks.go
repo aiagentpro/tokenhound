@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/aiagentpro/tokenhound/tools/mdcheck"
@@ -15,7 +16,9 @@ const Pitch = "Find the AI keys your coding agents have spread, see which are li
 var Quickstart = []string{
 	"npx tokenhound",
 	"npx tokenhound fix <finding-id>",
-	"npx tokenhound hook install --claude-code",
+	// --command: npx users have no tokenhound on PATH, so a hook without it runs a
+	// bare tokenhound that is not there (docs/hooks/claude-code.md).
+	`npx tokenhound hook install --claude-code --command "npx tokenhound"`,
 }
 
 // section is one entry of the README order: a heading ("## Quickstart"), a block
@@ -27,36 +30,38 @@ type section struct {
 	literal string // text that identifies the part otherwise
 }
 
-// Order is the README order (PRD order with "Why not just ask your agent?" as its
-// own section after the demo, PR #9). readme-order fails on any missing, extra or
-// moved section.
+// Order is the README order, written for a first-time visitor (Story 4.24): the
+// one-line value, the demo, Quickstart, what you get (Find, Prove, Prevent, Fix),
+// why not just ask your agent, the benchmark, what it scans, install, CI and
+// hooks, privacy and safety, contributing. Internal detail (pipeline stages,
+// package boundaries, lint rules) lives in docs, linked from Contributing.
+// readme-order fails on any missing, extra or moved section.
 var Order = []section{
 	{name: "logo", literal: `<img alt="TokenHound" src="docs/assets/wordmark-light.svg"`},
 	{name: "pitch", literal: `<h3 align="center">` + Pitch + `</h3>`},
 	{name: "badges", marker: "badges"},
 	{name: "works-with", literal: "<b>Works with</b>"},
 	{name: "languages", literal: "<b>English</b>"},
-	{name: "intro", literal: "Coding agents copy API keys"},
 	{name: "demo", marker: "demo"},
-	{name: "Why not just ask your agent?", heading: "## Why not just ask your agent?"},
 	{name: "Quickstart", heading: "## Quickstart"},
+	{name: "What you get", heading: "## What you get"},
+	{name: "intro", literal: "Coding agents copy API keys"},
+	{name: "Why not just ask your agent?", heading: "## Why not just ask your agent?"},
 	{name: "Benchmark", heading: "## Benchmark"},
 	{name: "benchmark table", marker: "benchmark"},
 	{name: "What it scans", heading: "## What it scans"},
 	{name: "surfaces table", marker: "surfaces"},
 	{name: "providers table", marker: "providers"},
 	{name: "How it is different", heading: "### How it is different"},
-	{name: "How verification stays safe", heading: "### How verification stays safe"},
 	{name: "Install", heading: "## Install"},
 	{name: "install matrix", marker: "install-matrix"},
+	{name: "MCP server and agent skill", heading: "### MCP server and agent skill"},
+	{name: "CI and hooks", heading: "## CI and hooks"},
 	{name: "GitHub Action", heading: "### GitHub Action"},
 	{name: "Hooks", heading: "### Hooks"},
 	{name: "What it prevents and what it does not", heading: "#### What it prevents and what it does not"},
-	{name: "MCP server and agent skill", heading: "### MCP server and agent skill"},
-	{name: "How it works", heading: "## How it works"},
-	{name: "how it works diagram", literal: "```mermaid"},
-	{name: "Privacy", heading: "### Privacy"},
-	{name: "Fix and rotate", heading: "### Fix and rotate"},
+	{name: "Privacy and safety", heading: "## Privacy and safety"},
+	{name: "How verification stays safe", heading: "### How verification stays safe"},
 	{name: "Contributing", heading: "## Contributing"},
 	{name: "add a provider in 10 minutes", literal: "**Add a provider in 10 minutes:**"},
 	{name: "Community", heading: "## Community"},
@@ -358,4 +363,22 @@ func checkHookClaims(readme string) []string {
 	return mdcheck.HookClaims(readmeFile, readme, func(line int) bool {
 		return skipFrom >= 0 && line-1 >= skipFrom && line-1 <= skipTo
 	})
+}
+
+// verifiedCountRE is a hand-written count of the verified providers in prose.
+var verifiedCountRE = regexp.MustCompile(`\b(\d+)(\s+)providers(\s+)that(\s+)support(\s+)it\b`)
+
+// checkProviderCounts: every "N providers that support it" (the live or dead
+// check) in the README equals the registry's verified provider count, the number
+// the providers block shows.
+func checkProviderCounts(readme string, verified int) []string {
+	var errs []string
+	for _, m := range verifiedCountRE.FindAllStringSubmatchIndex(readme, -1) {
+		n := readme[m[2]:m[3]]
+		if n != strconv.Itoa(verified) {
+			line := strings.Count(readme[:m[0]], "\n") + 1
+			errs = append(errs, fmt.Sprintf("README.md:%d: says %s providers support the live or dead check; the registry has %d", line, n, verified))
+		}
+	}
+	return errs
 }

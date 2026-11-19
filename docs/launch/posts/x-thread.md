@@ -10,7 +10,7 @@
 4. Honest caveat: the corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall. TokenHound's precision is 96.41%, below TruffleHog's 98.21%: it raises more false alarms (39 against 8).
 5. Method and raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md
 6. The Claude Code hook blocks live and high-confidence keys in Bash commands, file writes, edits and MCP calls before they run, and keeps a blocked command out of the "don't ask again" allowlist. It does not see keys pasted into a prompt or keys the agent reads into its context.
-7. Try it: `npx tokenhound`. Then `npx tokenhound fix <finding-id>` and `npx tokenhound hook install --claude-code`.
+7. Try it: `npx tokenhound`. Then `npx tokenhound fix <finding-id>` and `npx tokenhound hook install --claude-code --command "npx tokenhound"`.
 
 Image for the first post:
 

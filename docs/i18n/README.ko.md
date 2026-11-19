@@ -45,7 +45,7 @@
 
 - **찾기**: 에이전트가 여기저기 퍼뜨린 AI 제공업체 키를 이 머신에 있는 모든 에이전트의 파일과 저장소의 전체 git 이력에서 찾아냅니다.
 - **증명하기**: 키마다 읽기 전용 호출 한 번으로 어떤 키가 아직 유효한지 확인하고, 각 키가 **하루에 얼마(달러)**를 위험에 빠뜨리는지 보여 주며, 모든 저장소와 머신에 **A부터 F까지의 등급**을 매깁니다.
-- **막기**: 새로운 유출을 막습니다. 훅은 Claude Code가 키를 작성하거나 실행하기 전, 그리고 git이 커밋하기 전에 차단하고, GitHub Action은 키를 추가하는 풀 리퀘스트를 실패 처리합니다.
+- **막기**: 새로운 유출을 막습니다. Claude Code 훅은 유효한 키와 신뢰도가 높은 키를 Claude Code가 작성하거나 실행하기 전에 차단합니다. git 훅과 GitHub Action은 유효한 키를 추가하는 커밋, 푸시, 풀 리퀘스트를 실패 처리하며, `fail_on`을 설정하면 확인되지 않은 키도 실패 처리합니다.
 
 모든 발견 항목에는 단계별 조치 계획이 함께 제공됩니다.
 
@@ -84,7 +84,7 @@ $ npx tokenhound
 ```sh
 npx tokenhound                                  # scan this machine's agent files and the current repo
 npx tokenhound fix <finding-id>                 # step-by-step fix plan for one key
-npx tokenhound hook install --claude-code       # block live keys before Claude Code writes or runs them
+npx tokenhound hook install --claude-code --command "npx tokenhound"   # block live keys before Claude Code writes or runs them
 ```
 
 계정도, 가입도 필요 없고 텔레메트리도 없습니다. 다른 패키지 매니저를 쓰고 싶다면 [설치](#install)를 참고하세요.

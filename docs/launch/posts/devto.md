@@ -29,7 +29,7 @@ generated from TokenHound's surface registry: 20 places keys hide (agent configs
 - Find: `npx tokenhound` scans the agent files on this machine and the repository.
 - Prove: each key is checked with one read-only call to its provider, and a live key
   shows what it could cost per day. Keys are only ever shown redacted.
-- Prevent: `npx tokenhound hook install --claude-code` adds the Claude Code hook,
+- Prevent: `npx tokenhound hook install --claude-code --command "npx tokenhound"` adds the Claude Code hook,
   which blocks live and high-confidence keys in Bash commands, file writes, edits and
   MCP calls before they run, and keeps a blocked command out of the "don't ask again"
   allowlist. It does not see keys pasted into a prompt or keys the agent reads into

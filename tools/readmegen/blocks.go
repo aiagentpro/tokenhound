@@ -326,7 +326,14 @@ func renderSurfaces(reg *registry.Registry) string {
 // renderProviders splits the providers into those with a registry verify block (on
 // the provider or any pattern) and those only detected, each sorted by name.
 func renderProviders(reg *registry.Registry) string {
-	var verified, detected []string
+	verified, detected := splitProviders(reg)
+	return fmt.Sprintf("| Verified live or dead (%d) | Detected (%d) |\n| --- | --- |\n| %s | %s |\n",
+		len(verified), len(detected), strings.Join(verified, ", "), strings.Join(detected, ", "))
+}
+
+// splitProviders returns the names of the providers that are verified (a registry
+// verify block) and those only detected, deprecated ones left out, sorted.
+func splitProviders(reg *registry.Registry) (verified, detected []string) {
 	for _, p := range reg.Providers() {
 		if p.Deprecated {
 			continue
@@ -344,8 +351,7 @@ func renderProviders(reg *registry.Registry) string {
 	byName := func(a, b string) int { return strings.Compare(strings.ToLower(a), strings.ToLower(b)) }
 	slices.SortFunc(verified, byName)
 	slices.SortFunc(detected, byName)
-	return fmt.Sprintf("| Verified live or dead (%d) | Detected (%d) |\n| --- | --- |\n| %s | %s |\n",
-		len(verified), len(detected), strings.Join(verified, ", "), strings.Join(detected, ", "))
+	return verified, detected
 }
 
 func renderInstall(channels []Channel) string {

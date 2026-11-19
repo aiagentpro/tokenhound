@@ -55,10 +55,24 @@ make bench-check     # the drift check (part of make ci)
   `results/<date>/summary.json`) or its `results/` directory; `-summary=` regenerates
   the block from `results.json` alone. It writes `docs/benchmark/results.json` and regenerates
   only the README block between `<!-- benchmark:start -->` and `<!-- benchmark:end -->`:
-  tools as rows (gitleaks and TruffleHog with their default and tuned configs, and
-  GitHub secret scanning as "not run yet"), precision, recall, F1 (from precision
-  and recall), keys missed (FN), false alarms (FP) and "AI keys in agent files
-  found" as columns, a note that recall matters most for leak scanning, and links to the method and the full results (paths relative to the README, under `benchmark/`). A summary
+  written for a first-time visitor. It holds a one-sentence headline (of N planted
+  keys, how many each tool found), a table with one row per tool at its default
+  config (a tuned config gets its own "(tuned)" row only when a cell it would show, keys
+  found, keys missed, false alarms or real keys among alerts, differs;
+  otherwise one line says the tuned configs found no extra keys) and the columns
+  keys found (TP, of N), keys missed (FN), false alarms (FP) and real keys among
+  alerts (precision), a short "What these numbers mean", a "Where others do better"
+  line generated from the data (a competitor that finds more keys, raises fewer
+  false alarms or has more real keys among its alerts is named; with none the line
+  is left out), the result of the live or dead check, the by-construction bias, the
+  run date, commit and seed, and links to the method and the full results (paths
+  relative to the README, under `benchmark/`). Tools not run yet are named in one
+  line, never as a row. The technical view (precision and recall per category,
+  every tuned row, every place TokenHound scores lower) is the run's `RESULTS.md`,
+  linked from the block. A summary missing a field the block needs (a result run,
+  `counts.keys`, `run_date`, `precision_verified.verified` or `.correct`, the
+  pinned commit) exits 2 naming it. The accuracy gate (`nfr1.pass`) is not shown
+  in the block; it is stated beside the table in the run's `RESULTS.md`. A summary
   that is not a published schema version 2 summary, or a README without exactly one
   pair of markers, exits 2 and changes nothing.
 - `make bench-check` (`go run ./tools/benchsync -check`, in `make ci` and the CI
@@ -72,8 +86,8 @@ make bench-check     # the drift check (part of make ci)
   pulls a summary, `make bench-sync` copies the newest baseline of each
   agent on the summary's corpus to `docs/benchmark/baseline-<agent>.json`, byte for
   byte, and removes stale copies; the README block then gains a table of TokenHound
-  beside each baseline (precision, recall, F1, keys missed, false alarms, keys called
-  live correctly, model id and run date). TokenHound's "keys called live correctly"
+  beside each baseline (keys found, keys missed, false alarms, real keys among alerts,
+  keys called live correctly, model id and run date). TokenHound's "keys called live correctly"
   cell reads "n/a (verified against the benchmark responder)", since its statuses
   are correct by construction there, and a failed run (parse error, no turn, or a
   non-zero exit without a cap) is marked "run failed: <reason>". With no baseline file the block is exactly the summary's. The drift

@@ -156,7 +156,7 @@ func TestOverclaimFails(t *testing.T) {
 	// A negated or policy-worded statement passes.
 	root := copyLaunch(t)
 	edit(t, root, templateDir+"/posts/devto.md.tmpl", "## Where agents leave keys",
-		"TokenHound does not stop every leak. The hook blocks live and high-confidence keys only.\n\n## Where agents leave keys")
+		"TokenHound does not stop every leak. The Claude Code hook blocks live and high-confidence keys only.\n\n## Where agents leave keys")
 	if code, out := renderCheck(t, root); code != 0 {
 		t.Fatalf("negated claim flagged: exit %d:\n%s", code, out)
 	}

@@ -49,8 +49,9 @@ y las transcripciones de sesión. TokenHound es un escáner local creado para es
 - **Demuestra** qué claves siguen activas con una sola llamada de solo lectura por clave, cuánto pone en
   riesgo cada una en **dólares por día** y una **nota de la A a la F** para cada repositorio y cada
   máquina.
-- **Previene** nuevas fugas: los hooks bloquean las claves antes de que Claude Code las escriba o las ejecute
-  o de que git las suba, y la GitHub Action hace fallar los pull requests que añadan una.
+- **Previene** nuevas fugas: el hook de Claude Code bloquea las claves activas y de alta confianza antes de que
+  Claude Code las escriba o las ejecute. Los git hooks y la GitHub Action hacen fallar el commit, push o pull
+  request que añada una clave activa, y también una sin verificar si lo configuras con `fail_on`.
 
 Cada hallazgo incluye un plan de resolución paso a paso.
 
@@ -90,7 +91,7 @@ le permiten ejecutar TokenHound y recibir resultados censurados en lugar de las 
 ```sh
 npx tokenhound                                  # scan this machine's agent files and the current repo
 npx tokenhound fix <finding-id>                 # step-by-step fix plan for one key
-npx tokenhound hook install --claude-code       # block live keys before Claude Code writes or runs them
+npx tokenhound hook install --claude-code --command "npx tokenhound"   # block live keys before Claude Code writes or runs them
 ```
 
 Sin cuenta, sin registro y sin telemetría. ¿Prefieres otro gestor de paquetes? Consulta

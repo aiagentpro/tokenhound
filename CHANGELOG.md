@@ -640,6 +640,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The README is rewritten for a first-time visitor (Story 4.24), in the order: the
+  one-line value, the demo, Quickstart, what you get (Find, Prove, Prevent, Fix), why
+  not just ask your agent, the benchmark, what it scans, install, CI and hooks,
+  privacy and safety, contributing. Pipeline stages and package boundaries move to
+  the docs linked from Contributing; `readme-order` encodes the new order.
+- The README benchmark block (`tools/benchsync`, also the release notes `-notes`) is
+  in plain language: a headline of how many of the planted keys each tool found, one
+  row per tool at its default config with keys found, keys missed, false alarms and
+  real keys among alerts (no F1 column, no repeated tuned rows, no row or internal id
+  for a tool not run yet), what the numbers mean, a "Where others do better" line
+  generated from the data, and the by-construction bias. The technical table stays in
+  the benchmark's `RESULTS.md`. The coding-agent baseline table uses the same columns.
+- Prevention claims match their mechanism: only the Claude Code hook blocks live and
+  high-confidence keys; git hooks and the GitHub Action fail on `fail_on`, live keys
+  by default (add `not-verified`, `unknown` and `rate-limited` to `fail_on.status`
+  for unverified keys). The hook-claims check (`tools/mdcheck`, used by
+  `readme-check` and `launch-check`) is now an allowlist checked clause by clause
+  (code spans left out, table rows split into cells, a ", and" clause split off only
+  when it names another mechanism): a blocking claim must say "live and
+  high-confidence keys" and name the Claude Code hook. A claim for git hooks,
+  commits, pushes, pull requests, husky, lefthook, the Action, CI or generic "hooks"
+  fails, and the message says to use fail wording.
+- The README and translated Quickstarts install the Claude Code hook with
+  `--command "npx tokenhound"`, so the hook works for an npx user with no
+  `tokenhound` on PATH. `readme-check` also checks every hand-written "N providers
+  that support it" against the registry's verified provider count.
+
 - The agent leak benchmark moved into this repository (Story 4.22): `benchmark/`,
   imported with its history (git subtree), is its own Go module
   (`github.com/aiagentpro/tokenhound/benchmark`), so the product module gains no

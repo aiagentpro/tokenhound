@@ -669,3 +669,61 @@ func TestCheckBenchmark(t *testing.T) {
 		})
 	}
 }
+
+// TestDependabotOneWeeklyPullRequest: every ecosystem joins the one multi-ecosystem
+// group "weekly" with every dependency, into dev, so Dependabot opens a single pull
+// request a week instead of one per ecosystem.
+func TestDependabotOneWeeklyPullRequest(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "dependabot.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := parser.ParseBytes(data, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := f.Docs[0].Body
+	groups, ok := lookup(body, "multi-ecosystem-groups")
+	if !ok {
+		t.Fatal("no multi-ecosystem-groups")
+	}
+	weekly, ok := lookup(groups, "weekly")
+	if !ok {
+		t.Fatal("no multi-ecosystem group weekly")
+	}
+	sched, _ := lookup(weekly, "schedule")
+	iv, _ := lookup(sched, "interval")
+	if s, _ := scalar(iv); s != "weekly" {
+		t.Fatalf("weekly group interval = %q", s)
+	}
+	updates, _ := lookup(body, "updates")
+	n := 0
+	for _, u := range items(updates) {
+		n++
+		eco, _ := lookup(u, "package-ecosystem")
+		e, _ := scalar(eco)
+		g, _ := lookup(u, "multi-ecosystem-group")
+		if s, _ := scalar(g); s != "weekly" {
+			t.Errorf("%s: multi-ecosystem-group = %q, want weekly", e, s)
+		}
+		tb, _ := lookup(u, "target-branch")
+		if s, _ := scalar(tb); s != "dev" {
+			t.Errorf("%s: target-branch = %q, want dev", e, s)
+		}
+		p, _ := lookup(u, "patterns")
+		var pats []string
+		for _, it := range items(p) {
+			s, _ := scalar(it)
+			pats = append(pats, s)
+		}
+		if len(pats) != 1 || pats[0] != "*" {
+			t.Errorf("%s: patterns = %v, want [*]", e, pats)
+		}
+		if _, ok := lookup(u, "groups"); ok {
+			t.Errorf("%s: a per-ecosystem group would open its own pull request", e)
+		}
+	}
+	if n != 5 {
+		t.Fatalf("%d update entries, want 5 (gomod, github-actions, npm, pip, docker)", n)
+	}
+}

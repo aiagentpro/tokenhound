@@ -1,27 +1,30 @@
-# Dependabot (Story 4.12): weekly, one grouped pull request per ecosystem, into dev.
-# The docker entry (Story 4.7) keeps the Chainguard base image digest in
-# dist/docker/Dockerfile current.
+# Dependabot (Story 4.12): one grouped pull request a week for every ecosystem
+# (Go modules, GitHub Actions, the npm CLI pin, the PyPI tool pins and the Chainguard
+# base image digest), into dev. Each entry joins the multi-ecosystem group "weekly";
+# `patterns: ["*"]` includes every dependency of that ecosystem.
+# Dependabot reads this file from the default branch (main), so a change here takes
+# effect once dev is merged into main.
 version: 2
+
+multi-ecosystem-groups:
+  weekly:
+    schedule:
+      interval: weekly
+
 updates:
   - package-ecosystem: gomod
     directory: /
     target-branch: dev
-    schedule:
-      interval: weekly
-    groups:
-      gomod:
-        patterns: ["*"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
     commit-message:
       prefix: chore
       include: scope
   - package-ecosystem: github-actions
     directory: /
     target-branch: dev
-    schedule:
-      interval: weekly
-    groups:
-      github-actions:
-        patterns: ["*"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
     commit-message:
       prefix: chore
       include: scope
@@ -29,11 +32,8 @@ updates:
   - package-ecosystem: npm
     directory: /dist/npm
     target-branch: dev
-    schedule:
-      interval: weekly
-    groups:
-      npm:
-        patterns: ["*"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
     commit-message:
       prefix: chore
       include: scope
@@ -41,11 +41,8 @@ updates:
   - package-ecosystem: pip
     directory: /dist/pypi
     target-branch: dev
-    schedule:
-      interval: weekly
-    groups:
-      pip:
-        patterns: ["*"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
     commit-message:
       prefix: chore
       include: scope
@@ -53,11 +50,8 @@ updates:
   - package-ecosystem: docker
     directory: /dist/docker
     target-branch: dev
-    schedule:
-      interval: weekly
-    groups:
-      docker:
-        patterns: ["*"]
+    patterns: ["*"]
+    multi-ecosystem-group: weekly
     commit-message:
       prefix: chore
       include: scope

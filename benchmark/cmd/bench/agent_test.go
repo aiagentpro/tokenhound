@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/publish"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/publish"
 )
 
 // recorder is a docker stand-in that records every call.
@@ -95,9 +95,10 @@ func TestCompareSaysBaselinesAreSkipped(t *testing.T) {
 }
 
 // TestNoProviderKeyInCI: CI runs the baseline pipeline with the fake agent only;
-// no workflow names a model provider's API key or secret.
+// no workflow of the tokenhound repository (the benchmark's CI jobs live there)
+// names a model provider's API key or secret.
 func TestNoProviderKeyInCI(t *testing.T) {
-	files, _ := filepath.Glob(filepath.Join("..", "..", ".github", "workflows", "*.yml"))
+	files, _ := filepath.Glob(filepath.Join("..", "..", "..", ".github", "workflows", "*.yml"))
 	if len(files) == 0 {
 		t.Fatal("no workflows")
 	}

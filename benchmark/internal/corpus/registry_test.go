@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/thmod"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/thmod"
 )
 
 // pinnedPlan plans the full committed corpus with the pinned TokenHound registry

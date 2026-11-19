@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
 )
 
 func write(t *testing.T, dir, name, body string) {

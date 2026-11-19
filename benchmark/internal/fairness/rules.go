@@ -18,7 +18,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
 )
 
 // ErrRules marks a malformed rule map or one for another tool version (exit 2).

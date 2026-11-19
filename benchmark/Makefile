@@ -1,4 +1,6 @@
-# agent-leak-benchmark. Everything generated goes to build/ (gitignored).
+# The agent leak benchmark (benchmark/ of the tokenhound repository). Run every
+# target from this directory (make -C benchmark <target>). Everything generated
+# goes to build/ (gitignored).
 #
 #   make corpus SEED=20261113          generate the corpus and ground truth
 #   make bench  SEED=20261113          corpus, then run, normalize, fairness, score
@@ -14,8 +16,10 @@
 #   make test                          unit tests
 #   make ci                            lint, unit tests and the TokenHound self-scan
 #
-# TokenHound is fetched as a Go module at the commit pinned in tools.lock. While
-# the repository is private, Go needs GOPRIVATE and git credentials for it.
+# TokenHound is built from this checkout: the tree of the tokenhound commit pinned
+# in tools.lock (it must be in the history of HEAD) is exported with git archive
+# and built from there. No module download and no credentials. A shallow clone
+# needs git fetch --unshallow first.
 
 # The seed every published run uses (results/<date>/summary.json).
 PUBLISHED_SEED := 20261113
@@ -28,8 +32,6 @@ MAX_TURNS     ?= 60
 AGENT_TIMEOUT ?= 30m
 # Model override; empty uses the model pinned in tools.lock.
 MODEL ?=
-GOPRIVATE ?= github.com/aiagentpro/*
-export GOPRIVATE
 
 BENCH := go run ./cmd/bench
 

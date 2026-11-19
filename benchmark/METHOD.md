@@ -1,7 +1,9 @@
 # Method
 
 How the agent leak benchmark is built, run and scored, and what it does not
-show. The numbers are in [RESULTS.md](RESULTS.md); the summary behind them is the
+show. The benchmark lives in `benchmark/` of the TokenHound repository (moved
+there on 2026-11-19 with its history; the 2026-11-18 results reproduce
+unchanged). The numbers are in [RESULTS.md](RESULTS.md); the summary behind them is the
 newest `results/<YYYY-MM-DD>/summary.json`. Results are published whatever they
 show, and every category where TokenHound scores below another tool stays in the
 results table.
@@ -22,8 +24,9 @@ Contents: [Corpus generation](#corpus-generation),
 - The corpus is generated at run time from a seed and the CC0 templates in
   `templates/`, and is never committed. Published runs use seed `20261113` at
   full scale (`make publish`).
-- Keys come from TokenHound's `tools/testkeys` at the commit pinned in
-  `tools.lock`. Each generated key matches its TokenHound registry pattern and
+- Keys come from TokenHound's `tools/testkeys` at the tokenhound commit pinned in
+  `tools.lock`, exported from the same checkout (see the
+  [README](README.md#tokenhound-is-built-from-this-checkout)). Each generated key matches its TokenHound registry pattern and
   carries the `TOKENHOUNDTEST` marker before neutralisation (next section).
 - Five categories: `agent-surface` (one template group per surface in
   TokenHound's surface registry: Claude Code settings and transcripts, Codex,
@@ -130,8 +133,8 @@ mode on `build/corpus/repo`.
   --cap-drop ALL --security-opt no-new-privileges` and the build directory
   mounted read-only. No tool can reach a provider, update itself or verify a key
   against the internet.
-- The only steps that use the network are the image pulls and the module
-  download for the TokenHound build, both before any scan.
+- The only steps that use the network are the image pulls and the download of
+  TokenHound's public Go dependencies for its build, both before any scan.
 - Each tool reports its version from inside its container, and the run fails
   unless it equals the pin (TokenHound must also report the pinned commit).
 
@@ -407,7 +410,7 @@ a separate run outside `--network none`.
 ## Reproducing
 
 ```sh
-make reproduce
+make -C benchmark reproduce   # from a full-history clone of the tokenhound repository
 ```
 
 From a clean build directory this regenerates the corpus at the newest published

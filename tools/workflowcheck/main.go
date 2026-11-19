@@ -23,7 +23,16 @@
 //     (Story 4.7);
 //   - in release.yml (the release chain, with a release-please job) every job except release-please, changelog and tag-signature
 //     depends on tag-signature, directly or through its needs chain, so nothing is
-//     built or published before the release tag's signature is checked (Story 4.12).
+//     built or published before the release tag's signature is checked (Story 4.12);
+//   - no workflow references TOKENHOUND_READ_TOKEN or GOPRIVATE (the benchmark lives
+//     in benchmark/ and builds TokenHound from the same checkout, so no private-module
+//     token or setup is needed) or a model provider key (ANTHROPIC_API_KEY,
+//     OPENAI_API_KEY, CODEX_API_KEY): CI runs the coding-agent baseline only with the
+//     fake agent (Story 4.22);
+//   - a job that runs in benchmark/ (defaults.run.working-directory) checks out the
+//     full history (actions/checkout with fetch-depth: 0): the benchmark exports the
+//     TokenHound commit pinned in benchmark/tools.lock from the same clone, and on a
+//     shallow clone its tests skip instead of running (Story 4.22).
 //
 // Each problem is reported as "file:line: message". With no arguments it checks
 // .github/workflows/*.yml and *.yaml; with arguments it checks those files instead.
@@ -59,6 +68,9 @@ var (
 	pypiToken = regexp.MustCompile(`(?i)PYPI_(API_)?TOKEN`)
 	pypiPass  = regexp.MustCompile(`(?i)^\s*(TWINE_PASSWORD|INPUT_PASSWORD)\s*:`)
 	tapToken  = regexp.MustCompile(`(?i)HOMEBREW_TAP_TOKEN|SCOOP_BUCKET_TOKEN`)
+	// benchSecret matches what the benchmark must never need in CI: the old
+	// private-module token and setup, and model provider keys.
+	benchSecret = regexp.MustCompile(`TOKENHOUND_READ_TOKEN|GOPRIVATE|ANTHROPIC_API_KEY|OPENAI_API_KEY|CODEX_API_KEY`)
 	// secretsAll matches toJSON(secrets) and `secrets: inherit`, which pass every secret.
 	secretsAll = regexp.MustCompile(`(?i)toJSON\(\s*secrets\s*\)|secrets\s*:\s*inherit\b`)
 )
@@ -76,6 +88,9 @@ const (
 
 // Only this job of release.yml may ask for packages: write (push to ghcr.io).
 const dockerJob = "docker-publish"
+
+// benchmarkDir is the benchmark's directory; jobs that run there need full history.
+const benchmarkDir = "benchmark"
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -170,6 +185,7 @@ func check(name string, data []byte) ([]problem, error) {
 	probs = append(probs, npmTokenProblems(name, data)...)
 	probs = append(probs, pypiTokenProblems(name, data)...)
 	probs = append(probs, tapTokenProblems(name, data, f.Docs)...)
+	probs = append(probs, benchSecretProblems(name, data)...)
 	for _, doc := range f.Docs {
 		root := doc.Body
 		if root == nil {
@@ -217,6 +233,15 @@ func check(name string, data []byte) ([]problem, error) {
 				}
 			}
 			steps, _ := lookup(job.Value, "steps")
+			if wd, ok := lookup(job.Value, "defaults"); ok {
+				if r, ok := lookup(wd, "run"); ok {
+					if d, ok := lookup(r, "working-directory"); ok {
+						if dir, _ := scalar(d); strings.TrimSuffix(strings.TrimPrefix(dir, "./"), "/") == benchmarkDir && !fullHistory(steps) {
+							add(d, "job %q: runs in %s/ but does not check out the full history (actions/checkout with fetch-depth: 0); the benchmark builds the pinned TokenHound commit from this clone", jobName, benchmarkDir)
+						}
+					}
+				}
+			}
 			for _, step := range items(steps) {
 				if u, ok := lookup(step, "uses"); ok {
 					if msg := pinProblem(u); msg != "" {
@@ -239,6 +264,37 @@ func check(name string, data []byte) ([]problem, error) {
 		}
 	}
 	return probs, nil
+}
+
+// fullHistory reports whether steps check out the full history: an
+// actions/checkout step with fetch-depth: 0.
+func fullHistory(steps ast.Node) bool {
+	for _, step := range items(steps) {
+		u, ok := lookup(step, "uses")
+		if ref, _ := scalar(u); !ok || !strings.HasPrefix(ref, "actions/checkout@") {
+			continue
+		}
+		with, _ := lookup(step, "with")
+		if d, ok := lookup(with, "fetch-depth"); ok {
+			if v, _ := scalar(d); v == "0" {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// benchSecretProblems reports every line that references the old private-module
+// token or setup or a model provider key, in any workflow. It reads the raw text,
+// so comments and expressions count too.
+func benchSecretProblems(name string, data []byte) []problem {
+	var probs []problem
+	for i, line := range strings.Split(string(data), "\n") {
+		for _, m := range benchSecret.FindAllString(line, -1) {
+			probs = append(probs, problem{file: name, line: i + 1, msg: fmt.Sprintf("%s is referenced; the benchmark builds TokenHound from this checkout and CI never runs a live coding agent", m)})
+		}
+	}
+	return probs
 }
 
 // npmTokenProblems reports every line that references an npm token, unless the file

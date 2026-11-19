@@ -20,12 +20,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/corpus"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/normalize"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/thmod"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/tuned"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/corpus"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/normalize"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/thmod"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/tuned"
 )
 
 // EnvDocker overrides the container CLI (default docker).
@@ -226,9 +226,9 @@ func (r *Runner) ServerArch(ctx context.Context) (string, error) {
 	}
 }
 
-// BuildTokenHound builds the pinned TokenHound with -tags benchmark for the
-// engine's linux architecture. This is the only step that may use the network
-// (module download).
+// BuildTokenHound builds the pinned TokenHound commit (exported from this
+// checkout) with -tags benchmark for the engine's linux architecture. This is the
+// only step that may use the network (TokenHound's public Go dependencies).
 func (r *Runner) BuildTokenHound(ctx context.Context, binDir string) (string, error) {
 	arch, err := r.ServerArch(ctx)
 	if err != nil {
@@ -243,11 +243,8 @@ func (r *Runner) BuildTokenHound(ctx context.Context, binDir string) (string, er
 		return "", err
 	}
 	out := filepath.Join(binDir, "tokenhound-benchmark-linux-"+arch)
-	version := r.Lock.TokenHound.Version
-	semver := strings.TrimPrefix(version, "v")
-	if len(version) == 40 {
-		semver = "0.0.0-dev." + version[:12]
-	}
+	version := r.Lock.TokenHound.Commit
+	semver := "0.0.0-dev." + version[:12]
 	ldflags := "-X github.com/aiagentpro/tokenhound/internal/cli.Version=" + semver +
 		" -X github.com/aiagentpro/tokenhound/internal/cli.Commit=" + commit
 	r.Commit = commit

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/thmod"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/thmod"
 )
 
 // TestBuildIsGitignored: the marker-free corpus lives only under build/, which

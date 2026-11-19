@@ -68,36 +68,6 @@ func TestEnvNamesOnePerPart(t *testing.T) {
 	}
 }
 
-func TestCheckModule(t *testing.T) {
-	commit := "feecd1927feb6a7346d19b01622792bee3c7beeb"
-	ok := []struct {
-		s           Source
-		sum, origin string
-	}{
-		{Source{Version: commit}, "h1:any", commit},
-		{Source{Version: "v1.0.0", Sum: "h1:x"}, "h1:x", commit},
-	}
-	for _, c := range ok {
-		if err := checkModule(c.s, c.sum, c.origin); err != nil {
-			t.Errorf("%+v: %v", c.s, err)
-		}
-	}
-	bad := []struct {
-		s           Source
-		sum, origin string
-	}{
-		{Source{Version: commit}, "h1:any", ""},                      // no origin: cannot prove the pin
-		{Source{Version: commit}, "h1:any", strings.Repeat("a", 40)}, // another commit
-		{Source{Version: "v1.0.0"}, "h1:x", commit},                  // tag without sum
-		{Source{Version: "v1.0.0", Sum: "h1:x"}, "h1:y", commit},     // sum differs
-	}
-	for _, c := range bad {
-		if err := checkModule(c.s, c.sum, c.origin); err == nil {
-			t.Errorf("%+v sum %s origin %q accepted", c.s, c.sum, c.origin)
-		}
-	}
-}
-
 func TestGitEnvDropsGitVariables(t *testing.T) {
 	t.Setenv("GIT_DIR", "/elsewhere")
 	t.Setenv("GIT_INDEX_FILE", "/elsewhere/index")

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
 )
 
 // secret is a stand-in for a secret value; it must never reach a record. It is

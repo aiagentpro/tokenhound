@@ -15,8 +15,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/thmod"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/thmod"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
 )
 
 // fakeKeys emits keys of the fake registry format zzfake[A-Z0-9]{30}: 16 digits

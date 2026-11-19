@@ -2,14 +2,15 @@ package truth
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/thmod"
 )
 
 func sha(c byte) string { return strings.Repeat(string(c), 64) }
@@ -84,24 +85,16 @@ func TestJSONLRoundTrip(t *testing.T) {
 }
 
 // TestSchemaMatchesPinnedModule compares the embedded schema with the pinned
-// TokenHound copy when the module is in the local module cache.
+// TokenHound commit's copy; skipped when the commit is not reachable (a shallow
+// clone).
 func TestSchemaMatchesPinnedModule(t *testing.T) {
 	l, err := lock.Load(filepath.Join("..", "..", "tools.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	dir := os.Getenv("TOKENHOUND_DIR")
-	if dir == "" {
-		out, err := exec.Command("go", "mod", "download", "-json", l.TokenHound.Module+"@"+l.TokenHound.Version).Output()
-		if err != nil {
-			t.Skip("pinned TokenHound module not reachable")
-		}
-		i := bytes.Index(out, []byte(`"Dir": "`))
-		if i < 0 {
-			t.Skip("no module dir")
-		}
-		rest := out[i+8:]
-		dir = string(rest[:bytes.IndexByte(rest, '"')])
+	dir, err := thmod.FromLock(l).Dir(context.Background())
+	if err != nil {
+		t.Skip("pinned TokenHound commit not reachable: " + err.Error())
 	}
 	want, err := os.ReadFile(filepath.Join(dir, "docs", "schema", "bench-truth.v1.json"))
 	if err != nil {

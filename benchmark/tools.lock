@@ -1,8 +1,7 @@
 {
   "schema_version": 1,
   "tokenhound": {
-    "module": "github.com/aiagentpro/tokenhound",
-    "version": "feecd1927feb6a7346d19b01622792bee3c7beeb",
+    "commit": "feecd1927feb6a7346d19b01622792bee3c7beeb",
     "runner_image": "cgr.dev/chainguard/git@sha256:026a22f984cfdab8d9863d5e9c19d7a943f670cb56e0635b843e43edef428bcb"
   },
   "gitleaks": {

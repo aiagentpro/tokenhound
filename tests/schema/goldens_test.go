@@ -25,6 +25,7 @@ const repoRoot = "../.."
 // path from the repository root, with what it holds. A new golden must validate or be
 // added here.
 var skip = map[string]string{
+	"benchmark/internal/score/testdata/summary.golden.json":        "agent leak benchmark summary (benchmark/, its own module)",
 	"internal/cli/testdata/fix/live.json.golden":                   "fix --format json envelope",
 	"internal/cli/testdata/fix/unverified.json.golden":             "fix --format json envelope",
 	"pkg/report/testdata/fix-live.json.golden":                     "fix --format json envelope",
@@ -74,6 +75,10 @@ func goldens(t *testing.T) []string {
 		}
 		if d.IsDir() {
 			if n := d.Name(); p != repoRoot && (n == ".git" || n == "bin" || n == "dist" || n == "node_modules") {
+				return filepath.SkipDir
+			}
+			// The benchmark's generated corpus and tool output (gitignored).
+			if p == filepath.Join(repoRoot, "benchmark", "build") {
 				return filepath.SkipDir
 			}
 			return nil

@@ -1,4 +1,4 @@
-module github.com/aiagentpro/agent-leak-benchmark
+module github.com/aiagentpro/tokenhound/benchmark
 
 go 1.27
 

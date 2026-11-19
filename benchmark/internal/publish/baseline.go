@@ -9,10 +9,10 @@ import (
 	"sort"
 	"time"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/corpus"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/score"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/corpus"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/score"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
 )
 
 // ReproduceSkipsBaselines is what bench compare (make reproduce) says about the

@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/thmod"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/thmod"
 )
 
 // repoFiles lists what git would commit: tracked files plus untracked files that

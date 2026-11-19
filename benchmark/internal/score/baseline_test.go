@@ -7,9 +7,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/normalize"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/normalize"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
 )
 
 func agentRec(target, path string, line int, cmt, status string) normalize.Record {

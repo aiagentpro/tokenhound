@@ -13,9 +13,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/normalize"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/score"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/normalize"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/score"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
 )
 
 // The answer markers. agents/prompt.md asks for the answer between them; the

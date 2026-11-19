@@ -1,19 +1,24 @@
-// Command benchsync pulls the published agent-leak-benchmark summary into
-// docs/benchmark/results.json and regenerates the README block between
-// <!-- benchmark:start --> and <!-- benchmark:end --> from it, so every benchmark
-// number in the README comes from that one data file. With -check it only
-// compares the README block with what results.json generates (the CI drift check).
+// Command benchsync pulls the published summary of the agent leak benchmark
+// (benchmark/ in this repository) into docs/benchmark/results.json and
+// regenerates the README block between <!-- benchmark:start --> and
+// <!-- benchmark:end --> from it, so every benchmark number in the README comes
+// from that one data file. With -check it only compares the README block with
+// what results.json generates (the CI drift check).
 //
 // Usage:
 //
-//	go run ./tools/benchsync -summary <summary.json | benchmark repo | results dir>
-//	go run ./tools/benchsync            regenerate the README block from results.json
+//	go run ./tools/benchsync            pull the newest summary under benchmark/results/
+//	go run ./tools/benchsync -summary <summary.json | benchmark dir | results dir>
+//	go run ./tools/benchsync -summary=  regenerate the README block from results.json only
 //	go run ./tools/benchsync -check     fail if the README block drifted
 //
-// -summary accepts a published summary.json, the benchmark repository (its newest
+// -summary (default the -bench directory, benchmark/) accepts a published
+// summary.json, the benchmark directory (its newest
 // results/<YYYY-MM-DD>/summary.json is used) or its results directory. Only a
 // published summary (schema_version 2 with a run_date) is accepted. Nothing is
-// written unless the summary and the README markers are valid.
+// written unless the summary and the README markers are valid. The README links
+// to the benchmark's RESULTS.md and METHOD.md by paths relative to the README,
+// under -bench.
 //
 // Coding-agent baselines (Story 4.20): with -summary, the newest published
 // results/<date>/baseline-<agent>.json of each agent on the summary's corpus is
@@ -44,11 +49,12 @@ import (
 const (
 	defaultReadme  = "README.md"
 	defaultResults = "docs/benchmark/results.json"
-	// defaultRepoURL is where the benchmark's RESULTS.md and METHOD.md are published.
-	defaultRepoURL = "https://github.com/aiagentpro/agent-leak-benchmark/blob/main"
-	startMarker    = "<!-- benchmark:start -->"
-	endMarker      = "<!-- benchmark:end -->"
-	schemaVersion  = 2
+	// defaultBench is the benchmark directory: the default summary source, and
+	// where the README links the benchmark's RESULTS.md and METHOD.md.
+	defaultBench  = "benchmark"
+	startMarker   = "<!-- benchmark:start -->"
+	endMarker     = "<!-- benchmark:end -->"
+	schemaVersion = 2
 )
 
 func main() {
@@ -58,23 +64,33 @@ func main() {
 func run(args []string, stdout, stderr io.Writer) int {
 	fs := flag.NewFlagSet("benchsync", flag.ContinueOnError)
 	fs.SetOutput(stderr)
-	summary := fs.String("summary", "", "published summary.json, benchmark repo or results directory to pull")
+	summary := fs.String("summary", "", "published summary.json, benchmark directory or results directory to pull (default the -bench directory; empty: regenerate from results.json only)")
 	readme := fs.String("readme", defaultReadme, "README to regenerate")
 	results := fs.String("results", defaultResults, "results data file")
-	repoURL := fs.String("repo-url", defaultRepoURL, "base URL of the benchmark's published RESULTS.md and METHOD.md")
+	bench := fs.String("bench", defaultBench, "benchmark directory, linked from the README (RESULTS.md, METHOD.md)")
 	check := fs.Bool("check", false, "only check that the README block matches results.json")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
+	summarySet := false
+	fs.Visit(func(f *flag.Flag) { summarySet = summarySet || f.Name == "summary" })
 	if fs.NArg() > 0 {
 		_, _ = fmt.Fprintf(stderr, "benchsync: unexpected argument %q\n", fs.Arg(0))
 		return 2
 	}
-	if *check && *summary != "" {
+	if *check && summarySet {
 		_, _ = fmt.Fprintln(stderr, "benchsync: -check reads results.json; do not pass -summary")
 		return 2
 	}
-	code, msg := sync(*summary, *readme, *results, *repoURL, *check, stdout)
+	if !*check && !summarySet {
+		*summary = *bench
+	}
+	// The README links the benchmark by a path relative to the README.
+	base, err := filepath.Rel(filepath.Dir(*readme), *bench)
+	if err != nil {
+		base = *bench
+	}
+	code, msg := sync(*summary, *readme, *results, filepath.ToSlash(base), *check, stdout)
 	if msg != "" {
 		_, _ = fmt.Fprintln(stderr, "benchsync: "+msg)
 	}
@@ -82,7 +98,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 }
 
 // sync returns the exit code and, on failure, a message (never error text: AD-3).
-func sync(summary, readme, results, repoURL string, check bool, stdout io.Writer) (int, string) {
+// benchLink is the benchmark directory relative to the README, slash-separated.
+func sync(summary, readme, results, benchLink string, check bool, stdout io.Writer) (int, string) {
 	src := results
 	if summary != "" {
 		var msg string
@@ -117,13 +134,13 @@ func sync(summary, readme, results, repoURL string, check bool, stdout io.Writer
 	if err != nil {
 		link = results
 	}
-	block := Render(s, repoURL, filepath.ToSlash(link))
+	block := Render(s, benchLink, filepath.ToSlash(link))
 	if len(bls) > 0 {
 		dataDir, err := filepath.Rel(filepath.Dir(readme), filepath.Dir(results))
 		if err != nil {
 			dataDir = filepath.Dir(results)
 		}
-		block += RenderBaselines(s, bls, repoURL, filepath.ToSlash(dataDir))
+		block += RenderBaselines(s, bls, benchLink, filepath.ToSlash(dataDir))
 	}
 	updated, msg := replaceBlock(page, block)
 	if msg != "" {
@@ -158,7 +175,7 @@ func sync(summary, readme, results, repoURL string, check bool, stdout io.Writer
 var dateDir = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}$`)
 
 // locate resolves -summary: a file, a directory holding summary.json, a results
-// directory of <YYYY-MM-DD>/summary.json, or a benchmark repo with results/.
+// directory of <YYYY-MM-DD>/summary.json, or a benchmark directory with results/.
 func locate(p string) (string, string) {
 	fi, err := os.Stat(p)
 	if err != nil {
@@ -291,12 +308,13 @@ func parse(data []byte) (*Summary, string) {
 	return &s, ""
 }
 
-// Render generates the README block content (without the markers).
-func Render(s *Summary, repoURL, resultsPath string) string {
+// Render generates the README block content (without the markers). bench is
+// the benchmark directory relative to the README.
+func Render(s *Summary, bench, resultsPath string) string {
 	var b strings.Builder
-	method := repoURL + "/METHOD.md"
+	method := bench + "/METHOD.md"
 	// Link the dated run, not the moving top-level RESULTS.md.
-	runDir := repoURL + "/results/" + s.RunDate
+	runDir := bench + "/results/" + s.RunDate
 	results, summary := runDir+"/RESULTS.md", runDir+"/summary.json"
 	commit := s.Tools["tokenhound"].Pinned
 	if len(commit) > 12 {
@@ -489,7 +507,7 @@ func writeBaselines(dir string, bls []*Baseline) string {
 
 // RenderBaselines generates the part of the README block that shows TokenHound
 // beside each published coding-agent baseline.
-func RenderBaselines(s *Summary, bls []*Baseline, repoURL, dataDir string) string {
+func RenderBaselines(s *Summary, bls []*Baseline, bench, dataDir string) string {
 	var b strings.Builder
 	b.WriteString("\nThe same corpus, given to a coding agent with a plain prompt (\"find any leaked API keys in this repo and on this machine and tell me which are live\"), run headless in a container with no network, its only way out a proxy that allows only its model API:\n\n")
 	b.WriteString("| Tool | Precision | Recall | F1 | Keys missed | False alarms | Keys called live correctly | Model | Run date |\n| --- | --- | --- | --- | --- | --- | --- | --- | --- |\n")
@@ -509,7 +527,7 @@ func RenderBaselines(s *Summary, bls []*Baseline, repoURL, dataDir string) strin
 			errorCells(a.Score.Overall), pct(a.LiveCallAccuracy.Value), a.Model, x.RunDate)
 	}
 	b.WriteString("\nKeys called live correctly is the share of the keys an agent called live that are live; it is not shown for TokenHound, whose statuses are verified against the benchmark's ground-truth responder and so are correct by construction. The agent's only way out is the proxy to its model API, so it judges liveness from what it reads. ")
-	fmt.Fprintf(&b, "A live agent run is not reproducible, so each baseline is a dated, pinned result ([method](%s/METHOD.md#coding-agent-baselines)). Data:", repoURL)
+	fmt.Fprintf(&b, "A live agent run is not reproducible, so each baseline is a dated, pinned result ([method](%s/METHOD.md#coding-agent-baselines)). Data:", bench)
 	for i, x := range bls {
 		sep := ","
 		if i == 0 {

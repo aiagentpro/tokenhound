@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/thmod"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/thmod"
 )
 
 // Marker is the plain-text marker every TokenHound test key carries (AD-16).

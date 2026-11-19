@@ -11,12 +11,12 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/corpus"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/egress"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/normalize"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/run"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/corpus"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/egress"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/normalize"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/run"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
 )
 
 // Coding-agent baselines (Story 4.20). A baseline is scored with the same
@@ -277,7 +277,7 @@ func BaselineFromBuild(buildDir, agent string, l *lock.Lock, forbidden []string)
 			}
 			if ok {
 				in.TokenHound = append([]normalize.Record{}, th...)
-				in.TokenHoundPinned = l.TokenHound.Version
+				in.TokenHoundPinned = l.TokenHound.Commit
 			}
 		}
 	}

@@ -10,9 +10,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/publish"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/score"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/publish"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/score"
 )
 
 // fakeKey stands in for an API key: long enough for the redaction and leak

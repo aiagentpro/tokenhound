@@ -6,7 +6,7 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/publish"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/publish"
 )
 
 // TestResultsMDIsGenerated: the committed RESULTS.md is exactly what bench

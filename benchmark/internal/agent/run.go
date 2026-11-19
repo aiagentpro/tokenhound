@@ -20,12 +20,12 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/corpus"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/egress"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/normalize"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/score"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/corpus"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/egress"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/normalize"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/score"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
 )
 
 // EnvDocker overrides the container CLI (default docker), as for bench run.

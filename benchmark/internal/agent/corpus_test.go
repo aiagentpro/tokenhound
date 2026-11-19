@@ -11,8 +11,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/corpus"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/corpus"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
 )
 
 // tinyCorpus is a hand-made build directory in the layout bench corpus writes,

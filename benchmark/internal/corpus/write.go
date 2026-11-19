@@ -16,8 +16,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/thmod"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/thmod"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
 )
 
 // Output file names under the build directory.

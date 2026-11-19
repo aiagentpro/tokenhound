@@ -11,10 +11,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/normalize"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/tuned"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/normalize"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/tuned"
 )
 
 // fakeDocker writes a docker stand-in that logs its arguments and prints a

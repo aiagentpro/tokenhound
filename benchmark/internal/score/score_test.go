@@ -11,13 +11,13 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/corpus"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/fairness"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/normalize"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/run"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/tuned"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/corpus"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/fairness"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/normalize"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/run"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/tuned"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/summary.golden.json")

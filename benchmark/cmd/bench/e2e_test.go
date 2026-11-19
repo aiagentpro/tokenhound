@@ -8,14 +8,14 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/score"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/score"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
 )
 
 // TestEndToEndSmall runs the whole bench on a small corpus with the pinned
-// TokenHound module and the pinned containers. It needs Docker, Go module access
-// to TokenHound (GOPRIVATE and credentials while it is private) and the network
-// for the TokenHound build and image pulls, so it runs only with BENCH_E2E=1.
+// TokenHound commit (built from this checkout) and the pinned containers. It
+// needs Docker and the network for TokenHound's Go dependencies and the image
+// pulls, so it runs only with BENCH_E2E=1.
 func TestEndToEndSmall(t *testing.T) {
 	if os.Getenv("BENCH_E2E") != "1" {
 		t.Skip("set BENCH_E2E=1 to run the end-to-end bench (needs Docker)")

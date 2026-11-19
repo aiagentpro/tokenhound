@@ -10,8 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/thmod"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/thmod"
 )
 
 // GenerateOptions configure Generate.
@@ -80,7 +80,7 @@ func Generate(ctx context.Context, o GenerateOptions) (*Meta, error) {
 	if err := checkIgnored(ctx, o.BuildDir); err != nil {
 		return nil, err
 	}
-	return p.Write(ctx, o.BuildDir, l.TokenHound.Version)
+	return p.Write(ctx, o.BuildDir, l.TokenHound.Commit)
 }
 
 // buildProbes are paths under the build directory that hold keys or tool output:

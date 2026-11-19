@@ -16,8 +16,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
 )
 
 // Record is one normalized finding location.

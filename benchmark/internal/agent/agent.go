@@ -13,7 +13,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/score"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/score"
 	"sort"
 	"strconv"
 	"strings"

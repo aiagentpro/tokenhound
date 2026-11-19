@@ -418,12 +418,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   self-test proves a benchmark binary fails it; `make test-benchmark` and the CI
   `test` job run `go test -tags benchmark ./...`. See `docs/benchmark.md`.
 - Published benchmark results in the README: `docs/benchmark/results.json` holds the
-  newest published `agent-leak-benchmark` summary (seed 20261113, TokenHound,
+  newest published agent leak benchmark summary (seed 20261113, TokenHound,
   gitleaks and TruffleHog with default and tuned configs, GitHub secret scanning
   "not run yet"), and the block between `<!-- benchmark:start -->` and
   `<!-- benchmark:end -->` is generated from it with precision, recall and "AI keys
   in agent files found" per tool, linking the method and full results.
-  `make bench-sync BENCH_SUMMARY=<summary.json or benchmark repo>` updates both
+  `make bench-sync` (the newest `benchmark/results/<date>/summary.json`) updates both
   (`tools/benchsync`); `make bench-check`, part of `make ci` and the CI
   `workflow lint` job, fails when the block drifts from the data.
 - Container image and MCP registry listing (Story 4.7):
@@ -451,8 +451,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks labels, user, entrypoint, version and a history scan of a fixture
   repository owned by another uid; Dependabot also watches `dist/docker`.
 - Coding-agent baselines beside TokenHound: `make bench-sync` also copies each
-  published `agent-leak-benchmark` agent baseline on the same corpus
-  (`results/<date>/baseline-<agent>.json`, Claude Code or Codex given a plain "find
+  published agent baseline of the benchmark on the same corpus
+  (`benchmark/results/<date>/baseline-<agent>.json`, Claude Code or Codex given a plain "find
   leaked keys" prompt) to `docs/benchmark/baseline-<agent>.json`, and the README
   benchmark block then shows TokenHound and each baseline side by side (precision,
   recall, F1, keys missed, false alarms, keys called live correctly, model id, run
@@ -510,6 +510,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The agent leak benchmark moved into this repository (Story 4.22): `benchmark/`,
+  imported with its history (git subtree), is its own Go module
+  (`github.com/aiagentpro/tokenhound/benchmark`), so the product module gains no
+  dependency. It builds TokenHound and `tools/testkeys` from the same checkout: the
+  commit pinned in `benchmark/tools.lock` (`tokenhound.commit`, in the history of
+  `HEAD`) is exported with `git archive` and built there, so the private-module setup
+  (`GOPRIVATE`, the `TOKENHOUND_READ_TOKEN` CI secret, the module checksum rule in
+  `tools.lock`) is gone. The published 2026-11-18 results are unchanged and
+  `make -C benchmark reproduce` still matches them exactly. Its CI runs as the
+  `benchmark-*` jobs of `ci.yml` (unit tests and self-scan, the small-seed bench, the
+  fake-agent baseline pipeline, reproduce, the corpus hash on every OS), which
+  `tools/workflowcheck` requires to check out the full history; it also rejects the
+  old token, `GOPRIVATE` and model provider keys in any workflow. `make bench-sync`
+  reads `benchmark/results/` by default, the README benchmark links are relative
+  (`benchmark/results/<date>/RESULTS.md`, `benchmark/METHOD.md`), `make bench-test`
+  (in `make ci`) and `make bench-reproduce` delegate to `benchmark/`, and
+  `benchmark/build/` is gitignored at the root. See
+  `docs/adr/0007-benchmark-in-repo.md`.
 - The distribution channel sources moved from `packaging/` to `dist/` (npm, PyPI, Scoop,
   the GitHub Action). GoReleaser now writes its build output to `bin/release/`.
 - The public Go packages moved under `pkg/`: the library is now imported as

@@ -11,7 +11,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
 )
 
 // ErrTemplate marks a malformed template or templates directory (exit 2).

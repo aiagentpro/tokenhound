@@ -24,7 +24,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/lock"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
 )
 
 // Dir is the committed configs directory, relative to the repo root.

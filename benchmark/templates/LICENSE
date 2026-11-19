@@ -2,9 +2,10 @@ Creative Commons Legal Code
 
 CC0 1.0 Universal
 
-To the extent possible under law, the contributors to the agent-leak-benchmark
-templates have waived all copyright and related or neighboring rights to the
-files in this directory (templates/).
+To the extent possible under law, the contributors to the TokenHound agent leak
+benchmark templates have waived all copyright and related or neighboring rights
+to the files in this directory (benchmark/templates/ of the TokenHound
+repository).
 
 The full legal text of CC0 1.0 Universal is at
 https://creativecommons.org/publicdomain/zero/1.0/legalcode

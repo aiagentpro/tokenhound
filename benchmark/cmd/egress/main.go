@@ -26,7 +26,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/egress"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/egress"
 )
 
 func main() {

@@ -47,8 +47,8 @@ func TestCommittedLockPinsAgents(t *testing.T) {
 }
 
 func TestParseRejects(t *testing.T) {
-	good := `{"schema_version":1,"tokenhound":{"module":"m","version":"` + strings.Repeat("a", 40) +
-		`","sum":"","runner_image":"r@sha256:` + strings.Repeat("0", 64) + `"},` +
+	good := `{"schema_version":1,"tokenhound":{"commit":"` + strings.Repeat("a", 40) +
+		`","runner_image":"r@sha256:` + strings.Repeat("0", 64) + `"},` +
 		`"gitleaks":{"version":"v1","image":"g@sha256:` + strings.Repeat("1", 64) + `"},` +
 		`"trufflehog":{"version":"1","image":"t@sha256:` + strings.Repeat("2", 64) + `"}}`
 	if _, err := Parse([]byte(good)); err != nil {
@@ -61,7 +61,9 @@ func TestParseRejects(t *testing.T) {
 		"schema version":      strings.Replace(good, `"schema_version":1`, `"schema_version":2`, 1),
 		"missing version":     strings.Replace(good, `"version":"v1"`, `"version":""`, 1),
 		"not json":            "{",
-		"tag without sum":     strings.Replace(good, strings.Repeat("a", 40), "v1.2.3", 1),
+		"tag not commit":      strings.Replace(good, strings.Repeat("a", 40), "v1.2.3", 1),
+		"upper-case commit":   strings.Replace(good, strings.Repeat("a", 40), strings.Repeat("A", 40), 1),
+		"module pin":          strings.Replace(good, `"commit":`, `"module":"m","version":`, 1),
 		"agent base by tag":   strings.TrimSuffix(good, "}") + `,"agents":{"claude-code":{"base_image":"node:22","cli_package":"p","cli_version":"1.2.3","model":"m"}}}`,
 		"agent range version": strings.TrimSuffix(good, "}") + `,"agents":{"claude-code":{"base_image":"n@sha256:` + strings.Repeat("3", 64) + `","cli_package":"p","cli_version":"^1.2.3","model":"m"}}}`,
 		"agent no model":      strings.TrimSuffix(good, "}") + `,"agents":{"claude-code":{"base_image":"n@sha256:` + strings.Repeat("3", 64) + `","cli_package":"p","cli_version":"1.2.3","model":""}}}`,

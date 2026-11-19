@@ -22,8 +22,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/aiagentpro/agent-leak-benchmark/internal/thmod"
-	"github.com/aiagentpro/agent-leak-benchmark/internal/truth"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/thmod"
+	"github.com/aiagentpro/tokenhound/benchmark/internal/truth"
 )
 
 // Scales: full meets the published counts; small is one copy of each group, for

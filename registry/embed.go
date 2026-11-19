@@ -3,7 +3,8 @@
 // parses, validates and serves it.
 //
 // Directory embeds skip files whose names start with "_" or ".", so
-// providers/_template.yaml and surfaces/_template.yaml are never part of the snapshot.
+// providers/_template.yaml, spend/_template.yaml and surfaces/_template.yaml are never
+// part of the snapshot.
 package registry
 
 import "embed"

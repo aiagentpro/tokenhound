@@ -460,6 +460,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The README benchmark table shows F1, keys missed (FN) and false alarms (FP) beside
   precision and recall for every tool, and notes that a missed live key is the
   expensive error, so recall matters most for leak scanning.
+- Governance and contributor onboarding (Story 4.14): `GOVERNANCE.md` now covers
+  registry reviewers, the path to maintainer and the registry review rules (ids are
+  permanent); `CODEOWNERS` requires a maintainer for `internal/secret`,
+  `internal/netx`, `.github/workflows/` and `.goreleaser.yaml` and registry reviewers
+  for `registry/`; `CITATION.cff` (validated with `cffconvert`) and
+  `.all-contributorsrc`. CONTRIBUTING.md "Add a provider in 10 minutes" is a checked
+  guide: CI's `docs-walkthrough` job (`scripts/docs-walkthrough.sh`) runs its
+  commands for a throwaway provider and fails past 10 minutes or when a schema error
+  stops printing `file:line: field: message`; a new `registry/spend/_template.yaml`
+  goes with it, the provider template's placeholder key prefix is `xmpl_` (not the
+  id, which golden files name), and the provider tests no longer pin the provider list.
+- Issue forms `bug`, `false-positive` (finding id, detector id and redacted form only),
+  `provider` and `surface` (renamed from `provider-request` and `surface-request`), each
+  opening with a warning never to paste a full key; `.github/labels.yml` with a label
+  sync workflow (`tools/labelsync`); and the `issue-guard` workflow, which scans new and
+  edited issues (title and body) and comments, pull request comments included, with
+  `tokenhound scan - --no-verify`, counting findings an inline `tokenhound:allow` would
+  suppress, and on a finding posts a fixed rotation comment once per issue and adds
+  `possible-secret`, without echoing the key
+  (`tools/issueguard`, self-tested on fake event payloads with generated keys).
+- `scripts/repo-settings.sh` (maintainer-run, idempotent, `--dry-run`) enables
+  Discussions and sets the 20 repository topics; `examples/` (GitHub Actions,
+  pre-commit, Claude Code hook settings and a Go library example run on generated
+  fixtures in CI); the 1280x640 social preview `docs/media/social-preview.png`,
+  rendered by `tools/socialpreview` with the share card fonts and renderer (reached
+  through `internal/report/social`, not library API) and drift-checked in CI. New CI jobs `community`,
+  `docs-walkthrough` and `examples`; `make community-check`, `make examples-test` and
+  `make docs-walkthrough`.
 
 ### Changed
 

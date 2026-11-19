@@ -5,8 +5,12 @@ body:
   - type: markdown
     attributes:
       value: |
-        Providers are data: one YAML file under registry/providers/. Never include a
-        real key; describe the key format instead.
+        > [!WARNING]
+        > **Never paste a full key**, token or credential, not even a revoked one.
+        > Describe the key format instead (prefix, length, character set).
+
+        Providers are data: one YAML file under `registry/providers/`. Want to add it
+        yourself? [Add a provider in 10 minutes](https://github.com/aiagentpro/tokenhound/blob/main/CONTRIBUTING.md#add-a-provider-in-10-minutes).
   - type: input
     id: provider
     attributes:
@@ -32,3 +36,9 @@ body:
     attributes:
       label: Pricing and rate limits
       description: Links to pricing and rate-limit pages, used to estimate dollars at risk.
+  - type: checkboxes
+    id: contribute
+    attributes:
+      label: Contribution
+      options:
+        - label: I would like to send the pull request myself.

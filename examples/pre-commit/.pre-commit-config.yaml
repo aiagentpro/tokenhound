@@ -1,0 +1,11 @@
+# Copy to .pre-commit-config.yaml at the root of your repository, then run
+# `pre-commit install`. The tokenhound hook blocks commits that add a leaked AI key;
+# tokenhound-pre-push blocks pushes of commits that add one. See
+# https://github.com/aiagentpro/tokenhound/blob/main/docs/hooks/pre-commit.md
+default_install_hook_types: [pre-commit, pre-push]
+repos:
+  - repo: https://github.com/aiagentpro/tokenhound
+    rev: v1.0.0
+    hooks:
+      - id: tokenhound
+      - id: tokenhound-pre-push

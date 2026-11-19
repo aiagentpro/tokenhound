@@ -22,7 +22,7 @@ EXE                   := $(shell $(GO) env GOEXE)
 
 .DEFAULT_GOAL := help
 
-.PHONY: help ci bench-sync bench-check cross build test test-benchmark no-benchmark-tag no-benchmark-tag-selftest lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan threat-model-check fuzz cover cover-core cover-library snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test docker-smoke tools release-tools
+.PHONY: help ci community-check docs-walkthrough examples-test social-preview bench-sync bench-check cross build test test-benchmark no-benchmark-tag no-benchmark-tag-selftest lint lint-selftest dash-lint registry-test registry-ids leak-test skill-lint self-scan threat-model-check fuzz cover cover-core cover-library snapshot workflow-check release-check channel-check go-install-check npm-test npm-install-test pypi-test pypi-install-test docker-smoke tools release-tools
 
 help: ## List the available targets
 	@echo "Usage: make <target>"
@@ -30,7 +30,7 @@ help: ## List the available targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-18s %s\n", $$1, $$2 }'
 
 ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
-	$(MAKE) build lint lint-selftest dash-lint cross test test-benchmark no-benchmark-tag-selftest registry-test registry-ids leak-test skill-lint self-scan threat-model-check bench-check cover-core cover-library workflow-check go-install-check npm-test pypi-test
+	$(MAKE) build lint lint-selftest dash-lint cross test test-benchmark no-benchmark-tag-selftest registry-test registry-ids leak-test skill-lint self-scan threat-model-check bench-check cover-core cover-library workflow-check community-check examples-test go-install-check npm-test pypi-test
 	@if command -v $(GORELEASER) >/dev/null 2>&1; then $(MAKE) release-check; else echo "release-check skipped: goreleaser not found (make release-tools)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(NODE) >/dev/null 2>&1; then $(MAKE) npm-install-test; else echo "npm-install-test skipped: needs goreleaser and node (release-check leaves bin/release/ for it)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(PYTHON) >/dev/null 2>&1 && command -v uvx >/dev/null 2>&1; then $(MAKE) pypi-install-test; else echo "pypi-install-test skipped: needs goreleaser, python3 and uvx (release-check leaves bin/release/ for it)"; fi
@@ -92,6 +92,23 @@ skill-lint: ## Check the agent skill's commands, flags and MCP tools against the
 
 self-scan: ## Scan this repository and its git history and fail on any unsuppressed finding
 	mkdir -p bin && $(GO) run ./cmd/tokenhound scan . --history --no-verify --format json -o bin/self-scan.json && $(GO) run ./tools/selfscan bin/self-scan.json
+
+community-check: ## Check issue forms, labels, CITATION.cff, CODEOWNERS, PR template, examples and the social preview; run their self-tests
+	$(GO) run ./tools/communitycheck
+	$(GO) test -count=1 ./tools/communitycheck/ ./tools/internal/labels/ ./tools/labelsync/ ./tools/issueguard/ ./tools/socialpreview/
+	$(GO) run ./tools/socialpreview -check
+	sh scripts/repo-settings-selftest.sh
+	@if command -v uvx >/dev/null 2>&1; then uvx "cffconvert==$$(sh scripts/tool-pins.sh cffconvert)" --validate -i CITATION.cff; else echo "cffconvert skipped: uvx not found (CI runs cffconvert --validate)"; fi
+
+docs-walkthrough: ## Run CONTRIBUTING.md "Add a provider in 10 minutes" for a throwaway provider in a scratch copy (under 10 minutes)
+	GO=$(GO) sh scripts/docs-walkthrough.sh
+
+examples-test: ## Test the examples and run the Go library example on generated fixtures
+	$(GO) test -count=1 ./examples/...
+	GO=$(GO) sh scripts/examples-run.sh
+
+social-preview: ## Render docs/media/social-preview.png (1280x640) from the share card fonts
+	$(GO) run ./tools/socialpreview
 
 threat-model-check: ## Fail if docs/threat-model.md cites a test, CI job, lint rule or file that does not exist
 	$(GO) run ./tools/threatmodelcheck

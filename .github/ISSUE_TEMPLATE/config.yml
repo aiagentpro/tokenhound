@@ -1,3 +1,5 @@
+# Issue chooser (Story 4.14): forms only. Security reports go to private advisories
+# and questions to Discussions, never to public issues.
 blank_issues_enabled: false
 contact_links:
   - name: Report a security vulnerability

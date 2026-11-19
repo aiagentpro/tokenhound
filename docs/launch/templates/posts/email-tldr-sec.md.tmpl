@@ -1,0 +1,25 @@
+<!-- Draft only: the maintainer posts it and adds any date at posting time. Edit this template, then run make launch-render. -->
+
+# Email draft: TLDR Sec
+
+**To:** TLDR Sec (the submission address or form on their site)
+**Subject:** TokenHound: {{bench.results.tokenhound.default.overall.recall|pct}} recall on AI keys in coding agent files, open benchmark
+
+{{bench.results.tokenhound.default.overall.recall|pct}} recall on {{bench.counts.keys}} planted AI keys, against {{bench.union_recall.value|pct}} for gitleaks and TruffleHog combined, and {{bench.results.tokenhound.default.categories.agent-surface.tp}} of {{bench.counts.categories.agent-surface}} keys found in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall.
+
+TokenHound is an open source scanner for leaked AI keys in repositories and in the files coding agents write (Claude Code's "don't ask again" allowlist, MCP configs, transcripts, shell history). It verifies which keys are live with one read-only call per provider and shows what each live key could cost per day. For security readers: the benchmark corpus, the seed and the scoring are public, and gitleaks and TruffleHog run with default and tuned configs.
+
+TokenHound's precision is {{bench.results.tokenhound.default.overall.precision|pct}}, below TruffleHog's {{bench.results.trufflehog.default.overall.precision|pct}}: it raises more false alarms ({{bench.results.tokenhound.default.overall.fp}} against {{bench.results.trufflehog.default.overall.fp}}). Method: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md. Raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/{{bench.run_date}}/summary.json.
+
+The Claude Code hook blocks live and high-confidence keys in Bash commands, file writes, edits and MCP calls before they run, and keeps a blocked command out of the "don't ask again" allowlist. It does not see keys pasted into a prompt or keys the agent reads into its context.
+
+Repository: https://github.com/aiagentpro/tokenhound. One command to try it: `npx tokenhound`.
+
+![{{card.alt}}](../share-card.png)
+
+**Share card alt text:** {{card.alt}}
+
+(The share card is `docs/launch/share-card.png`: a demo scan on generated test keys, totals only, no repository name.)
+
+Thanks for reading,
+the TokenHound maintainer

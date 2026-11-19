@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"fmt"
 	"image"
 	"image/color"
 	"image/gif"
@@ -475,6 +476,13 @@ func TestHookClaimsOutsideTheSection(t *testing.T) {
 	s := strings.Replace(string(readme), "## Community\n", "## Community\n\nThe scan does not prevent leaks.\n\n", 1)
 	if errs := checkHookClaims(s); len(errs) != 0 {
 		t.Fatalf("negated sentence flagged: %v", errs)
+	}
+	// A numbered list item is its own unit (tools/mdcheck), so the claim is reported
+	// on the item's own line, not the line of the paragraph above it.
+	s = strings.Replace(string(readme), "## Community\n", "## Community\n\nSteps:\n1. Install it.\n2. It blocks every key.\n\n", 1)
+	line := strings.Count(s[:strings.Index(s, "2. It blocks every key.")], "\n") + 1
+	if errs := strings.Join(checkHookClaims(s), "\n"); !strings.Contains(errs, fmt.Sprintf("README.md:%d: %q", line, "It blocks every key.")) {
+		t.Fatalf("numbered item: want line %d in %q", line, errs)
 	}
 	// -check reports it.
 	root := copyRepo(t)

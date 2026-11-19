@@ -570,6 +570,37 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   secrets, UUID API keys and other keys that only share a prefix (Stripe `sk_live_`,
   `sk-ant-oat01-`, `sk-None-`, proxy `sk-` keys) are still found. Provider detectors
   are unchanged. See `docs/detection.md`.
+- Launch artefacts (Story 4.17), drafts only, under `docs/launch/`: the benchmark
+  write-up, "What your coding agent remembers" (`tools/genremembers`, generated from
+  the surface registry: files per OS, format, fields that can hold keys and the
+  registry note of every agent surface), the launch video shot list and recording
+  checklist, and post drafts for Show HN, X, LinkedIn, dev.to, emails to TLDR Sec,
+  TLDR AI, Latent Space and Changelog, and pull request texts for awesome-security,
+  awesome-devsecops, awesome-claude-code and MCP server lists. `make launch-render`
+  (`tools/launchrender`) renders them from `docs/launch/templates/`, where every
+  number is a placeholder read from `docs/benchmark/results.json`, the registry or
+  the share card (the video recording parameters in `templates/video.yaml` are
+  readable only by the video script, and that file accepts only those keys), and
+  renders the share card `docs/launch/share-card.png` (totals only, no repository
+  name, labelled "Demo scan, generated test keys"; its alt text, starting "Demo:",
+  is in every draft) from the demo fixture scan: the README demo sandbox seeded with
+  generated test keys and scanned by a benchmark build. Rendering exits 2 naming the
+  template when `results.json` no longer supports a comparison its prose states
+  (TokenHound's precision below TruffleHog's, more false alarms, recall at or above
+  the combined recall, an identical gitleaks tuned row). `make launch-check`, part
+  of `make ci` and the CI `workflow lint` job, fails on drift, on a literal number
+  in launch prose no placeholder produced (dates, versions, list numbering, code and
+  URLs excepted, except that a percentage, dollar amount or multiplier in code in a
+  post or the write-up still fails), on a block, prevent, stop, deny or protect
+  claim without the policy's "live and high-confidence keys" or an absolute claim
+  such as "stops every leak" (a negation counts only when it governs the verb), on a
+  key-shaped string, a dash, an emoji or other non-ASCII text, and on a draft that
+  does not lead with numbers, does not state the benchmark's bias in the paragraph
+  of its first cited result or the next one, lacks the share card alt text, or
+  names an event or a launch date. The README hook-claims and leak checks moved to
+  `tools/mdcheck`, shared by `tools/readmegen` and `tools/launchrender`, with a
+  stricter split: a numbered list item is now its own unit, as bulleted items were,
+  so a claim in one is reported on its own line.
 
 ### Changed
 

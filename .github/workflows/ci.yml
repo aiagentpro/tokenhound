@@ -458,6 +458,8 @@ jobs:
         run: go run ./tools/linkcheck
       - name: Demo sandbox script seeds keys from env and prints none (demo-env self-test)
         run: sh scripts/demo-env-selftest.sh
+      - name: Launch files rendered from results.json and the registry; no unsourced number, overclaim, dash or key (launch-check)
+        run: make launch-check
 
   community:
     name: community files

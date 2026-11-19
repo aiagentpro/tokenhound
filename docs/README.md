@@ -25,6 +25,8 @@ Start with the [README](../README.md). Everything else:
 ## Project
 
 - [Benchmark build](benchmark.md)
+- [Launch artefacts](launch/README.md): benchmark write-up, "What your coding agent
+  remembers", video script and post drafts
 - [Threat model](threat-model.md)
 - [Architecture decisions](adr/)
 - [Repository layout](repo-layout.md)

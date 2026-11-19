@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/aiagentpro/tokenhound/tools/mdcheck"
 )
 
 // Pitch is the README pitch, shown as the h3 under the logo.
@@ -62,27 +64,11 @@ var Order = []section{
 	{name: "Star history", heading: "## Star history"},
 }
 
-// mdLines returns the lines of a Markdown page with a flag per line: true when the
-// line is inside a fenced code block (the fence lines themselves are false).
-func mdLines(page string) ([]string, []bool) {
-	lines := strings.Split(page, "\n")
-	inFence := make([]bool, len(lines))
-	fence := ""
-	for i, l := range lines {
-		t := strings.TrimSpace(l)
-		switch {
-		case fence == "" && (strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~")):
-			fence = t[:3]
-		case fence != "" && strings.HasPrefix(t, fence):
-			fence = ""
-		case fence != "":
-			inFence[i] = true
-		}
-	}
-	return lines, inFence
-}
+// mdLines returns the lines of a Markdown page with an in-fence flag per line
+// (tools/mdcheck).
+func mdLines(page string) ([]string, []bool) { return mdcheck.Lines(page) }
 
-var headingRE = regexp.MustCompile(`^(#{1,6})\s+(.*?)\s*#*\s*$`)
+var headingRE = mdcheck.HeadingRE
 
 // checkOrder is the readme-order test: every section of Order appears once, in
 // order, and the page has no other heading.
@@ -222,7 +208,7 @@ func checkQuickstart(page string) []string {
 const (
 	readmeClaimsHeading = "#### What it prevents and what it does not"
 	policyClaimsHeading = "## What the hook prevents and what it does not"
-	policyFile          = "docs/hooks/policy.md"
+	policyFile          = mdcheck.PolicyFile
 )
 
 var (
@@ -356,79 +342,8 @@ func checkClaims(readme, policy string) []string {
 
 // Hook claims outside the claims section. Every README sentence (paragraph, list
 // item, table row or fenced line) that says something blocks or prevents keys must
-// say "live and high-confidence keys", the policy's wording, unless it is negated.
-const policyKeys = "live and high-confidence keys"
-
-var (
-	claimVerbRE = regexp.MustCompile(`(?i)\b(block|blocks|blocked|blocking|prevent|prevents|prevented|preventing)\b`)
-	negatedRE   = regexp.MustCompile(`(?i)\b(does not|do not|doesn't|don't|not|never)\s+(block|prevent)`)
-)
-
-// unit is a paragraph, list item, table row or fenced line with its first line.
-type unit struct {
-	line int
-	text string
-}
-
-func units(page string) []unit {
-	lines, inFence := mdLines(page)
-	var out []unit
-	var cur []string
-	start := 0
-	flush := func() {
-		if len(cur) > 0 {
-			out = append(out, unit{start + 1, strings.Join(cur, " ")})
-		}
-		cur = nil
-	}
-	for i, l := range lines {
-		t := strings.TrimSpace(l)
-		switch {
-		case strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~"):
-			flush()
-		case inFence[i]:
-			flush()
-			out = append(out, unit{i + 1, t})
-		case t == "" || headingRE.MatchString(t):
-			flush()
-		case strings.HasPrefix(t, "- ") || strings.HasPrefix(t, "* ") || strings.HasPrefix(t, "|"):
-			flush()
-			cur, start = []string{t}, i
-		default:
-			if len(cur) == 0 {
-				start = i
-			}
-			cur = append(cur, t)
-			if strings.HasPrefix(cur[0], "|") {
-				flush()
-			}
-		}
-	}
-	flush()
-	return out
-}
-
-// sentences splits text at a period followed by a space or the end, outside code
-// spans.
-func sentences(text string) []string {
-	var out []string
-	start, inCode := 0, false
-	for i := 0; i < len(text); i++ {
-		switch {
-		case text[i] == '`':
-			inCode = !inCode
-		case !inCode && text[i] == '.' && (i+1 == len(text) || text[i+1] == ' '):
-			out = append(out, text[start:i+1])
-			start = i + 1
-		}
-	}
-	if strings.TrimSpace(text[start:]) != "" {
-		out = append(out, text[start:])
-	}
-	return out
-}
-
-// checkHookClaims checks every block or prevent claim outside the claims section.
+// say "live and high-confidence keys", the policy's wording, unless it is negated
+// (mdcheck.HookClaims, shared with tools/launchrender).
 func checkHookClaims(readme string) []string {
 	lines := strings.Split(readme, "\n")
 	skipFrom, skipTo := -1, -1
@@ -440,19 +355,7 @@ func checkHookClaims(readme string) []string {
 			break
 		}
 	}
-	var errs []string
-	for _, u := range units(readme) {
-		if u.line-1 >= skipFrom && u.line-1 <= skipTo && skipFrom >= 0 {
-			continue
-		}
-		for _, s := range sentences(u.text) {
-			plain := strings.ToLower(strings.ReplaceAll(s, "**", ""))
-			if !claimVerbRE.MatchString(plain) || negatedRE.MatchString(plain) || strings.Contains(plain, policyKeys) {
-				continue
-			}
-			errs = append(errs, fmt.Sprintf("README.md:%d: %q claims blocking or prevention without the policy's %q (%s)",
-				u.line, strings.TrimSpace(s), policyKeys, policyFile))
-		}
-	}
-	return errs
+	return mdcheck.HookClaims(readmeFile, readme, func(line int) bool {
+		return skipFrom >= 0 && line-1 >= skipFrom && line-1 <= skipTo
+	})
 }

@@ -1,0 +1,283 @@
+name: Post-publish install check
+
+# After a release (Story 4.18, AD-17): installs exactly X.Y.Z from every v1.0 row of
+# docs/data/install-matrix.yaml on each listed runner (npm npx, PyPI uvx and pipx run,
+# Homebrew, Scoop, Docker, go install, the GitHub Action (`uses: ./dist/github-action`
+# from the release tag checkout, which is `aiagentpro/tokenhound/dist/github-action@vX.Y.Z`)
+# and the cosign-verified release download), runs
+# `tokenhound version` (must equal X.Y.Z and the release's registry snapshot) and a
+# history scan of a generated fixture repository that must find the planted key with
+# commit, author and date. The legs are planned, merged and judged by tools/gates; each
+# install is scripts/post-publish-install.sh.
+#
+# Triggers: the Release workflow finishing on main (when a v* tag names that run's
+# commit, also if a later publish job failed, so a partly published release is
+# checked), a daily retry over every open post-publish issue, and a manual run for one
+# version, which ignores the 7-day window and an earlier final state. A row whose
+# channel has not caught up (registry or Go proxy propagation, tap or bucket) is
+# `pending`; it is never marked passed without a real install. Any row not passing
+# opens or updates one `release-blocker` issue per version ("Post-publish install
+# check: vX.Y.Z") listing channel, method, OS, arch, runner, failing step and reason;
+# the issue carries the state, so the daily retry runs only the rows that have not
+# passed, for up to 7 days after publish, after which a pending row is a failure.
+# When every row passes the issue is closed. The same table goes to the run's job
+# summary.
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Released version to check (X.Y.Z, without v)
+        required: true
+
+permissions:
+  contents: read
+
+# One group per release commit, manual version or the daily run, so a daily run never
+# replaces a release's first check that is still queued.
+concurrency:
+  group: post-publish-${{ github.event.workflow_run.head_sha || inputs.version || 'daily' }}
+  cancel-in-progress: false
+
+env:
+  COSIGN_VERSION: v3.1.4
+  NODE_VERSION: "22"
+  PYTHON_VERSION: "3.13"
+  UV_VERSION: "0.13.6"
+  PIPX_VERSION: "1.7.1"
+
+jobs:
+  plan:
+    name: plan
+    # A failed Release run is checked too when its commit carries a v* tag (the plan
+    # step skips it otherwise): some channels may have published.
+    if: ${{ github.event_name != 'workflow_run' || (github.event.workflow_run.event == 'push' && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      issues: read # read the release-blocker issue state
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      legs: ${{ steps.plan.outputs.legs }}
+      reports: ${{ steps.plan.outputs.reports }}
+      versions: ${{ steps.plan.outputs.versions }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Versions, publish times and the legs to run
+        id: plan
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          mkdir -p bin/bodies
+          go build -o bin/gates ./tools/gates
+          gh issue list --repo "$GITHUB_REPOSITORY" --label release-blocker --state open --limit 100 --json number,title,body > bin/issues.json
+          force=
+          case $EVENT in
+          workflow_run)
+            # The Release run created a release only if a v* tag names its commit.
+            tag=$(git tag --points-at "$HEAD_SHA" --list 'v*' | sort -V | tail -n 1)
+            if [ -z "$tag" ]; then
+              echo "No release tag on $HEAD_SHA; nothing to check."
+              bin/gates plan-outputs -matrix-file bin/matrix.json -reports-file bin/reports.json >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            bin/gates issues -issues bin/issues.json -bodies bin/bodies -version "${tag#v}" > bin/versions.txt
+            ;;
+          workflow_dispatch)
+            force=-force
+            bin/gates issues -issues bin/issues.json -bodies bin/bodies -version "$INPUT_VERSION" > bin/versions.txt
+            ;;
+          *)
+            bin/gates issues -issues bin/issues.json -bodies bin/bodies > bin/versions.txt
+            ;;
+          esac
+          while read -r version issue; do
+            published=$(gh release view "v$version" --repo "$GITHUB_REPOSITORY" --json publishedAt,isDraft --jq 'select(.isDraft == false) | .publishedAt' < /dev/null || true)
+            if [ -z "$published" ]; then
+              echo "::warning::Release v$version is not published; it is not checked."
+              continue
+            fi
+            # Each version's legs come from its own tag's install matrix.
+            mkdir -p "bin/tag-$version/docs/data"
+            git show "v$version:docs/data/install-matrix.yaml" > "bin/tag-$version/docs/data/install-matrix.yaml"
+            bin/gates plan -root "bin/tag-$version" -version "$version" -published-at "$published" -issue "$issue" \
+              -state "bin/bodies/$version.md" $force -matrix-file bin/matrix.json -reports-file bin/reports.json
+          done < bin/versions.txt
+          bin/gates plan-outputs -matrix-file bin/matrix.json -reports-file bin/reports.json >> "$GITHUB_OUTPUT"
+
+  install:
+    name: v${{ matrix.version }} ${{ matrix.channel }} ${{ matrix.method }} (${{ matrix.os }} ${{ matrix.arch }})
+    needs: plan
+    if: ${{ needs.plan.outputs.legs != '0' && needs.plan.outputs.legs != '' }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ matrix.version }}
+      CHANNEL: ${{ matrix.channel }}
+      METHOD: ${{ matrix.method }}
+      LEG_OS: ${{ matrix.os }}
+      LEG_ARCH: ${{ matrix.arch }}
+    steps:
+      # The tag's tools/gates embeds the release's registry snapshot, which
+      # `tokenhound version` must report.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ matrix.version }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        if: ${{ matrix.channel == 'npm' }}
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        if: ${{ matrix.channel == 'pypi' }}
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+        if: ${{ matrix.channel == 'pypi' }}
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+      - name: pipx (pinned) when the runner has none
+        if: ${{ matrix.method == 'pipx' }}
+        run: command -v pipx >/dev/null 2>&1 || python -m pip install --disable-pip-version-check "pipx==${PIPX_VERSION}"
+      - name: Install cosign
+        if: ${{ matrix.channel == 'binaries' }}
+        uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: ${{ env.COSIGN_VERSION }}
+      - name: Homebrew on PATH (preinstalled on macOS and ubuntu x64; installed elsewhere)
+        if: ${{ matrix.channel == 'homebrew' && matrix.os == 'linux' }}
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          NONINTERACTIVE: "1"
+        run: |
+          if [ ! -x /home/linuxbrew/.linuxbrew/bin/brew ]; then
+            curl -fsSL -o "$RUNNER_TEMP/brew-install.sh" https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh
+            bash "$RUNNER_TEMP/brew-install.sh"
+          fi
+          echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+      - name: Scoop
+        if: ${{ matrix.channel == 'scoop' }}
+        shell: pwsh
+        run: |
+          Invoke-RestMethod -Uri https://get.scoop.sh -OutFile "$env:RUNNER_TEMP\scoop-install.ps1"
+          & "$env:RUNNER_TEMP\scoop-install.ps1" -RunAsAdmin
+          Add-Content -Path $env:GITHUB_PATH -Value "$env:USERPROFILE\scoop\shims"
+      - name: An empty directory for the Action's own scan
+        if: ${{ matrix.channel == 'github-action' }}
+        run: mkdir -p post-publish-empty
+      # The Action from the release tag: it downloads X.Y.Z, verifies checksums.txt with
+      # cosign and the archive's sha256, and unpacks it to RUNNER_TEMP/tokenhound-bin/;
+      # the script below then checks that binary. Its outcome is passed on, so a failed
+      # Action step is reported as the install step of this row.
+      - name: GitHub Action (uses ./dist/github-action at the release tag)
+        id: action
+        if: ${{ matrix.channel == 'github-action' }}
+        continue-on-error: true
+        uses: ./dist/github-action
+        with:
+          version: ${{ matrix.version }}
+          path: post-publish-empty
+          comment: "false"
+          upload-sarif: "false"
+      - name: Install exactly the release, run version and a fixture history scan
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_ANALYTICS: "1"
+          POST_PUBLISH_ACTION_OUTCOME: ${{ steps.action.outcome }}
+        run: sh scripts/post-publish-install.sh "$CHANNEL" "$METHOD" "$LEG_OS" "$LEG_ARCH" "$VERSION" result/result.json
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ always() }}
+        with:
+          name: post-publish-${{ matrix.version }}-${{ matrix.channel }}-${{ matrix.method }}-${{ matrix.os }}-${{ matrix.arch }}
+          path: result/result.json
+          if-no-files-found: ignore
+          retention-days: 30
+
+  report:
+    name: report v${{ matrix.version }} and its release-blocker issue
+    needs: [plan, install]
+    if: ${{ always() && needs.plan.result == 'success' && needs.plan.outputs.versions != '0' && needs.plan.outputs.versions != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write # open, update and close the release-blocker issue
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.reports) }}
+    env:
+      VERSION: ${{ matrix.version }}
+      PUBLISHED_AT: ${{ matrix.published_at }}
+      ISSUE: ${{ matrix.issue }}
+      FORCE: ${{ matrix.force && '-force' || '' }}
+      PLANNED: ${{ needs.plan.outputs.matrix }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: v${{ matrix.version }}
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: post-publish-${{ matrix.version }}-*
+          path: results
+      - name: Merge the results with the issue state; job summary table
+        id: report
+        run: |
+          mkdir -p bin results
+          : > bin/state.md
+          if [ -n "$ISSUE" ]; then
+            gh issue view "$ISSUE" --repo "$GITHUB_REPOSITORY" --json body --jq .body > bin/state.md
+          fi
+          set +e
+          # shellcheck disable=SC2086
+          go run ./tools/gates report -root . -version "$VERSION" -published-at "$PUBLISHED_AT" -planned "$PLANNED" $FORCE \
+            -results results -state bin/state.md -summary "$GITHUB_STEP_SUMMARY" -issue bin/issue.md -status bin/status \
+            -run-url "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          code=$?
+          set -e
+          echo "status=$(cat bin/status 2>/dev/null || echo fail)" >> "$GITHUB_OUTPUT"
+          exit "$code"
+      - name: Open or update the release-blocker issue
+        if: ${{ always() && steps.report.outputs.status != 'pass' && hashFiles('bin/issue.md') != '' }}
+        run: |
+          if [ -n "$ISSUE" ]; then
+            gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file bin/issue.md
+          else
+            gh issue create --repo "$GITHUB_REPOSITORY" --label release-blocker \
+              --title "Post-publish install check: v$VERSION" --body-file bin/issue.md
+          fi
+      - name: Close the issue once every row passed
+        if: ${{ steps.report.outputs.status == 'pass' && matrix.issue != '' }}
+        run: |
+          gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file bin/issue.md
+          gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY" --comment "Every post-publish install row of v$VERSION passed."

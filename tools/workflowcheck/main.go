@@ -23,7 +23,11 @@
 //     (Story 4.7);
 //   - in release.yml (the release chain, with a release-please job) every job except release-please, changelog and tag-signature
 //     depends on tag-signature, directly or through its needs chain, so nothing is
-//     built or published before the release tag's signature is checked (Story 4.12).
+//     built or published before the release tag's signature is checked (Story 4.12);
+//   - release-gates.yml asks for no write scope, and post-publish.yml for none but
+//     `issues: write` (the release-blocker issue): the gate and install checks run
+//     release-PR and published code, so they never get a token that can push,
+//     publish, sign or comment on pull requests (Story 4.18).
 //
 // Each problem is reported as "file:line: message". With no arguments it checks
 // .github/workflows/*.yml and *.yaml; with arguments it checks those files instead.
@@ -76,6 +80,13 @@ const (
 
 // Only this job of release.yml may ask for packages: write (push to ghcr.io).
 const dockerJob = "docker-publish"
+
+// gateWorkflows are the release gate and post-publish workflows, with the only write
+// scopes their jobs may ask for (Story 4.18).
+var gateWorkflows = map[string]map[string]bool{
+	"release-gates.yml": {},
+	"post-publish.yml":  {"issues": true},
+}
 
 func main() {
 	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
@@ -201,6 +212,15 @@ func check(name string, data []byte) ([]problem, error) {
 				if v, ok := lookup(p, "packages"); ok {
 					if s, _ := scalar(v); s == "write" {
 						add(v, "job %q: packages: write is allowed only in the %s job of %s", jobName, dockerJob, tapWorkflow)
+					}
+				}
+			}
+			if allowed, gate := gateWorkflows[path.Base(name)]; gate {
+				if p, ok := lookup(job.Value, "permissions"); ok {
+					for _, scope := range entries(p) {
+						if s, _ := scalar(scope.Value); s == "write" && !allowed[keyOf(scope)] {
+							add(scope, "job %q: %s may not ask for %s: write", jobName, path.Base(name), keyOf(scope))
+						}
 					}
 				}
 			}

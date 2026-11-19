@@ -489,7 +489,7 @@ func agentsProject(t *testing.T) (root string, keys []string) {
 
 // TestSurfaceProjectCoreAgents scans project files: .env and .env.* (a bare KEY line
 // is skipped with one partial_parse warning), .npmrc and .cursor/mcp.json; node_modules
-// is not entered.
+// is not entered. The result is pinned in testdata/surfaces-project.golden.
 func TestSurfaceProjectCoreAgents(t *testing.T) {
 	root, keys := agentsProject(t)
 	rep, _ := run(t, Config{Sources: []SourceSpec{{Adapter: SourceSurface, Scope: ScopeProject, Root: root}}, IncludeTestKeys: true, Deterministic: true})
@@ -512,6 +512,9 @@ func TestSurfaceProjectCoreAgents(t *testing.T) {
 	if strings.Contains(got, "node_modules") || len(rep.Findings) != 4 || len(rep.Warnings) != 1 {
 		t.Errorf("findings = %d, warnings = %d:\n%s", len(rep.Findings), len(rep.Warnings), got)
 	}
+	// The project-tier golden: the dotenv surface's golden test (NFR8, release gate
+	// golden inventory).
+	checkGolden(t, "surfaces-project.golden", got)
 }
 
 // TestSurfaceDotenvCollapsesWithWorkingTree: a .env reached by the working tree source

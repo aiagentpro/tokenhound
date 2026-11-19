@@ -371,6 +371,43 @@ func TestCheckPackagesWrite(t *testing.T) {
 	}
 }
 
+// TestCheckGateWorkflowScopes: release-gates.yml gets no write scope and
+// post-publish.yml only issues: write (Story 4.18).
+func TestCheckGateWorkflowScopes(t *testing.T) {
+	issues := strings.Replace(goodWorkflow, "      contents: write\n      id-token: write\n", "      issues: write\n", 1)
+	cases := []struct {
+		name, file, yml string
+		want            []string
+	}{
+		{"post-publish issues write", "post-publish.yml", issues, nil},
+		{"post-publish contents write", ".github/workflows/post-publish.yml", goodWorkflow, []string{
+			`post-publish.yml:9: job "build": post-publish.yml may not ask for contents: write`,
+			`post-publish.yml:10: job "build": post-publish.yml may not ask for id-token: write`,
+		}},
+		{"release-gates issues write", "release-gates.yml", issues, []string{
+			`release-gates.yml:9: job "build": release-gates.yml may not ask for issues: write`,
+		}},
+		{"release-gates read only", "release-gates.yml", strings.Replace(issues, "issues: write", "issues: read", 1), nil},
+		{"other workflows unchanged", "ci.yml", issues, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			probs, err := check(tc.file, []byte(tc.yml))
+			if err != nil {
+				t.Fatalf("check: %v", err)
+			}
+			if len(probs) != len(tc.want) {
+				t.Fatalf("got %d problems %v, want %d", len(probs), probs, len(tc.want))
+			}
+			for i, w := range tc.want {
+				if !strings.Contains(probs[i].String(), w) {
+					t.Errorf("problem %d = %q, want it to contain %q", i, probs[i].String(), w)
+				}
+			}
+		})
+	}
+}
+
 func TestCheckEmpty(t *testing.T) {
 	for _, yml := range []string{"", "\n\n", "# only a comment\n", "---\n# comment\n"} {
 		probs, err := check("w.yml", []byte(yml))

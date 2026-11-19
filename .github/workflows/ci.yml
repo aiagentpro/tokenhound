@@ -267,6 +267,8 @@ jobs:
         run: sh scripts/tool-pins-selftest.sh
       - name: Container image context, tags and smoke checks self-test (fake docker)
         run: sh scripts/docker-smoke-selftest.sh
+      - name: Post-publish install script self-test (fake channel tools, pass, pending and fail legs)
+        run: sh scripts/post-publish-install-selftest.sh
       - name: no-benchmark-tag self-test (a benchmark binary fails the check)
         run: sh scripts/no-benchmark-tag-selftest.sh
       - name: Every test, job, lint rule and file the threat model cites exists

@@ -135,7 +135,7 @@ snapshot: ## Build snapshot archives and SBOMs for 6 targets into bin/release/ (
 	@command -v $(GORELEASER) >/dev/null 2>&1 || { echo "goreleaser not found; run 'make release-tools'"; exit 2; }
 	$(GORELEASER) release --snapshot --clean --skip=publish,sign
 
-workflow-check: ## Lint workflows: actions pinned by SHA, least-privilege permissions, release script self-tests (plus actionlint if installed)
+workflow-check: ## Lint workflows: actions pinned by SHA, least-privilege permissions, release and post-publish script self-tests (plus actionlint if installed)
 	$(GO) run ./tools/workflowcheck
 	sh scripts/reproducible-build-selftest.sh
 	sh scripts/tap-publish-selftest.sh
@@ -143,6 +143,7 @@ workflow-check: ## Lint workflows: actions pinned by SHA, least-privilege permis
 	sh scripts/tool-pins.sh npm && sh scripts/tool-pins.sh twine && sh scripts/tool-pins.sh check-wheel-contents
 	sh scripts/tool-pins-selftest.sh
 	sh scripts/docker-smoke-selftest.sh
+	GO=$(GO) sh scripts/post-publish-install-selftest.sh
 	@if command -v $(ACTIONLINT) >/dev/null 2>&1; then $(ACTIONLINT); else echo "actionlint skipped: not found (make release-tools)"; fi
 
 release-check: ## goreleaser check, build the 6 binaries twice (digests must match), no-benchmark-tag, then channel-check

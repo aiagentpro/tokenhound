@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -78,5 +81,36 @@ func TestRunBelowAndAbove(t *testing.T) {
 	goTest = func(string, []string) (string, error) { return "nothing useful\n", nil }
 	if code := run(nil, &out, &errOut); code != 2 {
 		t.Errorf("no coverage lines: code = %d", code)
+	}
+}
+
+// TestRunJSON: -json writes every row, below the bar or not, for the release gates.
+func TestRunJSON(t *testing.T) {
+	old := goTest
+	defer func() { goTest = old }()
+	goTest = func(string, []string) (string, error) { return sample, nil }
+	// The directory does not exist yet (release-gates writes into metrics/).
+	file := filepath.Join(t.TempDir(), "metrics", "coverage.json")
+	var out, errOut bytes.Buffer
+	if code := run([]string{"-json", file}, &out, &errOut); code != 1 {
+		t.Fatalf("code = %d stderr = %q", code, errOut.String())
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got jsonReport
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatal(err)
+	}
+	if got.Min != 85 || len(got.Packages) != 5 || got.Packages[4].Package != "github.com/aiagentpro/tokenhound/pkg/config" || got.Packages[4].Percent != 85 {
+		t.Errorf("json = %+v", got)
+	}
+	blocker := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(blocker, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code := run([]string{"-json", filepath.Join(blocker, "c.json")}, &out, &errOut); code != 2 {
+		t.Errorf("unwritable -json: code = %d", code)
 	}
 }

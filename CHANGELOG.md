@@ -507,6 +507,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The MCP server now writes every JSON-RPC error response as a fixed line without
   data: errors the SDK builds itself (an unknown method, a malformed request, an
   unknown prompt or resource) used to echo the method name or a parameter.
+- Release gates and post-publish install checks (Story 4.18).
+  `.github/workflows/release-gates.yml` runs on release-please pull requests and fails
+  naming the gate, the measured value and the threshold unless every v1.0 gate passes:
+  the benchmark reproduced from a clean checkout with `precision_verified >= 0.95` and
+  TokenHound recall at or above the gitleaks and TruffleHog union (pending until
+  `benchmark/` is in the repository), at least 85% coverage on each core package,
+  the OpenSSF Scorecard score (recorded only), the AD-3 leak test, the dash lint,
+  `no-benchmark-tag`, the reproducible build, and the golden inventory (every provider
+  pattern and surface has a golden; `go test ./...` passed on ubuntu, macos and
+  windows for the release commit). It uploads `gates-summary.json`; making it a
+  required check is in `docs/security-setup.md`. `.github/workflows/post-publish.yml`
+  runs after a release, daily as a retry and by hand: it installs exactly the release
+  from every v1.0 row of the new `docs/data/install-matrix.yaml` on each listed runner
+  (npm `npx`, PyPI `uvx` and `pipx run`, Homebrew, Scoop, Docker, `go install`, the
+  GitHub Action from `dist/github-action` at the release tag and the `cosign verify-blob`-checked download), runs `version` and a
+  fixture history scan, marks a channel that has not caught up `pending` (never
+  passed), retries it daily for up to 7 days, and opens or updates a `release-blocker`
+  issue and the job summary table. The logic is the new `tools/gates`
+  (`run`, `evaluate`, `plan`, `report`, `fixture`, `check-version`, `check-scan`)
+  with threshold edge tests; each install is `scripts/post-publish-install.sh`, with a
+  self-test on fake channel tools (`scripts/post-publish-install-selftest.sh`, in
+  `make workflow-check`). `tools/covercore` also gates `pkg/report`,
+  `internal/fixplan`, `internal/candidate` and `internal/warnx` and gains `-json`;
+  `scripts/cover-library.sh` can write its total (`COVER_TOTAL_OUT`); the dotenv
+  surface gets a golden (`surfaces-project.golden`); `tools/workflowcheck` allows
+  no write scope in `release-gates.yml` and only `issues: write` in
+  `post-publish.yml`.
 
 ### Changed
 

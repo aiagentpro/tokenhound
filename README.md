@@ -121,11 +121,11 @@ files.
 <!-- benchmark:start -->
 **Of 1,047 AI keys hidden in agent files, repository files, git history, encoded values and notebooks, TokenHound found 1,047, gitleaks 825 and TruffleHog 440.**
 
-| Tool | Keys found (of 1,047) | Keys missed | False alarms | Real keys among alerts |
-| --- | --- | --- | --- | --- |
-| TokenHound | 1,047 | 0 | 39 | 96.41% |
-| gitleaks | 825 | 222 | 203 | 80.25% |
-| TruffleHog | 440 | 607 | 8 | 98.21% |
+| Tool | Keys found | Keys missed | False alarms |
+| --- | --- | --- | --- |
+| TokenHound | 1,047 of 1,047 (100%) | 0 | 39 |
+| gitleaks | 825 of 1,047 (79%) | 222 | 203 |
+| TruffleHog | 440 of 1,047 (42%) | 607 | 8 |
 
 The test keys are generated from TokenHound's own patterns, which favours TokenHound at finding them; read the [method](benchmark/METHOD.md) before comparing.
 
@@ -133,11 +133,10 @@ Each row is a tool at its default config: the tuned gitleaks and TruffleHog conf
 
 What these numbers mean:
 
-- **Keys found**: of the 1,047 keys planted, how many the tool reported. A missed key is a leak you never hear about.
-- **False alarm**: an alert on something that was not a key (the test also holds 1,175 look-alike decoys).
-- **Real keys among alerts**: the share of a tool's alerts that were real keys.
+- **Keys found**: of the 1,047 keys planted, how many the tool reported. A missed key is a leak you never hear about, so this is the number that matters most.
+- **False alarm**: an alert on something that was not a key (the test also holds 1,175 look-alike decoys). A false alarm costs you a moment to check and dismiss.
 
-Where others do better: TruffleHog raises fewer false alarms (8 against TokenHound's 39) and has more real keys among its alerts (98.21% against 96.41%).
+Where others do better: TruffleHog raises fewer false alarms (8 against TokenHound's 39), but it found only 440 of the 1,047 keys (42%).
 
 TokenHound's live or dead check gave the right answer for 534 of the 534 keys it checked (against the benchmark's stand-in for the provider APIs, not real providers).
 

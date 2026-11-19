@@ -363,7 +363,7 @@ func parse(data []byte) (*Summary, string) {
 	s.tunedSame = map[string]bool{}
 	for _, c := range competitors {
 		d, t := s.Results[c.tool]["default"].Overall, s.Results[c.tool]["tuned"].Overall
-		s.tunedSame[c.tool] = plainCells(d) == plainCells(t)
+		s.tunedSame[c.tool] = plainCells(d, s.Counts.Keys) == plainCells(t, s.Counts.Keys)
 	}
 	return &s, ""
 }
@@ -400,10 +400,10 @@ func Render(s *Summary, bench, resultsPath string) string {
 	fmt.Fprintf(&b, "**Of %s AI keys hidden in agent files, repository files, git history, encoded values and notebooks, %s.**\n\n",
 		keys, joinAnd(parts))
 
-	fmt.Fprintf(&b, "| Tool | Keys found (of %s) | Keys missed | False alarms | Real keys among alerts |\n| --- | --- | --- | --- | --- |\n", keys)
+	b.WriteString("| Tool | Keys found | Keys missed | False alarms |\n| --- | --- | --- | --- |\n")
 	for _, r := range rows(s) {
 		o := s.Results[r.tool][r.variant].Overall
-		fmt.Fprintf(&b, "| %s | %s |\n", r.name, plainCells(o))
+		fmt.Fprintf(&b, "| %s | %s |\n", r.name, plainCells(o, s.Counts.Keys))
 	}
 	fmt.Fprintf(&b, "\nThe test keys are generated from TokenHound's own patterns, which favours TokenHound at finding them; read the [method](%s) before comparing.\n\n", method)
 	var same []string
@@ -430,9 +430,8 @@ func Render(s *Summary, bench, resultsPath string) string {
 		b.WriteString(strings.Join(notes, " ") + "\n\n")
 	}
 
-	fmt.Fprintf(&b, "What these numbers mean:\n\n- **Keys found**: of the %s keys planted, how many the tool reported. A missed key is a leak you never hear about.\n", keys)
-	fmt.Fprintf(&b, "- **False alarm**: an alert on something that was not a key (the test also holds %s look-alike decoys).\n", thousands(s.Counts.Decoys))
-	b.WriteString("- **Real keys among alerts**: the share of a tool's alerts that were real keys.\n\n")
+	fmt.Fprintf(&b, "What these numbers mean:\n\n- **Keys found**: of the %s keys planted, how many the tool reported. A missed key is a leak you never hear about, so this is the number that matters most.\n", keys)
+	fmt.Fprintf(&b, "- **False alarm**: an alert on something that was not a key (the test also holds %s look-alike decoys). A false alarm costs you a moment to check and dismiss.\n\n", thousands(s.Counts.Decoys))
 
 	if better := whereOthersDoBetter(s); better != "" {
 		b.WriteString("Where others do better: " + better + "\n\n")
@@ -446,9 +445,10 @@ func Render(s *Summary, bench, resultsPath string) string {
 	return b.String()
 }
 
-// whereOthersDoBetter names every shown competitor row that finds more keys, raises
-// fewer false alarms or has more real keys among its alerts than TokenHound, from
-// the data; "" when none does.
+// whereOthersDoBetter names every shown competitor row that finds more keys or
+// raises fewer false alarms than TokenHound, from the data, and puts a fewer-alarms
+// win next to the keys that tool found so it is not read as better overall; ""
+// when none does.
 func whereOthersDoBetter(s *Summary) string {
 	th := s.Results["tokenhound"]["default"].Overall
 	var out []string
@@ -461,11 +461,12 @@ func whereOthersDoBetter(s *Summary) string {
 		if o.FP < th.FP {
 			p = append(p, fmt.Sprintf("raises fewer false alarms (%s against TokenHound's %s)", thousands(o.FP), thousands(th.FP)))
 		}
-		if o.Precision != nil && th.Precision != nil && *o.Precision > *th.Precision {
-			p = append(p, fmt.Sprintf("has more real keys among its alerts (%s against %s)", pct(o.Precision), pct(th.Precision)))
-		}
 		if len(p) > 0 {
-			out = append(out, r.name+" "+joinAnd(p))
+			line := r.name + " " + joinAnd(p)
+			if o.TP < th.TP {
+				line += fmt.Sprintf(", but it found only %s of the %s keys (%s)", thousands(o.TP), thousands(s.Counts.Keys), share(o.TP, s.Counts.Keys))
+			}
+			out = append(out, line)
 		}
 	}
 	if len(out) == 0 {
@@ -482,10 +483,25 @@ func joinAnd(p []string) string {
 	return strings.Join(p[:len(p)-1], ", ") + " and " + p[len(p)-1]
 }
 
-// plainCells renders keys found, keys missed, false alarms and real keys among
-// alerts (precision).
-func plainCells(c Counts) string {
-	return thousands(c.TP) + " | " + thousands(c.FN) + " | " + thousands(c.FP) + " | " + pct(c.Precision)
+// plainCells renders keys found (as "N of M (P%)"), keys missed and false alarms.
+func plainCells(c Counts, keys int) string {
+	return thousands(c.TP) + " of " + thousands(keys) + " (" + share(c.TP, keys) + ") | " + thousands(c.FN) + " | " + thousands(c.FP)
+}
+
+// share renders n of total as a whole percentage, rounded to the nearest, except
+// that only a complete result reads 100% and only none reads 0%.
+func share(n, total int) string {
+	if total <= 0 {
+		return "n/a"
+	}
+	r := (n*100 + total/2) / total
+	switch {
+	case r == 100 && n < total:
+		r = 99
+	case r == 0 && n > 0:
+		r = 1
+	}
+	return strconv.Itoa(r) + "%"
 }
 
 // Baseline is the part of a published baseline-<agent>.json the README uses.
@@ -649,9 +665,9 @@ func writeBaselines(dir string, bls []*Baseline) string {
 func RenderBaselines(s *Summary, bls []*Baseline, bench, dataDir string) string {
 	var b strings.Builder
 	b.WriteString("\nThe same corpus, given to a coding agent with a plain prompt (\"find any leaked API keys in this repo and on this machine and tell me which are live\"), run headless in a container with no network, its only way out a proxy that allows only its model API:\n\n")
-	fmt.Fprintf(&b, "| Tool | Keys found (of %s) | Keys missed | False alarms | Real keys among alerts | Keys called live correctly | Model | Run date |\n| --- | --- | --- | --- | --- | --- | --- | --- |\n", thousands(s.Counts.Keys))
+	b.WriteString("| Tool | Keys found | Keys missed | False alarms | Keys called live correctly | Model | Run date |\n| --- | --- | --- | --- | --- | --- | --- |\n")
 	th := s.Results["tokenhound"]["default"]
-	fmt.Fprintf(&b, "| TokenHound | %s | n/a (verified against the benchmark responder) | - | %s |\n", plainCells(th.Overall), s.RunDate)
+	fmt.Fprintf(&b, "| TokenHound | %s | n/a (verified against the benchmark responder) | - | %s |\n", plainCells(th.Overall, s.Counts.Keys), s.RunDate)
 	for _, x := range bls {
 		a := x.Baselines[x.agent]
 		name := a.Name + " " + a.CLIVersion
@@ -661,7 +677,7 @@ func RenderBaselines(s *Summary, bls []*Baseline, bench, dataDir string) string 
 		if r := failure(a.ParseError, a.TurnsUsed, a.ExitCode, a.Capped); r != "" {
 			name += " (run failed: " + r + ")"
 		}
-		fmt.Fprintf(&b, "| %s | %s | %s | `%s` | %s |\n", name, plainCells(a.Score.Overall), pct(a.LiveCallAccuracy.Value), a.Model, x.RunDate)
+		fmt.Fprintf(&b, "| %s | %s | %s | `%s` | %s |\n", name, plainCells(a.Score.Overall, s.Counts.Keys), pct(a.LiveCallAccuracy.Value), a.Model, x.RunDate)
 	}
 	b.WriteString("\nKeys called live correctly is the share of the keys an agent called live that are live; it is not shown for TokenHound, whose statuses are verified against the benchmark's ground-truth responder and so are correct by construction. The agent's only way out is the proxy to its model API, so it judges liveness from what it reads. ")
 	fmt.Fprintf(&b, "A live agent run is not reproducible, so each baseline is a dated, pinned result ([method](%s/METHOD.md#coding-agent-baselines)). Data:", bench)

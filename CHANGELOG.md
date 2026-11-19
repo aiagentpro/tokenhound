@@ -647,10 +647,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the docs linked from Contributing; `readme-order` encodes the new order.
 - The README benchmark block (`tools/benchsync`, also the release notes `-notes`) is
   in plain language: a headline of how many of the planted keys each tool found, one
-  row per tool at its default config with keys found, keys missed, false alarms and
-  real keys among alerts (no F1 column, no repeated tuned rows, no row or internal id
-  for a tool not run yet), what the numbers mean, a "Where others do better" line
-  generated from the data, and the by-construction bias. The technical table stays in
+  row per tool at its default config with keys found (as "N of M (P%)"), keys missed
+  and false alarms (no precision, recall or F1 column, so a quiet tool that misses
+  most keys does not look best; no repeated tuned rows, no row or internal id for a
+  tool not run yet), what the numbers mean, a "Where others do better" line
+  generated from the data that puts a fewer-alarms win next to the keys that tool
+  found, and the by-construction bias. The technical table stays in
   the benchmark's `RESULTS.md`. The coding-agent baseline table uses the same columns.
 - Prevention claims match their mechanism: only the Claude Code hook blocks live and
   high-confidence keys; git hooks and the GitHub Action fail on `fail_on`, live keys

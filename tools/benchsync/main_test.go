@@ -85,16 +85,16 @@ func TestSyncFromRepoUsesNewestSummary(t *testing.T) {
 		"(bench/results/2026-12-02/summary.json)",
 		"The tuned gitleaks config found no extra keys, so it gets no row of its own.",
 		"Not compared yet: GitHub secret scanning.",
-		"| Tool | Keys found (of 1,047) | Keys missed | False alarms | Real keys among alerts |",
-		"| TokenHound | 832 | 0 | 77 | 93.15% |",
-		"| gitleaks | 678 | 154 | 197 | 80.87% |",
-		"| TruffleHog | 350 | 482 | 8 | 98.21% |",
-		"| TruffleHog (tuned) | 352 | 480 | 8 | 98.21% |",
+		"| Tool | Keys found | Keys missed | False alarms |",
+		"| TokenHound | 832 of 1,047 (79%) | 0 | 77 |",
+		"| gitleaks | 678 of 1,047 (65%) | 154 | 197 |",
+		"| TruffleHog | 350 of 1,047 (33%) | 482 | 8 |",
+		"| TruffleHog (tuned) | 352 of 1,047 (34%) | 480 | 8 |",
 		"What these numbers mean:",
 		"- **Keys found**: of the 1,047 keys planted, how many the tool reported.",
-		"- **False alarm**: an alert on something that was not a key (the test also holds 1,175 look-alike decoys).\n- **Real keys among alerts**: the share of a tool's alerts that were real keys.\n",
-		"| TruffleHog (tuned) | 352 | 480 | 8 | 98.21% |\n\nThe test keys are generated from TokenHound's own patterns",
-		"Where others do better: TruffleHog raises fewer false alarms (8 against TokenHound's 77) and has more real keys among its alerts (98.21% against 93.15%); TruffleHog (tuned) raises fewer false alarms",
+		"- **False alarm**: an alert on something that was not a key (the test also holds 1,175 look-alike decoys). A false alarm costs you a moment to check and dismiss.\n\n",
+		"| TruffleHog (tuned) | 352 of 1,047 (34%) | 480 | 8 |\n\nThe test keys are generated from TokenHound's own patterns",
+		"Where others do better: TruffleHog raises fewer false alarms (8 against TokenHound's 77), but it found only 350 of the 1,047 keys (33%); TruffleHog (tuned) raises fewer false alarms",
 		"right answer for 534 of the 534 keys it checked",
 		"[method](bench/METHOD.md)",
 		"which favours TokenHound at finding them",
@@ -140,7 +140,7 @@ func TestCheckFailsOnEditedNumber(t *testing.T) {
 		t.Fatalf("exit %d: %s", code, out)
 	}
 	page, _ := os.ReadFile(f.readme)
-	edited := strings.Replace(string(page), "| TokenHound | 832 | 0 | 77 |", "| TokenHound | 832 | 0 | 7 |", 1)
+	edited := strings.Replace(string(page), "| TokenHound | 832 of 1,047 (79%) | 0 | 77 |", "| TokenHound | 832 of 1,047 (79%) | 0 | 7 |", 1)
 	if edited == string(page) {
 		t.Fatal("fixture number not found")
 	}
@@ -295,10 +295,10 @@ func TestSyncShowsTokenHoundBesideBaselines(t *testing.T) {
 	page, _ := os.ReadFile(f.readme)
 	s := string(page)
 	for _, want := range []string{
-		"| TokenHound | 832 | 0 | 77 | 93.15% |\n", // the main table is unchanged
-		"| Tool | Keys found (of 1,047) | Keys missed | False alarms | Real keys among alerts | Keys called live correctly | Model | Run date |",
-		"| TokenHound | 832 | 0 | 77 | 93.15% | n/a (verified against the benchmark responder) | - | 2026-12-02 |",
-		"| Claude Code 2.1.327 | 420 | 627 | 105 | 80.00% | 25.00% | `claude-opus-5-5` | 2026-12-02 |",
+		"| TokenHound | 832 of 1,047 (79%) | 0 | 77 |\n", // the main table is unchanged
+		"| Tool | Keys found | Keys missed | False alarms | Keys called live correctly | Model | Run date |",
+		"| TokenHound | 832 of 1,047 (79%) | 0 | 77 | n/a (verified against the benchmark responder) | - | 2026-12-02 |",
+		"| Claude Code 2.1.327 | 420 of 1,047 (40%) | 627 | 105 | 25.00% | `claude-opus-5-5` | 2026-12-02 |",
 		"(bench/METHOD.md#coding-agent-baselines)",
 		"[`docs/benchmark/baseline-claude-code.json`](docs/benchmark/baseline-claude-code.json)",
 	} {
@@ -317,7 +317,7 @@ func TestSyncShowsTokenHoundBesideBaselines(t *testing.T) {
 		t.Fatalf("check: exit %d: %s", code, out)
 	}
 	// Editing a baseline number in the README fails the drift check.
-	_ = os.WriteFile(f.readme, []byte(strings.Replace(s, "| 420 | 627 | 105 | 80.00% |", "| 920 | 627 | 105 | 80.00% |", 1)), 0o644)
+	_ = os.WriteFile(f.readme, []byte(strings.Replace(s, "| 420 of 1,047 (40%) | 627 | 105 |", "| 920 of 1,047 (40%) | 627 | 105 |", 1)), 0o644)
 	if code, out := call(f, "-check"); code != 1 || !strings.Contains(out, "differs") {
 		t.Fatalf("edited baseline row: exit %d: %s", code, out)
 	}
@@ -441,7 +441,7 @@ func TestNotesForReleaseNotes(t *testing.T) {
 	}
 	got := out.String()
 	for _, want := range []string{
-		"| TokenHound | 832 | 0 | 77 | 93.15% |",
+		"| TokenHound | 832 of 1,047 (79%) | 0 | 77 |",
 		"](" + base + "/benchmark/METHOD.md)",
 		"](" + base + "/benchmark/results/2026-12-02/RESULTS.md)",
 	} {
@@ -534,10 +534,32 @@ func TestWhereOthersDoBetterNamesACompetitorThatFindsMore(t *testing.T) {
 	for _, want := range []string{
 		"Where others do better: gitleaks finds more keys (900 against TokenHound's 832); TruffleHog raises fewer false alarms",
 		"TokenHound found 832, gitleaks 900 and TruffleHog 352 (tuned config).",
-		"| gitleaks | 900 | 154 | 197 | 80.87% |",
+		"| gitleaks | 900 of 1,047 (86%) | 154 | 197 |",
 	} {
 		if !strings.Contains(block, want) {
 			t.Errorf("block lacks %q:\n%s", want, block)
+		}
+	}
+}
+
+// TestFewerAlarmsComesWithKeysFound: a competitor that raises fewer false alarms
+// but finds fewer keys is never shown as better without its keys found.
+func TestFewerAlarmsComesWithKeysFound(t *testing.T) {
+	block := renderFor(t, summaryJSON("2026-11-18"))
+	want := "TruffleHog raises fewer false alarms (8 against TokenHound's 77), but it found only 350 of the 1,047 keys (33%)"
+	if !strings.Contains(block, want) || strings.Contains(block, "among alerts") || strings.Contains(block, "Precision") {
+		t.Fatalf("block lacks %q or still shows precision:\n%s", want, block)
+	}
+}
+
+// TestShareRounding: nearest whole percent, 100% only when complete, 0% only for none.
+func TestShareRounding(t *testing.T) {
+	for _, c := range []struct {
+		n, total int
+		want     string
+	}{{825, 1047, "79%"}, {1047, 1047, "100%"}, {1046, 1047, "99%"}, {0, 1047, "0%"}, {1, 1047, "1%"}, {440, 1047, "42%"}, {3, 0, "n/a"}} {
+		if got := share(c.n, c.total); got != c.want {
+			t.Errorf("share(%d, %d) = %s, want %s", c.n, c.total, got, c.want)
 		}
 	}
 }
@@ -546,7 +568,6 @@ func TestWhereOthersDoBetterNamesACompetitorThatFindsMore(t *testing.T) {
 // no line.
 func TestWhereOthersDoBetterOmittedWhenNoneIs(t *testing.T) {
 	body := strings.ReplaceAll(summaryJSON("2026-11-18"), `"fp":8,`, `"fp":200,`)
-	body = strings.ReplaceAll(body, `"precision":0.9821`, `"precision":0.6`)
 	block := renderFor(t, body)
 	if strings.Contains(block, "Where others do better") {
 		t.Fatalf("line shown with no better competitor:\n%s", block)
@@ -558,7 +579,7 @@ func TestWhereOthersDoBetterOmittedWhenNoneIs(t *testing.T) {
 func TestTunedRowsWhenEveryTunedConfigDiffers(t *testing.T) {
 	body := strings.Replace(summaryJSON("2026-11-18"), `"tuned":{"overall":{"tp":678,`, `"tuned":{"overall":{"tp":680,`, 1)
 	block := renderFor(t, body)
-	if strings.Contains(block, "found no extra keys") || !strings.Contains(block, "| gitleaks (tuned) | 680 |") || !strings.Contains(block, "| TruffleHog (tuned) |") {
+	if strings.Contains(block, "found no extra keys") || !strings.Contains(block, "| gitleaks (tuned) | 680 of 1,047 (65%) |") || !strings.Contains(block, "| TruffleHog (tuned) |") {
 		t.Fatalf("block:\n%s", block)
 	}
 }

@@ -58,13 +58,14 @@ make bench-check     # the drift check (part of make ci)
   written for a first-time visitor. It holds a one-sentence headline (of N planted
   keys, how many each tool found), a table with one row per tool at its default
   config (a tuned config gets its own "(tuned)" row only when a cell it would show, keys
-  found, keys missed, false alarms or real keys among alerts, differs;
-  otherwise one line says the tuned configs found no extra keys) and the columns
-  keys found (TP, of N), keys missed (FN), false alarms (FP) and real keys among
-  alerts (precision), a short "What these numbers mean", a "Where others do better"
-  line generated from the data (a competitor that finds more keys, raises fewer
-  false alarms or has more real keys among its alerts is named; with none the line
-  is left out), the result of the live or dead check, the by-construction bias, the
+  found, keys missed or false alarms, differs; otherwise one line says the tuned
+  configs found no extra keys) and the columns keys found (TP, shown as "N of M
+  (P%)", the share rounded to the nearest whole percent, 100% only when complete),
+  keys missed (FN) and false alarms (FP), a short "What these numbers mean", a
+  "Where others do better" line generated from the data (a competitor that finds
+  more keys or raises fewer false alarms is named, and a fewer-alarms win is always
+  followed by the keys that tool found, so a quiet tool that misses most keys is
+  not read as better; with none the line is left out), the result of the live or dead check, the by-construction bias, the
   run date, commit and seed, and links to the method and the full results (paths
   relative to the README, under `benchmark/`). Tools not run yet are named in one
   line, never as a row. The technical view (precision and recall per category,

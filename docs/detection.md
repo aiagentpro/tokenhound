@@ -96,6 +96,7 @@ assigned to, split into words at `_`, `.`, `-` and lower-to-upper case changes
 |---|---|
 | hex digest | it is only hex digits (any case) and 56, 96 or 128 long (sha224, sha384, sha512), whatever the name; or 32, 40 or 64 long (md5, sha1, sha256) and a word of the identifier is `sha`, `md5`, `hash`, `digest`, `checksum`, `integrity`, `etag` or `commit`, alone or followed by digits, `s`, `es` or `sum` (`token_sha256`, `secret_md5sum`) |
 | id UUID | it is exactly `8-4-4-4-12` hex digits separated by `-`, in any case, and a word of the identifier is `id`, `uuid` or `guid`, or ends in `uuid` or `guid` (`token_id`, `tokenId`, `secretUuid`) |
+| semantic version | it is exactly a semantic version, with an optional `v`, pre-release and build metadata (`v1.2.3`, `1.0.0-rc.1`, the Go pseudo-version `v0.3.1-0.20261119130823-c753058aceb8`, `0.3.1-snapshot+c753058`), whatever the name: a product name holding `token` (an SBOM's `cpe:2.3:a:aiagentpro:tokenhound:v0.3.1-...`) otherwise reads as an assigned token |
 | truncated provider key | it starts with the `prefix` of a registry pattern, is shorter than that pattern's shortest match, and every byte after the prefix is in the pattern's first character class after the prefix (both derived from the pattern's regex) |
 
 The truncated-key rule reads the prefixes and regexes from the loaded registry, so

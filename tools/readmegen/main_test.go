@@ -88,11 +88,17 @@ func TestGenerateTwiceChangesNothingAndCheckCatchesHandEdits(t *testing.T) {
 	if read(t, root, readmeFile) != first {
 		t.Fatal("the second run changed the README")
 	}
+	reg, _, err := registry.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	nVerified := len(func() []string { v, _ := splitProviders(reg); return v }())
+	verifiedHead := fmt.Sprintf("| Verified live or dead (%d) |", nVerified)
 	for name, e := range map[string][2]string{
 		"badges":         {`<img alt="CI"`, `<img alt="Build"`},
 		"demo":           {"$29,227.68 a day at risk, grade F\n", "$1.00 a day at risk, grade F\n"},
 		"surfaces":       {"| Windsurf |", "| Windsurf IDE |"},
-		"providers":      {"| Verified live or dead (14) |", "| Verified live or dead (15) |"},
+		"providers":      {verifiedHead, fmt.Sprintf("| Verified live or dead (%d) |", nVerified+1)},
 		"install-matrix": {"| Homebrew |", "| Brew |"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -204,7 +210,10 @@ func TestRenderedTablesComeFromTheRegistry(t *testing.T) {
 			t.Errorf("provider %s missing from the providers table", p.Name)
 		}
 	}
-	if !strings.Contains(prov, "| Anthropic, AWS (Amazon Bedrock),") || !strings.Contains(prov, "| Cerebras, ElevenLabs,") {
+	// Each cell lists its providers in registry order, so a new provider needs no
+	// edit here (the docs walkthrough adds one and runs every test).
+	verified, detected := splitProviders(reg)
+	if !strings.Contains(prov, "| "+strings.Join(verified, ", ")+" |") || !strings.Contains(prov, "| "+strings.Join(detected, ", ")+" |") {
 		t.Errorf("providers table:\n%s", prov)
 	}
 	surf := renderSurfaces(reg)
@@ -660,5 +669,15 @@ func TestProviderCountsMatchTheRegistry(t *testing.T) {
 	edit(t, root, readmeFile, fmt.Sprintf("%d providers that support it", len(verified)), "99 providers that support it")
 	if code, out := call(root, "-check"); code != 1 || !strings.Contains(out, "says 99 providers support the live or dead check") {
 		t.Fatalf("exit %d: %s", code, out)
+	}
+	// make readme-gen rewrites a stale count, so adding a provider needs no hand edit.
+	if code, out := call(root); code != 0 || !strings.Contains(out, "provider count") {
+		t.Fatalf("generate: exit %d: %s", code, out)
+	}
+	if got := read(t, root, readmeFile); strings.Contains(got, "99 providers") || !strings.Contains(got, fmt.Sprintf("%d providers that support it", len(verified))) {
+		t.Fatal("readme-gen did not rewrite the provider count")
+	}
+	if code, out := call(root, "-check"); code != 0 {
+		t.Fatalf("check after generate: exit %d: %s", code, out)
 	}
 }

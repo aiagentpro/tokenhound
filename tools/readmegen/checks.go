@@ -377,8 +377,15 @@ func checkProviderCounts(readme string, verified int) []string {
 		n := readme[m[2]:m[3]]
 		if n != strconv.Itoa(verified) {
 			line := strings.Count(readme[:m[0]], "\n") + 1
-			errs = append(errs, fmt.Sprintf("README.md:%d: says %s providers support the live or dead check; the registry has %d", line, n, verified))
+			errs = append(errs, fmt.Sprintf("README.md:%d: says %s providers support the live or dead check; the registry has %d; run make readme-gen", line, n, verified))
 		}
 	}
 	return errs
+}
+
+// fixProviderCounts rewrites every "N providers that support it" in the README to
+// the registry's verified provider count, so adding a provider needs only
+// make readme-gen.
+func fixProviderCounts(page []byte, verified int) []byte {
+	return verifiedCountRE.ReplaceAll(page, []byte(strconv.Itoa(verified)+"${2}providers${3}that${4}support${5}it"))
 }

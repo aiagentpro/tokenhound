@@ -399,6 +399,27 @@ func TestInstall(t *testing.T) {
 		}
 	}
 
+	// A Windows RUNNER_TEMP (D:\a\_temp) holds backslashes; sha256sum given such a
+	// path prefixes the hash with "\" (first GitHub CI run: every Windows install
+	// failed the checksum). A POSIX directory name with a backslash reproduces it.
+	t.Run("runner temp with a backslash", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("a backslash is the path separator here")
+		}
+		e := setup(t, "linux")
+		temp := filepath.Join(e.root, `run\ner`)
+		if err := os.MkdirAll(temp, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		e.vars["RUNNER_TEMP"] = temp
+		if r := e.run("install.sh"); r.code != 0 {
+			t.Fatalf("code=%d stdout=%q stderr=%q", r.code, r.stdout, r.stderr)
+		}
+		if _, err := os.Stat(filepath.Join(temp, "tokenhound-bin", version, "tokenhound")); err != nil {
+			t.Errorf("binary not unpacked: %v", err)
+		}
+	})
+
 	t.Run("verified", func(t *testing.T) {
 		e := setup(t, "linux")
 		r := e.run("install.sh")

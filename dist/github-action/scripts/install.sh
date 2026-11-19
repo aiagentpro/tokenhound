@@ -67,10 +67,12 @@ cosign verify-blob \
 
 want="$(tr -d '\r' <"$work/checksums.txt" | awk -v n="$archive" '$2 == n || $2 == "*" n { print tolower($1); exit }')"
 [[ "$want" =~ ^[0-9a-f]{64}$ ]] || fail "$archive is not listed in checksums.txt"
+# Hash from stdin: with a file argument, sha256sum escapes a path that holds a
+# backslash (every Windows RUNNER_TEMP) by prefixing the hash with "\".
 if command -v sha256sum >/dev/null 2>&1; then
-	got="$(sha256sum "$work/$archive" | awk '{ print tolower($1) }')"
+	got="$(sha256sum <"$work/$archive" | awk '{ print tolower($1) }')"
 else
-	got="$(shasum -a 256 "$work/$archive" | awk '{ print tolower($1) }')"
+	got="$(shasum -a 256 <"$work/$archive" | awk '{ print tolower($1) }')"
 fi
 [ "$got" = "$want" ] || fail "the sha256 of $archive does not match checksums.txt"
 

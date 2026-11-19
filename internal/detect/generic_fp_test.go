@@ -203,6 +203,8 @@ func TestGenericFalsePositiveRules(t *testing.T) {
 		"hex odd length":      "token=" + hexN(72, 33) + keygen.Marker,
 		"wrong charset gsk_":  "GROQ_API_KEY=gsk_" + urlSafe(73, 30),
 		"prefix inside value": "api_key=" + randFrom(74, alnum, 6) + "sk-" + randFrom(75, alnum, 20),
+		// A version prefix followed by more of a key is not a version.
+		"version then key": "api_key=v1.2.3" + randFrom(83, alnum, 24),
 	}
 	for name, text := range found {
 		t.Run("found/"+name, func(t *testing.T) {
@@ -240,6 +242,11 @@ func TestGenericFalsePositiveRules(t *testing.T) {
 		{"token id uuid", "token_id = ", uuidShape(79, false)},
 		{"secretUuid", "secretUuid: ", uuidShape(80, true)},
 		{"api key guid", "api_key_guid=", uuidShape(81, false)},
+		// The first GitHub CI run: a release SBOM's CPE string names the product
+		// tokenhound, so its Go pseudo-version looked like an assigned token.
+		{"sbom cpe pseudo-version", "cpe:2.3:a:aiagentpro:tokenhound:", "v0.3.1-0.20261119130823-c753058aceb8"},
+		{"snapshot version", "tokenhound_version=", "0.3.1-snapshot+c753058aceb8"},
+		{"release candidate", "token_version: ", "v10.20.3-rc.1.build7"},
 	}
 	for _, c := range skipped {
 		t.Run("skipped/"+c.name, func(t *testing.T) {

@@ -488,6 +488,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   through `internal/report/social`, not library API) and drift-checked in CI. New CI jobs `community`,
   `docs-walkthrough` and `examples`; `make community-check`, `make examples-test` and
   `make docs-walkthrough`.
+- Fuzzing on pull requests (Story 4.13): a fuzz target for every v1.0 parser and
+  decoder, adding `FuzzParseDiff` (git `log -p`), `FuzzInlineAllow`
+  (`tokenhound:allow`), `FuzzGlob` (ignore globs), `FuzzParseBaseline`,
+  `FuzzClaudeCodeHook` and `FuzzSessionEnd` (hook stdin), `FuzzSettings` (Claude Code
+  settings edits) and `FuzzServe` (MCP request decoding). Every parser and decoder
+  target uses the shared `internal/fuzzcheck` assertions: no panic, AD-26 size, depth and entry limits, and
+  no warning, issue or message repeating 8 or more bytes of the input (AD-3). The
+  fuzz inventory test fails when a registered decoder or parse format has no target
+  and lists the Epic 5 parsers still pending (archives, image layers, importers,
+  custom detectors, Codex and Cursor adapters). `scripts/fuzz.sh` gains `--list`,
+  `--matrix` and a one-target mode (`make fuzz-list`) that fails a target `go test`
+  cannot fuzz (build tag, wrong signature; `make fuzz-selftest`), and the CI `fuzz` job becomes
+  the `fuzz-short` matrix: every target for 20 seconds in parallel, uploading any
+  crasher (still only when the repository is public or run by hand). Fuzzing found
+  one limit breach, now fixed: a surface key with invalid UTF-8 and a control
+  character could grow past the 256-byte key limit when its characters were replaced.
+  The MCP server now writes every JSON-RPC error response as a fixed line without
+  data: errors the SDK builds itself (an unknown method, a malformed request, an
+  unknown prompt or resource) used to echo the method name or a parameter.
 - Generated and checked README (Story 4.16): `make readme-gen` (`tools/readmegen`)
   regenerates the badge row (a fixed list plus `docs/data/badges.yaml`; a badge whose
   status is `pending` is not shown, so the OpenSSF Scorecard badge is hidden until its

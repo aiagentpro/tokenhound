@@ -674,3 +674,20 @@ func TestReadNotebookManyUnterminatedOSC(t *testing.T) {
 		t.Errorf("took %v", d)
 	}
 }
+
+// TestKeyCutAfterReplacing: a key just under MaxKeyBytes with invalid UTF-8 and a
+// control character grows when replaced (each invalid byte becomes U+FFFD); it is
+// cut again so it stays within the limit (fuzz regression).
+func TestKeyCutAfterReplacing(t *testing.T) {
+	key := "\x00" + strings.Repeat("\xf5", parse.MaxKeyBytes-1)
+	root, err := parse.Parse("ini", []byte(key+"=v\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(root) != 1 || len(root[0].Keys) != 1 {
+		t.Fatalf("roots %v", root)
+	}
+	if got := root[0].Keys[0]; len(got) > parse.MaxKeyBytes || !strings.HasPrefix(got, "_") {
+		t.Errorf("key of %d bytes, prefix %q", len(got), got[:1])
+	}
+}

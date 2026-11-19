@@ -739,7 +739,10 @@ CI never runs them.
   trigger workflows, so CI on the release PR must be started by hand
   (`workflow_dispatch`, or close and reopen the PR).
 - Allow GitHub Actions to create pull requests (Settings, Actions, General, Workflow
-  permissions).
+  permissions), with the default token left at read. `scripts/repo-settings.sh` sets
+  it. Without it the Release workflow's release-please job pushes the release branch
+  and then fails with "GitHub Actions is not permitted to create or approve pull
+  requests"; once it is allowed, re-run the failed job.
 - No signing key or registry token is stored: cosign, npm, PyPI and the MCP
   registry use the workflow's OIDC identity, and ghcr.io the job's `GITHUB_TOKEN`. The only npm token ever stored is the short-lived
   `NPM_BOOTSTRAP_TOKEN`, deleted after the one-time

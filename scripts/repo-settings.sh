@@ -6,6 +6,9 @@
 #     GitHub has no API to create a discussion category, so a missing one is printed
 #     as a manual step (with its settings URL) and the run exits 1.
 #   - Exactly these 20 topics (TOPICS below), in any order; extra topics are removed.
+#   - GitHub Actions may create pull requests (Settings, Actions, General, Workflow
+#     permissions), which release-please needs to open the release pull request. The
+#     default workflow token permission stays read; jobs ask for more themselves.
 #
 # The maintainer runs it by hand after the repository is public (docs/releasing.md);
 # CI never does. --dry-run reads everything and prints what it would change, writing
@@ -100,7 +103,22 @@ else
 	changes=$((changes + 1))
 fi
 
-# 3. Discussion categories (only readable once discussions are enabled).
+# 3. GitHub Actions may create pull requests (release-please opens the release PR).
+wf=$("$gh" api "repos/$repo/actions/permissions/workflow" --jq '.default_workflow_permissions + " " + (.can_approve_pull_request_reviews|tostring)') ||
+	fail "cannot read the Actions workflow permissions of $repo"
+if [ "$wf" = "read true" ]; then
+	say "actions: may create pull requests, default token read (unchanged)"
+elif [ "$dry" -eq 1 ]; then
+	say "actions: would allow creating pull requests (default token read)"
+	changes=$((changes + 1))
+else
+	"$gh" api -X PUT "repos/$repo/actions/permissions/workflow" -f default_workflow_permissions=read -F can_approve_pull_request_reviews=true >/dev/null ||
+		fail "cannot allow GitHub Actions to create pull requests on $repo"
+	say "actions: allowed to create pull requests (default token read)"
+	changes=$((changes + 1))
+fi
+
+# 4. Discussion categories (only readable once discussions are enabled).
 if [ "$has" = true ]; then
 	# shellcheck disable=SC2016 # GraphQL variables, not shell expansions.
 	query='query($owner: String!, $name: String!) { repository(owner: $owner, name: $name) { discussionCategories(first: 50) { nodes { name } } } }'

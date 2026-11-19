@@ -141,6 +141,8 @@ type record struct {
 // Pattern is the registry pattern detector.
 type Pattern struct {
 	detectors []registry.Detector
+	// prefixes holds the prefixed pattern shapes for the generic near-miss rule.
+	prefixes []prefixShape
 	// parts maps the detector id of every credential part of a provider with two or
 	// more parts to that part.
 	parts map[string]partRef
@@ -158,8 +160,10 @@ func NewPatterns(opts Options) (Detector, error) {
 	if opts.Registry == nil {
 		return nil, ErrNoRegistry
 	}
+	dets := opts.Registry.Detectors()
 	return &Pattern{
-		detectors: opts.Registry.Detectors(),
+		detectors: dets,
+		prefixes:  buildPrefixShapes(dets),
 		parts:     credentialParts(opts.Registry),
 		records:   map[[sha256.Size]byte]*record{},
 		byFirst:   map[string]*record{},
@@ -264,8 +268,8 @@ generic:
 				continue generic
 			}
 		}
-		if p.decodesToProvider(c.Data[g.start:g.end]) {
-			continue // the provider finding arrives through the decode stage
+		if p.skipGeneric(c.Data[g.nameStart:g.nameEnd], c.Data[g.start:g.end]) {
+			continue // not a credential, or the provider finding arrives through decode
 		}
 		add(g.start, g.end, rank{
 			generic: true, provider: model.ProviderGeneric,

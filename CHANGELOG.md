@@ -534,6 +534,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   confirm they are dead). Until the GIF is recorded the README keeps the synthetic
   text output; once `docs/media/demo.gif` and its log exist, the README shows the GIF
   with the final headline as alt text.
+- Generic false positive rules (Story 4.21): the generic entropy detector no longer
+  reports bare hex of a sha224, sha384 or sha512 length, bare hex of an md5, sha1 or
+  sha256 length assigned to a name with a hash word (`token_sha256`), a UUID
+  assigned to a name with an id word (`token_id`), or a cut-short provider key: a
+  value starting with a registry prefix, shorter than that pattern allows, with only
+  the pattern's own characters after the prefix. Session, JWT and Datadog hex
+  secrets, UUID API keys and other keys that only share a prefix (Stripe `sk_live_`,
+  `sk-ant-oat01-`, `sk-None-`, proxy `sk-` keys) are still found. Provider detectors
+  are unchanged. See `docs/detection.md`.
 
 ### Changed
 

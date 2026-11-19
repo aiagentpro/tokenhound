@@ -450,6 +450,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   PyPI description. `scripts/docker-smoke.sh` (`make docker-smoke`, CI `docker` job)
   checks labels, user, entrypoint, version and a history scan of a fixture
   repository owned by another uid; Dependabot also watches `dist/docker`.
+- Coding-agent baselines beside TokenHound: `make bench-sync` also copies each
+  published `agent-leak-benchmark` agent baseline on the same corpus
+  (`results/<date>/baseline-<agent>.json`, Claude Code or Codex given a plain "find
+  leaked keys" prompt) to `docs/benchmark/baseline-<agent>.json`, and the README
+  benchmark block then shows TokenHound and each baseline side by side (precision,
+  recall, F1, keys missed, false alarms, keys called live correctly, model id, run
+  date). The drift check covers it.
+- The README benchmark table shows F1, keys missed (FN) and false alarms (FP) beside
+  precision and recall for every tool, and notes that a missed live key is the
+  expensive error, so recall matters most for leak scanning.
 
 ### Changed
 

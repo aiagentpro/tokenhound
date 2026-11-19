@@ -26,11 +26,12 @@
 //     built or published before the release tag's signature is checked (Story 4.12);
 //   - no workflow references TOKENHOUND_READ_TOKEN or GOPRIVATE (the benchmark lives
 //     in benchmark/ and builds TokenHound from the same checkout, so no private-module
-//     token or setup is needed) or a model provider key (ANTHROPIC_API_KEY,
-//     OPENAI_API_KEY, CODEX_API_KEY): CI runs the coding-agent baseline only with the
-//     fake agent (Story 4.22);
-//   - a job that runs in benchmark/ (defaults.run.working-directory) checks out the
-//     full history (actions/checkout with fetch-depth: 0): the benchmark exports the
+//     token or setup is needed) or a model provider credential (ANTHROPIC_API_KEY,
+//     ANTHROPIC_AUTH_TOKEN, CLAUDE_CODE_OAUTH_TOKEN, OPENAI_API_KEY, CODEX_API_KEY),
+//     in any case: CI runs the coding-agent baseline only with the fake agent
+//     (Story 4.22);
+//   - a job that runs in benchmark/ (a job or step working-directory of benchmark,
+//     or a run: script with -C benchmark or cd benchmark) checks out the full history (actions/checkout with fetch-depth: 0): the benchmark exports the
 //     TokenHound commit pinned in benchmark/tools.lock from the same clone, and on a
 //     shallow clone its tests skip instead of running (Story 4.22).
 //
@@ -70,7 +71,9 @@ var (
 	tapToken  = regexp.MustCompile(`(?i)HOMEBREW_TAP_TOKEN|SCOOP_BUCKET_TOKEN`)
 	// benchSecret matches what the benchmark must never need in CI: the old
 	// private-module token and setup, and model provider keys.
-	benchSecret = regexp.MustCompile(`TOKENHOUND_READ_TOKEN|GOPRIVATE|ANTHROPIC_API_KEY|OPENAI_API_KEY|CODEX_API_KEY`)
+	benchSecret = regexp.MustCompile(`(?i)TOKENHOUND_READ_TOKEN|GOPRIVATE|ANTHROPIC_API_KEY|ANTHROPIC_AUTH_TOKEN|CLAUDE_CODE_OAUTH_TOKEN|OPENAI_API_KEY|CODEX_API_KEY`)
+	// benchRun matches a run: script that works in benchmark/.
+	benchRun = regexp.MustCompile(`(^|[\s;&|(])(-C\s+|cd\s+)(\./)?benchmark(/|\s|$|[;&|)])`)
 	// secretsAll matches toJSON(secrets) and `secrets: inherit`, which pass every secret.
 	secretsAll = regexp.MustCompile(`(?i)toJSON\(\s*secrets\s*\)|secrets\s*:\s*inherit\b`)
 )
@@ -233,14 +236,8 @@ func check(name string, data []byte) ([]problem, error) {
 				}
 			}
 			steps, _ := lookup(job.Value, "steps")
-			if wd, ok := lookup(job.Value, "defaults"); ok {
-				if r, ok := lookup(wd, "run"); ok {
-					if d, ok := lookup(r, "working-directory"); ok {
-						if dir, _ := scalar(d); strings.TrimSuffix(strings.TrimPrefix(dir, "./"), "/") == benchmarkDir && !fullHistory(steps) {
-							add(d, "job %q: runs in %s/ but does not check out the full history (actions/checkout with fetch-depth: 0); the benchmark builds the pinned TokenHound commit from this clone", jobName, benchmarkDir)
-						}
-					}
-				}
+			if n := benchmarkNode(job.Value, steps); n != nil && !fullHistory(steps) {
+				add(n, "job %q: runs in %s/ but does not check out the full history (actions/checkout with fetch-depth: 0); the benchmark builds the pinned TokenHound commit from this clone", jobName, benchmarkDir)
 			}
 			for _, step := range items(steps) {
 				if u, ok := lookup(step, "uses"); ok {
@@ -264,6 +261,36 @@ func check(name string, data []byte) ([]problem, error) {
 		}
 	}
 	return probs, nil
+}
+
+// isBenchmarkDir reports whether a working-directory value names benchmark/.
+func isBenchmarkDir(n ast.Node) bool {
+	dir, _ := scalar(n)
+	return strings.TrimSuffix(strings.TrimPrefix(dir, "./"), "/") == benchmarkDir
+}
+
+// benchmarkNode returns the first node showing that a job works in benchmark/:
+// defaults.run.working-directory, a step's working-directory, or a run: script
+// with -C benchmark or cd benchmark. It returns nil for any other job.
+func benchmarkNode(job, steps ast.Node) ast.Node {
+	if d, ok := lookup(job, "defaults"); ok {
+		if r, ok := lookup(d, "run"); ok {
+			if wd, ok := lookup(r, "working-directory"); ok && isBenchmarkDir(wd) {
+				return wd
+			}
+		}
+	}
+	for _, step := range items(steps) {
+		if wd, ok := lookup(step, "working-directory"); ok && isBenchmarkDir(wd) {
+			return wd
+		}
+		if r, ok := lookup(step, "run"); ok {
+			if text, _ := scalar(r); benchRun.MatchString(text) {
+				return r
+			}
+		}
+	}
+	return nil
 }
 
 // fullHistory reports whether steps check out the full history: an

@@ -197,6 +197,9 @@ jobs:
     name: benchmark test and self-scan
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # A test that needs the pinned TokenHound tree fails instead of skipping.
+      BENCH_REQUIRE_PIN: "1"
     defaults:
       run:
         working-directory: benchmark

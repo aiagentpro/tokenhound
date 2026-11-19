@@ -30,15 +30,20 @@ func TestBuildIsGitignored(t *testing.T) {
 // TestNoKeyOutsideBuild: no file git would commit (git ls-files, tracked and
 // untracked-not-ignored) lies under build/ or matches a pinned TokenHound pattern
 // that needs no keyword context, marker or not. Needs
-// the pinned module (skipped when it is not reachable).
+// the pinned commit (skipped only when it is not in this clone and
+// BENCH_REQUIRE_PIN is not 1).
 func TestNoKeyOutsideBuild(t *testing.T) {
 	l, err := lock.Load(filepath.Join("..", "..", "tools.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(thmod.Cleanup)
 	dir, err := thmod.FromLock(l).Dir(context.Background())
+	if thmod.PinMissing(err) {
+		t.Skip("pinned TokenHound commit not in this clone: " + err.Error())
+	}
 	if err != nil {
-		t.Skip("pinned TokenHound module not reachable: " + err.Error())
+		t.Fatal(err)
 	}
 	reg, err := thmod.LoadRegistry(dir)
 	if err != nil {

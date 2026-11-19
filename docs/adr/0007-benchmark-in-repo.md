@@ -22,9 +22,10 @@ public and keeping their links in step.
 - The benchmark never imports TokenHound (`tools/testkeys` imports internal
   packages). It pins a TokenHound commit of this repository in `benchmark/tools.lock`
   (`tokenhound.commit`). The harness checks that the commit is in the history of
-  `HEAD`, exports its tree with `git archive` into a cache directory and runs
-  `tools/testkeys`, the registry reader and `go build -tags benchmark ./cmd/tokenhound`
-  there. No module download, token or second clone is involved.
+  `HEAD`, exports its tree with `git archive` into a fresh per-run temporary
+  directory (never reused; symlinks refused; the file list must equal
+  `git ls-tree -r --name-only` of the commit) and runs `tools/testkeys`, the
+  registry reader and `go build -tags benchmark ./cmd/tokenhound` there. No module download, token or second clone is involved.
 - It builds the pinned commit, not the work tree: a published result keeps
   reproducing exactly after TokenHound changes (the 2026-11-18 results still match
   at commit `feecd1927feb`). Benchmarking a newer TokenHound is an explicit, committed

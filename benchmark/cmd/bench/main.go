@@ -60,6 +60,8 @@ func main() {
 var errUsage = errors.New("usage")
 
 func mainCode(ctx context.Context, args []string, stdout, stderr io.Writer) int {
+	// The pinned TokenHound tree is exported per run and removed at its end.
+	defer thmod.Cleanup()
 	if len(args) == 0 {
 		_, _ = fmt.Fprintln(stderr, usage)
 		return 2

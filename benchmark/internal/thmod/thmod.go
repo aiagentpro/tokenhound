@@ -21,22 +21,56 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/aiagentpro/tokenhound/benchmark/internal/lock"
 )
 
-// EnvSrcCache names the directory pinned trees are exported to. The default is
-// tokenhound-benchmark/src under the user cache directory.
+// EnvSrcCache names a scratch root for the per-run exports (default the system
+// temporary directory). Nothing in it is ever reused: every run exports into a
+// fresh temporary directory under it.
 const EnvSrcCache = "BENCH_SRC_CACHE"
+
+// EnvRequirePin set to 1 makes PinMissing false: a test that needs the pinned
+// tree then fails instead of skipping when the commit is not in the clone (CI).
+const EnvRequirePin = "BENCH_REQUIRE_PIN"
+
+// ErrNotInClone marks a pinned commit this checkout cannot provide: not a git
+// checkout, or the commit is missing (a shallow clone). Every other Resolve
+// failure (not in the history of HEAD, a bad export) is a real error.
+var ErrNotInClone = errors.New("pinned TokenHound commit not in this clone")
+
+// PinMissing reports whether a test may skip on err: it wraps ErrNotInClone and
+// BENCH_REQUIRE_PIN is not 1.
+func PinMissing(err error) bool {
+	return errors.Is(err, ErrNotInClone) && os.Getenv(EnvRequirePin) != "1"
+}
 
 // Source is the pinned TokenHound commit.
 type Source struct {
 	Commit string
 	// RepoDir is any directory inside the tokenhound checkout; default ".".
 	RepoDir string
-	// CacheDir holds exported trees, one directory per commit; default
-	// $BENCH_SRC_CACHE or the user cache directory.
-	CacheDir string
+	// ScratchDir is the root the per-run export is created under; default
+	// $BENCH_SRC_CACHE or the system temporary directory.
+	ScratchDir string
+}
+
+// exports holds this run's exported trees by "<repo> <commit>", so one run
+// exports a commit once. Trees from earlier runs are never reused.
+var exports = struct {
+	sync.Mutex
+	dirs map[string]string
+}{dirs: map[string]string{}}
+
+// Cleanup removes every tree this run exported. The next Resolve exports again.
+func Cleanup() {
+	exports.Lock()
+	defer exports.Unlock()
+	for k, d := range exports.dirs {
+		_ = os.RemoveAll(d)
+		delete(exports.dirs, k)
+	}
 }
 
 // FromLock builds a Source from the lock.
@@ -88,7 +122,7 @@ func (s Source) Repo(ctx context.Context) (string, error) {
 	}
 	top, err := git(ctx, dir, "rev-parse", "--show-toplevel")
 	if err != nil || top == "" {
-		return "", fmt.Errorf("%s is not inside a git checkout of tokenhound; the benchmark builds TokenHound from the checkout it lives in", filepath.ToSlash(dir))
+		return "", fmt.Errorf("%w: %s is not inside a git checkout of tokenhound; the benchmark builds TokenHound from the checkout it lives in", ErrNotInClone, filepath.ToSlash(dir))
 	}
 	return top, nil
 }
@@ -96,7 +130,8 @@ func (s Source) Repo(ctx context.Context) (string, error) {
 // Resolve returns the source directory of the pinned commit and the commit. The
 // commit must be in this checkout and in the history of HEAD, so the benchmark
 // only ever builds TokenHound as committed in this repository. Its tree is
-// exported once (git archive, LF line endings) into the cache and reused.
+// exported (git archive, LF line endings) into a fresh temporary directory once
+// per run and checked against git ls-tree; nothing from an earlier run is reused.
 func (s Source) Resolve(ctx context.Context) (string, string, error) {
 	if !isCommit(s.Commit) {
 		return "", "", fmt.Errorf("tokenhound.commit %q is not a full commit sha", s.Commit)
@@ -106,48 +141,48 @@ func (s Source) Resolve(ctx context.Context) (string, string, error) {
 		return "", "", err
 	}
 	if _, err := git(ctx, top, "cat-file", "-e", s.Commit+"^{commit}"); err != nil {
-		return "", "", fmt.Errorf("the pinned TokenHound commit %s is not in this clone (a shallow clone? run git fetch --unshallow)", s.Commit)
+		return "", "", fmt.Errorf("%w: %s (a shallow clone? run git fetch --unshallow)", ErrNotInClone, s.Commit)
 	}
 	if _, err := git(ctx, top, "merge-base", "--is-ancestor", s.Commit, "HEAD"); err != nil {
 		return "", "", fmt.Errorf("the pinned TokenHound commit %s is not in the history of HEAD", s.Commit)
 	}
-	cache := s.CacheDir
-	if cache == "" {
-		cache = os.Getenv(EnvSrcCache)
+	root := s.ScratchDir
+	if root == "" {
+		root = os.Getenv(EnvSrcCache)
 	}
-	if cache == "" {
-		uc, err := os.UserCacheDir()
-		if err != nil {
-			return "", "", fmt.Errorf("no user cache directory; set %s", EnvSrcCache)
-		}
-		cache = filepath.Join(uc, "tokenhound-benchmark", "src")
+	if root == "" {
+		root = os.TempDir()
 	}
-	dir, err := export(ctx, top, s.Commit, cache)
+	key := top + " " + s.Commit
+	exports.Lock()
+	defer exports.Unlock()
+	if dir, ok := exports.dirs[key]; ok {
+		return dir, s.Commit, nil
+	}
+	dir, err := export(ctx, top, s.Commit, root)
 	if err != nil {
 		return "", "", err
 	}
+	exports.dirs[key] = dir
 	return dir, s.Commit, nil
 }
 
-// completeFile marks a fully exported tree; a tree without it is never used.
-const completeFile = ".bench-export-complete"
-
-// export writes the tree of commit into cache/<commit> unless it is already
-// there. It extracts into a temporary directory and renames it into place, so
-// concurrent callers and interrupted runs never see a partial tree.
-func export(ctx context.Context, repo, commit, cache string) (string, error) {
-	dir := filepath.Join(cache, commit)
-	if _, err := os.Stat(filepath.Join(dir, completeFile)); err == nil {
-		return dir, nil
-	}
-	if err := os.MkdirAll(cache, 0o755); err != nil {
+// export writes the tree of commit into a new temporary directory under root
+// and checks that its files are exactly git ls-tree -r --name-only <commit>. On
+// any failure the directory is removed.
+func export(ctx context.Context, repo, commit, root string) (dir string, err error) {
+	if err := os.MkdirAll(root, 0o755); err != nil {
 		return "", err
 	}
-	tmp, err := os.MkdirTemp(cache, commit+".tmp-")
+	tmp, err := os.MkdirTemp(root, "tokenhound-src-"+commit[:min(12, len(commit))]+"-")
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = os.RemoveAll(tmp) }()
+	defer func() {
+		if err != nil {
+			_ = os.RemoveAll(tmp)
+		}
+	}()
 	// core.autocrlf off: the tree is exported as committed (.gitattributes sets
 	// LF), the same bytes on every OS.
 	cmd := exec.CommandContext(ctx, "git", "-C", repo, "-c", "core.autocrlf=false", "archive", "--format=tar", commit)
@@ -169,21 +204,54 @@ func export(ctx context.Context, repo, commit, cache string) (string, error) {
 	if xerr != nil {
 		return "", fmt.Errorf("cannot export %s: %w", commit, xerr)
 	}
-	if err := os.WriteFile(filepath.Join(tmp, completeFile), []byte(commit+"\n"), 0o644); err != nil {
+	if err := checkTree(ctx, repo, commit, tmp); err != nil {
 		return "", err
 	}
-	if err := os.Rename(tmp, dir); err != nil {
-		// Another run exported the same commit first.
-		if _, serr := os.Stat(filepath.Join(dir, completeFile)); serr == nil {
-			return dir, nil
-		}
-		return "", err
-	}
-	return dir, nil
+	return tmp, nil
 }
 
-// untar extracts a git archive tar stream into dir. Only regular files,
-// directories and symlinks inside dir are accepted.
+// checkTree fails unless the regular files under dir are exactly the paths of
+// git ls-tree -r --name-only <commit>.
+func checkTree(ctx context.Context, repo, commit, dir string) error {
+	cmd := exec.CommandContext(ctx, "git", "-C", repo, "ls-tree", "-r", "-z", "--name-only", commit)
+	cmd.Env = GitEnv()
+	out, err := cmd.Output()
+	if err != nil {
+		return fmt.Errorf("git ls-tree %s failed", commit)
+	}
+	want := map[string]bool{}
+	for _, f := range strings.Split(string(out), "\x00") {
+		if f != "" {
+			want[f] = true
+		}
+	}
+	got := 0
+	err = filepath.WalkDir(dir, func(p string, d os.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		rel, err := filepath.Rel(dir, p)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if !d.Type().IsRegular() || !want[rel] {
+			return fmt.Errorf("export of %s holds %s, which git ls-tree does not list", commit, rel)
+		}
+		got++
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	if got != len(want) {
+		return fmt.Errorf("export of %s has %d files, git ls-tree lists %d", commit, got, len(want))
+	}
+	return nil
+}
+
+// untar extracts a git archive tar stream into dir. Only regular files and
+// directories inside dir are accepted; a symlink (or any other type) is refused.
 func untar(r io.Reader, dir string) error {
 	tr := tar.NewReader(r)
 	for {
@@ -225,17 +293,6 @@ func untar(r io.Reader, dir string) error {
 			}
 			if cerr != nil {
 				return cerr
-			}
-		case tar.TypeSymlink:
-			target := path.Clean(path.Join(path.Dir(name), h.Linkname))
-			if path.IsAbs(h.Linkname) || target == ".." || strings.HasPrefix(target, "../") {
-				return fmt.Errorf("archive symlink %q points outside the export directory", h.Name)
-			}
-			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-				return err
-			}
-			if err := os.Symlink(h.Linkname, dst); err != nil {
-				return err
 			}
 		default:
 			return fmt.Errorf("archive entry %q has unsupported type %q", h.Name, h.Typeflag)

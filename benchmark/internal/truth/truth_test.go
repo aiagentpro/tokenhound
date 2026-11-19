@@ -85,16 +85,20 @@ func TestJSONLRoundTrip(t *testing.T) {
 }
 
 // TestSchemaMatchesPinnedModule compares the embedded schema with the pinned
-// TokenHound commit's copy; skipped when the commit is not reachable (a shallow
-// clone).
+// TokenHound commit's copy; skipped only when the commit is not in this clone (a
+// shallow clone) and BENCH_REQUIRE_PIN is not 1.
 func TestSchemaMatchesPinnedModule(t *testing.T) {
 	l, err := lock.Load(filepath.Join("..", "..", "tools.lock"))
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(thmod.Cleanup)
 	dir, err := thmod.FromLock(l).Dir(context.Background())
+	if thmod.PinMissing(err) {
+		t.Skip("pinned TokenHound commit not in this clone: " + err.Error())
+	}
 	if err != nil {
-		t.Skip("pinned TokenHound commit not reachable: " + err.Error())
+		t.Fatal(err)
 	}
 	want, err := os.ReadFile(filepath.Join(dir, "docs", "schema", "bench-truth.v1.json"))
 	if err != nil {

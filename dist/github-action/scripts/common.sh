@@ -9,6 +9,13 @@ th_out() {
 	printf '%s=%s\n' "$1" "$v" >>"${GITHUB_OUTPUT:-/dev/null}"
 }
 
+# th_jq is jq writing LF line ends on every OS. A native jq.exe (the one on Windows
+# runners) writes CRLF to stdout unless -b (--binary) is given; elsewhere -b changes
+# nothing. Every jq call in the scripts goes through it.
+th_jq() {
+	jq -b "$@"
+}
+
 # th_warn prints one workflow warning.
 th_warn() {
 	printf '::warning title=TokenHound::%s\n' "$1"

@@ -8,6 +8,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -363,6 +364,8 @@ func TestFixUsageErrors(t *testing.T) {
 	missing := filepath.Join(dir, "nope.json")
 	const absent = "th_0000000000000000"
 	const form = "Usage: tokenhound fix <id> [path|-] [--from <report.json>] [flags]\n"
+	// A path is shown with forward slashes on every OS (C:/Users/..., not C:\\Users\\...).
+	q := func(p string) string { return `"` + filepath.ToSlash(p) + `"` }
 
 	tests := []struct {
 		name string
@@ -375,12 +378,12 @@ func TestFixUsageErrors(t *testing.T) {
 		{"no id", []string{"fix"}, "fix needs a finding id"},
 		{"too many", []string{"fix", id, "a", "b"}, "fix takes an id and at most one path or -, got 3 arguments"},
 		{"absent from file", []string{"fix", absent, "--from", good}, "No finding " + absent + " in this report. Run tokenhound scan to list findings."},
-		{"missing file", []string{"fix", id, "--from", missing}, `cannot read report file "` + missing + `"`},
-		{"directory", []string{"fix", id, "--from", dir}, `cannot read report file "` + dir + `"`},
-		{"not json", []string{"fix", id, "--from", notJSON}, `"` + notJSON + `" is not a valid TokenHound report (docs/schema/report.v1.json)`},
-		{"not a report", []string{"fix", id, "--from", notReport}, `"` + notReport + `" is not a valid TokenHound report (docs/schema/report.v1.json)`},
-		{"fractional version", []string{"fix", id, "--from", fractional}, `"` + fractional + `" is not a valid TokenHound report (docs/schema/report.v1.json)`},
-		{"newer", []string{"fix", id, "--from", newer}, `"` + newer + `" is report schema_version 2; this tokenhound reads version 1. Upgrade tokenhound.`},
+		{"missing file", []string{"fix", id, "--from", missing}, "cannot read report file " + q(missing)},
+		{"directory", []string{"fix", id, "--from", dir}, "cannot read report file " + q(dir)},
+		{"not json", []string{"fix", id, "--from", notJSON}, q(notJSON) + ` is not a valid TokenHound report (docs/schema/report.v1.json)`},
+		{"not a report", []string{"fix", id, "--from", notReport}, q(notReport) + ` is not a valid TokenHound report (docs/schema/report.v1.json)`},
+		{"fractional version", []string{"fix", id, "--from", fractional}, q(fractional) + ` is not a valid TokenHound report (docs/schema/report.v1.json)`},
+		{"newer", []string{"fix", id, "--from", newer}, q(newer) + ` is report schema_version 2; this tokenhound reads version 1. Upgrade tokenhound.`},
 		{"path with from", []string{"fix", id, fx.dir, "--from", good}, "--from reads a saved report; drop the path argument"},
 		{"stdin path with stdin from", []string{"fix", id, "-", "--from", "-"}, "--from reads a saved report; drop the path argument"},
 		{"empty from", []string{"fix", id, "--from", ""}, "--from needs a report file or -"},
@@ -623,5 +626,22 @@ func TestFixNeverContactsRevokeHosts(t *testing.T) {
 			t.Errorf("opener called without --open: %q", o.urls)
 		}
 		assertNoLeak(t, r, fx.key)
+	}
+}
+
+// TestQuotePath: a path in a message has forward slashes on every OS, so a Windows
+// path is not shown with doubled backslashes (first GitHub CI run), and a control
+// character stays escaped.
+func TestQuotePath(t *testing.T) {
+	if got, want := quotePath(filepath.Join("dir", "r.json")), `"dir/r.json"`; got != want {
+		t.Errorf("quotePath = %s, want %s", got, want)
+	}
+	if got, want := quotePath("a\x1bb.json"), `"a\x1bb.json"`; got != want {
+		t.Errorf("control character: %s, want %s", got, want)
+	}
+	if runtime.GOOS == "windows" {
+		if got, want := quotePath(`C:\Users\RUNNER~1\r.json`), `"C:/Users/RUNNER~1/r.json"`; got != want {
+			t.Errorf("windows path: %s, want %s", got, want)
+		}
 	}
 }

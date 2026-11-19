@@ -230,7 +230,7 @@ func TestReportUsageErrors(t *testing.T) {
 	missing := filepath.Join(src, "nope.json")
 	const form = "Usage: tokenhound report [path|-] [--from <report.json>] [flags]\n"
 	invalid := func(p string) string {
-		return `"` + p + `" is not a valid TokenHound report (docs/schema/report.v1.json)`
+		return `"` + filepath.ToSlash(p) + `" is not a valid TokenHound report (docs/schema/report.v1.json)`
 	}
 	tests := []struct {
 		name string
@@ -239,8 +239,8 @@ func TestReportUsageErrors(t *testing.T) {
 	}{
 		{"not json", []string{"--from", notJSON}, "Error: " + invalid(notJSON) + "\n" + form},
 		{"schema invalid", []string{"--from", notReport}, "Error: " + invalid(notReport) + "\n" + form},
-		{"newer", []string{"--from", newer, "--format", "json"}, `Error: "` + newer + `" is report schema_version 2; this tokenhound reads version 1. Upgrade tokenhound.` + "\n" + form},
-		{"missing", []string{"--from", missing, "--format", "json,terminal", "-o", "out"}, `Error: cannot read report file "` + missing + `"` + "\n" + form},
+		{"newer", []string{"--from", newer, "--format", "json"}, `Error: "` + filepath.ToSlash(newer) + `" is report schema_version 2; this tokenhound reads version 1. Upgrade tokenhound.` + "\n" + form},
+		{"missing", []string{"--from", missing, "--format", "json,terminal", "-o", "out"}, `Error: cannot read report file "` + filepath.ToSlash(missing) + `"` + "\n" + form},
 		{"stdin invalid", []string{"--from", "-"}, "Error: " + invalid("-") + "\n" + form},
 		{"path and from", []string{".", "--from", good}, "Error: --from reads a saved report; drop the path argument\n" + form},
 		{"empty from", []string{"--from", ""}, "Error: --from needs a report file or -\n" + form},

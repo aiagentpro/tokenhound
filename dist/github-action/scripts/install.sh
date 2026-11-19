@@ -78,7 +78,10 @@ fi
 
 bin="$dest/tokenhound$exe"
 if [ "$ext" = tar.gz ]; then
-	tar -xzf "$work/$archive" -C "$dest" "tokenhound$exe" >/dev/null 2>&1 || fail "could not unpack $archive"
+	# No path reaches GNU tar: it reads an archive name with a colon before its first
+	# slash (C:/Users/... under Git Bash) as host:path, and it unquotes escapes such
+	# as \n in a -C directory. The archive comes on stdin and bash changes directory.
+	(cd "$dest" && tar -xzf - "tokenhound$exe") <"$work/$archive" >/dev/null 2>&1 || fail "could not unpack $archive"
 elif command -v unzip >/dev/null 2>&1; then
 	unzip -o -q "$work/$archive" "tokenhound$exe" -d "$dest" >/dev/null 2>&1 || fail "could not unpack $archive"
 else

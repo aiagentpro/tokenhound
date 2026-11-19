@@ -99,8 +99,10 @@ func TestClaudeCodeDetection(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	// home is a real directory of this machine, so it is resolved for this OS: a
+	// Windows temp directory (C:\Users\...) is not an absolute linux path.
 	home := t.TempDir()
-	paths := ClaudeCodePaths(reg, "linux", home, nil)
+	paths := ClaudeCodePaths(reg, runtime.GOOS, home, nil)
 	want := []string{
 		filepath.Join(home, ".claude", "settings.json"),
 		filepath.Join(home, ".claude", "settings.local.json"),
@@ -143,7 +145,7 @@ func TestClaudeCodeFiles(t *testing.T) {
 		filepath.Join(home, ".claude", "settings.local.json"),
 		filepath.Join(home, ".claude.json"),
 	}
-	if got := ClaudeCodeFiles(reg, "linux", home, nil); !slices.Equal(got, want) {
+	if got := ClaudeCodeFiles(reg, runtime.GOOS, home, nil); !slices.Equal(got, want) {
 		t.Errorf("files %q\nwant %q", got, want)
 	}
 	if got := ClaudeCodeFiles(reg, "windows", `C:\Users\u`, func(string) string { return "" }); len(got) != 3 {

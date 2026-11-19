@@ -410,7 +410,7 @@ func TestScanOutput(t *testing.T) {
 	t.Run("directory is a file", func(t *testing.T) {
 		file := filepath.Join(writeFiles(t, map[string]string{"f": "x"}), "f")
 		r := runWith(t, d, append(base, "--format", "json,terminal", "-o", file)...)
-		want := "Error: could not create directory " + strconv.Quote(file) + "\n"
+		want := "Error: could not create directory " + strconv.Quote(filepath.ToSlash(file)) + "\n"
 		if r.code != ExitUsage || r.stdout != "" || r.stderr != asciiText(want) {
 			t.Errorf("code=%d stdout=%q stderr=%q, want %q", r.code, r.stdout, r.stderr, want)
 		}

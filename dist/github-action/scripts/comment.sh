@@ -43,7 +43,8 @@ render() {
 	[ -f "$report" ] || usage
 	local changed_text=""
 	[ -n "$changed" ] && [ -f "$changed" ] && changed_text="$(cat "$changed")"
-	jq -r \
+	# shellcheck disable=SC2016 # jq text, not shell expansions
+	th_jq -r \
 		--arg marker "$MARKER" \
 		--arg headline "$headline" \
 		--arg changed "$changed_text" \
@@ -140,8 +141,9 @@ upsert() {
 		gh_failed "$err" "$tmp"
 		return $?
 	fi
-	id="$(jq -r --arg m "$MARKER" '.[]? | select((.body // "") | startswith($m)) | .id' "$pages" 2>/dev/null | head -n 1)"
-	jq -Rs '{body: .}' <"$body" >"$tmp/payload"
+	# shellcheck disable=SC2016 # jq text, not shell expansions
+	id="$(th_jq -r --arg m "$MARKER" '.[]? | select((.body // "") | startswith($m)) | .id' "$pages" 2>/dev/null | head -n 1)"
+	th_jq -Rs '{body: .}' <"$body" >"$tmp/payload"
 	if [[ "$id" =~ ^[0-9]+$ ]]; then
 		gh api -X PATCH "repos/$repo/issues/comments/$id" --input "$tmp/payload" >/dev/null 2>"$err" || {
 			gh_failed "$err" "$tmp"

@@ -95,7 +95,20 @@ func setup(t *testing.T) *env {
 	t.Setenv("TOKENHOUND_NETWORK_HTTPS_PROXY", proxy.URL("", ""))
 	t.Setenv("TOKENHOUND_NETWORK_CA_BUNDLE", caFile)
 	t.Setenv("PATH", e.shimDir+string(os.PathListSeparator)+os.Getenv("PATH"))
+	// A GitHub runner sets GITHUB_ACTIONS=true, which switches the binary to the plain
+	// summary plus workflow commands (status: LIVE, ::error). These tests pin the
+	// output a hook shows on a developer machine, so the job's variable is removed.
+	unsetenv(t, "GITHUB_ACTIONS")
 	return e
+}
+
+// unsetenv removes k for the test and restores it afterwards.
+func unsetenv(t *testing.T, k string) {
+	t.Helper()
+	t.Setenv(k, "")
+	if err := os.Unsetenv(k); err != nil {
+		t.Fatal(err)
+	}
 }
 
 func writeFile(t *testing.T, p, data string, mode os.FileMode) {

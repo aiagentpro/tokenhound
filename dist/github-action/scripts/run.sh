@@ -41,14 +41,14 @@ from_push=false
 pr=
 fork=false
 if [ -n "$event" ] && [ -f "$event" ]; then
-	base="$(jq -r '.pull_request.base.sha // empty' "$event" 2>/dev/null)"
-	pr="$(jq -r '.pull_request.number // empty' "$event" 2>/dev/null)"
+	base="$(th_jq -r '.pull_request.base.sha // empty' "$event" 2>/dev/null)"
+	pr="$(th_jq -r '.pull_request.number // empty' "$event" 2>/dev/null)"
 	if [ -n "$pr" ]; then
-		head_repo="$(jq -r '.pull_request.head.repo.full_name // empty' "$event" 2>/dev/null)"
-		base_repo="$(jq -r '.pull_request.base.repo.full_name // empty' "$event" 2>/dev/null)"
+		head_repo="$(th_jq -r '.pull_request.head.repo.full_name // empty' "$event" 2>/dev/null)"
+		base_repo="$(th_jq -r '.pull_request.base.repo.full_name // empty' "$event" 2>/dev/null)"
 		[ "$head_repo" = "$base_repo" ] || fork=true
 	elif [ -z "$base" ]; then
-		before="$(jq -r '.before // empty' "$event" 2>/dev/null)"
+		before="$(th_jq -r '.before // empty' "$event" 2>/dev/null)"
 		if ! [[ "$before" =~ ^0+$ ]]; then
 			base="$before"
 			from_push=true
@@ -141,7 +141,7 @@ json="$report/tokenhound.json"
 case "$code" in
 0 | 1) ;;
 *)
-	could_not_run "$(jq -r '.warnings[0].code // empty' "$json" 2>/dev/null | head -n 1)"
+	could_not_run "$(th_jq -r '.warnings[0].code // empty' "$json" 2>/dev/null | head -n 1)"
 	;;
 esac
 [ -f "$json" ] || could_not_run run_failed
@@ -150,8 +150,8 @@ esac
 "$bin" report --from "$json" --format gha --quiet "${trusted[@]}" ${extra[@]+"${extra[@]}"} || true
 
 th_out scan-exit "$code"
-th_out grade "$(jq -r '.grade // ""' "$json")"
-th_out live-count "$(jq -r "$TH_JQ"' visible | map(select(live)) | length' "$json")"
-th_out new-count "$(jq -r "$TH_JQ"' visible | map(select(isnew)) | length' "$json")"
-th_out dollars-at-risk-per-day "$(jq -r "$TH_JQ"' visible | map(select(live) | .dollars_at_risk_per_day | cents) | add // 0 | decimal' "$json")"
+th_out grade "$(th_jq -r '.grade // ""' "$json")"
+th_out live-count "$(th_jq -r "$TH_JQ"' visible | map(select(live)) | length' "$json")"
+th_out new-count "$(th_jq -r "$TH_JQ"' visible | map(select(isnew)) | length' "$json")"
+th_out dollars-at-risk-per-day "$(th_jq -r "$TH_JQ"' visible | map(select(live) | .dollars_at_risk_per_day | cents) | add // 0 | decimal' "$json")"
 exit 0

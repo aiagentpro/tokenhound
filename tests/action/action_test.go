@@ -245,6 +245,25 @@ func (e *actionEnv) run(script string, args ...string) scriptResult {
 	e.t.Helper()
 	cmd := exec.Command("bash", append([]string{slash(filepath.Join(scriptsDir(e.t), script))}, args...)...)
 	cmd.Dir = e.dir
+	cmd.Env = e.environ()
+	var out, errOut bytes.Buffer
+	cmd.Stdout, cmd.Stderr = &out, &errOut
+	err := cmd.Run()
+	code := 0
+	if err != nil {
+		ee, ok := err.(*exec.ExitError)
+		if !ok {
+			e.t.Fatalf("%s: %v", script, err)
+		}
+		code = ee.ExitCode()
+	}
+	return scriptResult{stdout: out.String(), stderr: errOut.String(), code: code}
+}
+
+// environ is the environment a step sees in the sandbox: the host's, without any
+// GitHub, runner, TokenHound or CI variable of the job running the tests, plus the
+// sandbox's own (GITHUB_ACTIONS=true among them) and vars.
+func (e *actionEnv) environ() []string {
 	var env []string
 	for _, kv := range os.Environ() {
 		k, _, _ := strings.Cut(kv, "=")
@@ -278,19 +297,7 @@ func (e *actionEnv) run(script string, args ...string) scriptResult {
 	}) {
 		env = append(env, k+"="+e.vars[k])
 	}
-	cmd.Env = env
-	var out, errOut bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &errOut
-	err := cmd.Run()
-	code := 0
-	if err != nil {
-		ee, ok := err.(*exec.ExitError)
-		if !ok {
-			e.t.Fatalf("%s: %v", script, err)
-		}
-		code = ee.ExitCode()
-	}
-	return scriptResult{stdout: out.String(), stderr: errOut.String(), code: code}
+	return env
 }
 
 // outputs parses GITHUB_OUTPUT (the last value of each key wins).
@@ -416,6 +423,27 @@ func TestInstall(t *testing.T) {
 			t.Fatalf("code=%d stdout=%q stderr=%q", r.code, r.stdout, r.stderr)
 		}
 		if _, err := os.Stat(filepath.Join(temp, "tokenhound-bin", version, "tokenhound")); err != nil {
+			t.Errorf("binary not unpacked: %v", err)
+		}
+	})
+
+	// Under Git Bash RUNNER_TEMP reads C:/Users/...; GNU tar takes an archive name
+	// with a colon before its first slash for host:path (first GitHub CI run: every
+	// tar.gz install on the Windows job failed to unpack). The relative directory
+	// "C:/runner" gives GNU tar the same name on Linux.
+	t.Run("runner temp with a drive colon", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("C: is a drive here; the verified case covers it")
+		}
+		e := setup(t, "linux")
+		if err := os.MkdirAll(filepath.Join(e.dir, "C:", "runner"), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		e.vars["RUNNER_TEMP"] = "C:/runner"
+		if r := e.run("install.sh"); r.code != 0 {
+			t.Fatalf("code=%d stdout=%q stderr=%q", r.code, r.stdout, r.stderr)
+		}
+		if _, err := os.Stat(filepath.Join(e.dir, "C:", "runner", "tokenhound-bin", version, "tokenhound")); err != nil {
 			t.Errorf("binary not unpacked: %v", err)
 		}
 	})
@@ -576,10 +604,13 @@ func golden(t *testing.T, name, got string) {
 	}
 }
 
-// quietHeadline is the binary's own --quiet headline of a saved Report.
+// quietHeadline is the binary's own --quiet headline of a saved Report, taken as
+// finish.sh takes it: in the step environment (GITHUB_ACTIONS=true, so the workflow
+// commands follow the headline on stdout) and only the first line.
 func quietHeadline(t *testing.T, e *actionEnv, jsonPath string) string {
 	t.Helper()
 	cmd := exec.Command(e.realBin, "report", "--from", jsonPath, "--format", "terminal", "--quiet", "--no-color", "--plain", "--config", e.emptyConfig)
+	cmd.Env = e.environ()
 	out, err := cmd.Output()
 	if err != nil {
 		var ee *exec.ExitError
@@ -587,7 +618,8 @@ func quietHeadline(t *testing.T, e *actionEnv, jsonPath string) string {
 			t.Fatal(err)
 		}
 	}
-	return strings.TrimSuffix(string(out), "\n")
+	head, _, _ := strings.Cut(string(out), "\n")
+	return head
 }
 
 func asExit(err error, target **exec.ExitError) bool {
@@ -837,6 +869,51 @@ func TestFinishFallbacks(t *testing.T) {
 			t.Errorf("code=%d stdout=%q", f.code, f.stdout)
 		}
 	})
+}
+
+// stubCRLFJq stands in for a native jq.exe, which ends its output lines with CRLF
+// unless -b comes first (first GitHub CI run: the Windows job summary had CRLF).
+const stubCRLFJq = `#!/usr/bin/env bash
+set -o pipefail
+if [ "${1:-}" = -b ]; then
+	exec "$STUB_REAL_JQ" "$@"
+fi
+"$STUB_REAL_JQ" "$@" | sed 's/$/\r/'
+`
+
+// TestScriptsWriteLF: with a jq that writes CRLF unless told -b, the step outputs,
+// the job summary and the comment payload still end their lines with LF only.
+func TestScriptsWriteLF(t *testing.T) {
+	repo, base := prRepo(t)
+	realJq, err := exec.LookPath("jq")
+	if err != nil {
+		t.Skip("jq is not installed")
+	}
+	for _, comment := range []string{"false", "true"} {
+		t.Run("comment "+comment, func(t *testing.T) {
+			e := newActionEnv(t, repo.Dir)
+			writeFile(t, filepath.Join(e.stubs, "jq"), stubCRLFJq, 0o755)
+			e.vars["STUB_REAL_JQ"] = slash(realJq)
+			e.writeEvent(base, 7, "o/r")
+			if r := e.run("run.sh"); r.code != 0 {
+				t.Fatalf("run.sh code=%d stderr=%q", r.code, r.stderr)
+			}
+			e.vars["TH_SCAN_EXIT"] = e.outputs()["scan-exit"]
+			e.vars["TH_COMMENT"] = comment
+			if f := e.run("finish.sh"); f.code != 1 {
+				t.Fatalf("finish.sh code=%d stdout=%q stderr=%q", f.code, f.stdout, f.stderr)
+			}
+			files := map[string]string{"step outputs": readFile(t, e.output), "job summary": readFile(t, e.summary), "comment payload": e.log("gh.payloads")}
+			if comment == "false" && files["job summary"] == "" || comment == "true" && files["comment payload"] == "" {
+				t.Fatalf("nothing written: %q", files)
+			}
+			for name, s := range files {
+				if strings.Contains(s, "\r") {
+					t.Errorf("%s holds a CR: %q", name, s)
+				}
+			}
+		})
+	}
 }
 
 func TestCouldNotRun(t *testing.T) {

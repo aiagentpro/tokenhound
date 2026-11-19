@@ -209,7 +209,7 @@ var errTooLarge = errors.New("report too large")
 // name the user gave, never file content or foreign error text (AD-3). Usage errors
 // show form, the correct form of the calling verb.
 func (a *app) readReport(name, form string) (*tokenhound.Report, error) {
-	q := strconv.Quote(name)
+	q := quotePath(name)
 	data, err := a.readBoundedReport(name)
 	if errors.Is(err, errTooLarge) {
 		return nil, formUsage(form, "%s is not a valid TokenHound report (docs/schema/report.v1.json)", q)

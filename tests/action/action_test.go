@@ -490,7 +490,7 @@ func TestInstall(t *testing.T) {
 
 	t.Run("test-only signer identity", func(t *testing.T) {
 		e := setup(t, "linux")
-		const id = "https://github.com/aiagentpro/tokenhound-action/.github/workflows/test.yml@refs/heads/main"
+		const id = "https://github.com/aiagentpro/tokenhound/.github/workflows/ci.yml@refs/pull/7/merge"
 		e.vars["TH_SIGNER_IDENTITY"] = id
 		e.vars["STUB_COSIGN_IDENTITY"] = id
 		if r := e.run("install.sh"); r.code != 0 {
@@ -974,10 +974,10 @@ func TestRunPushUnreachableBase(t *testing.T) {
 	}
 }
 
-// TestActionPins: every remote uses: in action.yml (and the nested self-test workflow)
-// is pinned to a full commit SHA with the tag in a comment.
+// TestActionPins: every remote uses: in action.yml is pinned to a full commit SHA with
+// the tag in a comment. The self-test job in ci.yml is covered by tools/workflowcheck.
 func TestActionPins(t *testing.T) {
-	for _, f := range []string{"action.yml", filepath.Join(".github", "workflows", "test.yml")} {
+	for _, f := range []string{"action.yml"} {
 		data := readFile(t, filepath.Join("..", "..", "dist", "github-action", f))
 		if data == "" {
 			t.Fatalf("%s is empty or missing", f)
@@ -1001,15 +1001,39 @@ func TestActionPins(t *testing.T) {
 	}
 }
 
-// TestNoRepoWorkflowFromAction: the Action's workflow lives under dist/github-action/ only.
-func TestNoRepoWorkflowFromAction(t *testing.T) {
-	entries, err := os.ReadDir(filepath.Join("..", "..", ".github", "workflows"))
+// TestSelfTestInRepoWorkflows: the Action is used by path from this repository, so its
+// self-test runs from .github/workflows/ci.yml with uses: ./dist/github-action, there is
+// no nested workflow under dist/github-action/.github, and no workflow refers to the old
+// separate Action repository (oldActionRepo).
+// oldActionRepo is the separate Action repository that was never created; it is spelled
+// in two parts so a grep for it finds only CHANGELOG history.
+const oldActionRepo = "aiagentpro/tokenhound" + "-action"
+
+func TestSelfTestInRepoWorkflows(t *testing.T) {
+	if _, err := os.Stat(filepath.Join("..", "..", "dist", "github-action", ".github")); !os.IsNotExist(err) {
+		t.Errorf("dist/github-action/.github exists (err=%v); the self-test belongs in .github/workflows", err)
+	}
+	dir := filepath.Join("..", "..", ".github", "workflows")
+	entries, err := os.ReadDir(dir)
 	if err != nil {
 		t.Fatal(err)
 	}
+	selftest := 0
 	for _, e := range entries {
-		if strings.Contains(readFile(t, filepath.Join("..", "..", ".github", "workflows", e.Name())), "tokenhound-action") {
-			t.Errorf("%s refers to the Action", e.Name())
+		data := readFile(t, filepath.Join(dir, e.Name()))
+		if strings.Contains(data, oldActionRepo) {
+			t.Errorf("%s refers to the old %s repository", e.Name(), oldActionRepo)
 		}
+		if e.Name() == "ci.yml" {
+			for line := range strings.Lines(data) {
+				if strings.TrimSpace(line) == "uses: ./dist/github-action" {
+					selftest++
+				}
+			}
+		}
+	}
+	// One run with the self-test identity and one with the production identity.
+	if selftest != 2 {
+		t.Errorf("ci.yml runs uses: ./dist/github-action %d times, want 2", selftest)
 	}
 }

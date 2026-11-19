@@ -1,0 +1,12 @@
+{
+  // Cursor user settings
+  "editor.fontSize": 14,
+  "cursor.general.enableShadowWorkspace": true,
+  "aiProvider.apiKey": "{{key}}",
+  "aiProvider.exampleKey": "{{decoy:placeholder}}",
+  "terminal.integrated.env.linux": {
+    "{{env}}": "{{key}}",
+    "SESSION_ID": "{{decoy:uuid}}"
+  },
+  "workbench.colorTheme": "Default Dark Modern"
+}

@@ -418,12 +418,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   self-test proves a benchmark binary fails it; `make test-benchmark` and the CI
   `test` job run `go test -tags benchmark ./...`. See `docs/benchmark.md`.
 - Published benchmark results in the README: `docs/benchmark/results.json` holds the
-  newest published `agent-leak-benchmark` summary (seed 20261113, TokenHound,
+  newest published agent leak benchmark summary (seed 20261113, TokenHound,
   gitleaks and TruffleHog with default and tuned configs, GitHub secret scanning
   "not run yet"), and the block between `<!-- benchmark:start -->` and
   `<!-- benchmark:end -->` is generated from it with precision, recall and "AI keys
   in agent files found" per tool, linking the method and full results.
-  `make bench-sync BENCH_SUMMARY=<summary.json or benchmark repo>` updates both
+  `make bench-sync` (the newest `benchmark/results/<date>/summary.json`) updates both
   (`tools/benchsync`); `make bench-check`, part of `make ci` and the CI
   `workflow lint` job, fails when the block drifts from the data.
 - Container image and MCP registry listing (Story 4.7):
@@ -451,8 +451,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   checks labels, user, entrypoint, version and a history scan of a fixture
   repository owned by another uid; Dependabot also watches `dist/docker`.
 - Coding-agent baselines beside TokenHound: `make bench-sync` also copies each
-  published `agent-leak-benchmark` agent baseline on the same corpus
-  (`results/<date>/baseline-<agent>.json`, Claude Code or Codex given a plain "find
+  published agent baseline of the benchmark on the same corpus
+  (`benchmark/results/<date>/baseline-<agent>.json`, Claude Code or Codex given a plain "find
   leaked keys" prompt) to `docs/benchmark/baseline-<agent>.json`, and the README
   benchmark block then shows TokenHound and each baseline side by side (precision,
   recall, F1, keys missed, false alarms, keys called live correctly, model id, run
@@ -507,6 +507,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   The MCP server now writes every JSON-RPC error response as a fixed line without
   data: errors the SDK builds itself (an unknown method, a malformed request, an
   unknown prompt or resource) used to echo the method name or a parameter.
+- Release gates and post-publish install checks (Story 4.18).
+  `.github/workflows/release-gates.yml` runs on release-please pull requests and fails
+  naming the gate, the measured value and the threshold unless every v1.0 gate passes:
+  the benchmark reproduced from a clean checkout with `precision_verified >= 0.95` and
+  TokenHound recall at or above the gitleaks and TruffleHog union (pending until
+  `benchmark/` is in the repository), at least 85% coverage on each core package,
+  the OpenSSF Scorecard score (recorded only), the AD-3 leak test, the dash lint,
+  `no-benchmark-tag`, the reproducible build, and the golden inventory (every provider
+  pattern and surface has a golden; `go test ./...` passed on ubuntu, macos and
+  windows for the release commit). It uploads `gates-summary.json`; making it a
+  required check is in `docs/security-setup.md`. `.github/workflows/post-publish.yml`
+  runs after a release, daily as a retry and by hand: it installs exactly the release
+  from every v1.0 row of the new `docs/data/install-matrix.yaml` on each listed runner
+  (npm `npx`, PyPI `uvx` and `pipx run`, Homebrew, Scoop, Docker, `go install`, the
+  GitHub Action from `dist/github-action` at the release tag and the `cosign verify-blob`-checked download), runs `version` and a
+  fixture history scan, marks a channel that has not caught up `pending` (never
+  passed), retries it daily for up to 7 days, and opens or updates a `release-blocker`
+  issue and the job summary table. The logic is the new `tools/gates`
+  (`run`, `evaluate`, `plan`, `report`, `fixture`, `check-version`, `check-scan`)
+  with threshold edge tests; each install is `scripts/post-publish-install.sh`, with a
+  self-test on fake channel tools (`scripts/post-publish-install-selftest.sh`, in
+  `make workflow-check`). `tools/covercore` also gates `pkg/report`,
+  `internal/fixplan`, `internal/candidate` and `internal/warnx` and gains `-json`;
+  `scripts/cover-library.sh` can write its total (`COVER_TOTAL_OUT`); the dotenv
+  surface gets a golden (`surfaces-project.golden`); `tools/workflowcheck` allows
+  no write scope in `release-gates.yml` and only `issues: write` in
+  `post-publish.yml`.
 - Generated and checked README (Story 4.16): `make readme-gen` (`tools/readmegen`)
   regenerates the badge row (a fixed list plus `docs/data/badges.yaml`; a badge whose
   status is `pending` is not shown, so the OpenSSF Scorecard badge is hidden until its
@@ -534,6 +561,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   confirm they are dead). Until the GIF is recorded the README keeps the synthetic
   text output; once `docs/media/demo.gif` and its log exist, the README shows the GIF
   with the final headline as alt text.
+- Generic false positive rules (Story 4.21): the generic entropy detector no longer
+  reports bare hex of a sha224, sha384 or sha512 length, bare hex of an md5, sha1 or
+  sha256 length assigned to a name with a hash word (`token_sha256`), a UUID
+  assigned to a name with an id word (`token_id`), or a cut-short provider key: a
+  value starting with a registry prefix, shorter than that pattern allows, with only
+  the pattern's own characters after the prefix. Session, JWT and Datadog hex
+  secrets, UUID API keys and other keys that only share a prefix (Stripe `sk_live_`,
+  `sk-ant-oat01-`, `sk-None-`, proxy `sk-` keys) are still found. Provider detectors
+  are unchanged. See `docs/detection.md`.
 - Launch artefacts (Story 4.17), drafts only, under `docs/launch/`: the benchmark
   write-up, "What your coding agent remembers" (`tools/genremembers`, generated from
   the surface registry: files per OS, format, fields that can hold keys and the
@@ -568,11 +604,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The agent leak benchmark moved into this repository (Story 4.22): `benchmark/`,
+  imported with its history (git subtree), is its own Go module
+  (`github.com/aiagentpro/tokenhound/benchmark`), so the product module gains no
+  dependency. It builds TokenHound and `tools/testkeys` from the same checkout: the
+  commit pinned in `benchmark/tools.lock` (`tokenhound.commit`, in the history of
+  `HEAD`) is exported with `git archive` and built there, so the private-module setup
+  (`GOPRIVATE`, the `TOKENHOUND_READ_TOKEN` CI secret, the module checksum rule in
+  `tools.lock`) is gone. The published 2026-11-18 results are unchanged and
+  `make -C benchmark reproduce` still matches them exactly. Its CI runs as the
+  `benchmark-*` jobs of `ci.yml` (unit tests and self-scan, the small-seed bench, the
+  fake-agent baseline pipeline, reproduce, the corpus hash on every OS), which
+  `tools/workflowcheck` requires to check out the full history; it also rejects the
+  old token, `GOPRIVATE` and model provider keys in any workflow. `make bench-sync`
+  reads `benchmark/results/` by default, the README benchmark links are relative
+  (`benchmark/results/<date>/RESULTS.md`, `benchmark/METHOD.md`), `make bench-test`
+  (in `make ci`) and `make bench-reproduce` delegate to `benchmark/`, and
+  `benchmark/build/` is gitignored at the root. See
+  `docs/adr/0007-benchmark-in-repo.md`.
 - README: the install table moved into the generated `install-matrix` block,
   "What it prevents and what it does not" now lists the hook's limits as the policy
   does, and every other block or prevent claim says "live and high-confidence keys".
 - The distribution channel sources moved from `packaging/` to `dist/` (npm, PyPI, Scoop,
   the GitHub Action). GoReleaser now writes its build output to `bin/release/`.
+- The GitHub Action is used by path from this repository,
+  `uses: aiagentpro/tokenhound/dist/github-action@vX.Y.Z` (or a commit SHA), instead of
+  a separate `aiagentpro/tokenhound-action` repository. There is no moving `@v1` tag
+  and no Marketplace listing. Its self-test moved from the nested
+  `dist/github-action/.github/workflows/test.yml` to the `action-selftest` job of
+  `.github/workflows/ci.yml` (`uses: ./dist/github-action`), and `communitycheck`
+  requires the example workflow to pin the path to a release tag or a commit SHA.
 - The public Go packages moved under `pkg/`: the library is now imported as
   `github.com/aiagentpro/tokenhound/pkg/tokenhound` (still package `tokenhound`), and
   `model`, `report` and `config` as `pkg/model`, `pkg/report` and `pkg/config`. No Go

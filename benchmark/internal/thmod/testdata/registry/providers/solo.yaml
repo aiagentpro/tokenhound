@@ -1,0 +1,4 @@
+id: solo
+patterns:
+  - name: api-key
+    regex: '\bSOLO[0-9]{4}\b'

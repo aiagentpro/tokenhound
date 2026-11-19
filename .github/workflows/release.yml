@@ -24,6 +24,9 @@ name: Release
 # anonymously pullable, renders server.json for the tag and publishes it to the
 # official MCP registry with GitHub OIDC, then reads the registry API back.
 # Maintainer setup and verification: docs/releasing.md.
+# Gates: the release PR must pass release-gates.yml (a required check) before it can
+# be merged, so no tag exists without it; once this workflow succeeds,
+# post-publish.yml installs the release from every channel (Story 4.18).
 
 on:
   push:

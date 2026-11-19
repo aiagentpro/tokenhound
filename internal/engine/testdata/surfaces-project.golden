@@ -1,0 +1,5 @@
+anthropic anthropic.api-key conf=high reason=verification_off | target=repo:001:unknown kind=surface path=.env.production line=1 surface=dotenv field=
+huggingface huggingface.user-token conf=high reason=verification_off | target=repo:001:unknown kind=surface path=sub/.npmrc line=1 surface=npmrc field=
+openai openai.project-key conf=high reason=verification_off | target=repo:001:unknown kind=surface path=.env line=3 surface=dotenv field=
+warning surface_parse_failed .env partial_parse
+xai xai.api-key conf=high reason=verification_off | target=repo:001:unknown kind=surface path=.cursor/mcp.json line=1 surface=cursor field=mcpServers.x.env

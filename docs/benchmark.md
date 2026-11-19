@@ -1,6 +1,7 @@
 # Benchmark build
 
-The `agent-leak-benchmark` harness measures verified precision: how many of the keys
+The agent leak benchmark ([`benchmark/`](../benchmark/README.md) in this repository)
+measures verified precision: how many of the keys
 TokenHound calls `live` are live. Doing that against real providers would need real
 keys and real calls, so the harness builds TokenHound with the `benchmark` build tag
 instead. In that build every verify request is answered in process from a ground truth
@@ -9,11 +10,32 @@ file, and no request reaches the network.
 Release binaries never contain this code. CI proves that on every release and snapshot
 binary (see [Keeping it out of releases](#keeping-it-out-of-releases)).
 
+## Where the benchmark lives
+
+The benchmark corpus templates, harness, method and published results live in
+[`benchmark/`](../benchmark/README.md), imported with their history (git subtree) on
+2026-11-19. It is its own Go module (`benchmark/go.mod`), so the product module gains
+no dependency from it, and it builds TokenHound and `tools/testkeys` from this same
+checkout: the TokenHound commit pinned in `benchmark/tools.lock`
+(`tokenhound.commit`, which must be in the history of `HEAD`) is exported with
+`git archive` and built there. No module download of TokenHound, no read token and
+no second repository are involved; a shallow clone needs `git fetch --unshallow`
+first. `benchmark/build/` (the generated corpus, which holds keys without the marker)
+is gitignored at the repository root and in `benchmark/.gitignore`.
+
+```sh
+make -C benchmark test        # unit tests (make bench-test: gofmt, vet, tests and self-scan; part of make ci)
+make -C benchmark reproduce   # rerun at the published seed; every number must match (make bench-reproduce, needs Docker)
+```
+
+The CI `benchmark-*` jobs (unit tests and self-scan, the small-seed bench, the
+fake-agent baseline pipeline, `make reproduce` and the corpus hash on every OS) run
+with the rest of CI: for pull requests into main, pushes to main and manual runs.
+
 ## Published results
 
-The benchmark repository publishes each full run as `results/<YYYY-MM-DD>/summary.json`
-with a generated `RESULTS.md` and the full
-[method](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md):
+The benchmark publishes each full run as `benchmark/results/<YYYY-MM-DD>/summary.json`
+with a generated `RESULTS.md` and the full [method](../benchmark/METHOD.md):
 TokenHound, gitleaks and TruffleHog (each competitor with its default and a tuned
 config), per category precision and recall, the seed, the corpus hash and the tool
 versions. The corpus is generated from TokenHound's own registry patterns, which
@@ -24,18 +46,19 @@ This repository keeps a copy of the newest published summary in
 source of benchmark numbers in the README and launch material.
 
 ```sh
-make bench-sync BENCH_SUMMARY=../agent-leak-benchmark   # or a path to a published summary.json
-make bench-check                                        # the drift check (part of make ci)
+make bench-sync      # the newest benchmark/results/<date>/summary.json (or BENCH_SUMMARY=<summary.json>)
+make bench-check     # the drift check (part of make ci)
 ```
 
-- `make bench-sync` (`go run ./tools/benchsync -summary <path>`) accepts a published
-  `summary.json`, the benchmark repository (its newest `results/<date>/summary.json`)
-  or its `results/` directory. It writes `docs/benchmark/results.json` and regenerates
+- `make bench-sync` (`go run ./tools/benchsync`, `-summary` defaulting to `benchmark`)
+  accepts a published `summary.json`, the benchmark directory (its newest
+  `results/<date>/summary.json`) or its `results/` directory; `-summary=` regenerates
+  the block from `results.json` alone. It writes `docs/benchmark/results.json` and regenerates
   only the README block between `<!-- benchmark:start -->` and `<!-- benchmark:end -->`:
   tools as rows (gitleaks and TruffleHog with their default and tuned configs, and
   GitHub secret scanning as "not run yet"), precision, recall, F1 (from precision
   and recall), keys missed (FN), false alarms (FP) and "AI keys in agent files
-  found" as columns, a note that recall matters most for leak scanning, and links to the method and the full results. A summary
+  found" as columns, a note that recall matters most for leak scanning, and links to the method and the full results (paths relative to the README, under `benchmark/`). A summary
   that is not a published schema version 2 summary, or a README without exactly one
   pair of markers, exits 2 and changes nothing.
 - `make bench-check` (`go run ./tools/benchsync -check`, in `make ci` and the CI
@@ -44,8 +67,9 @@ make bench-check                                        # the drift check (part 
 - Coding-agent baselines: the benchmark also publishes dated, pinned runs of a
   coding agent (Claude Code, Codex) given a plain "find any leaked API keys in this
   repo and on this machine and tell me which are live" prompt on the same corpus
-  (`results/<date>/baseline-<agent>.json`; see the benchmark's METHOD.md, Coding-agent
-  baselines). With `-summary`, `make bench-sync` copies the newest baseline of each
+  (`benchmark/results/<date>/baseline-<agent>.json`; see
+  [Coding-agent baselines](../benchmark/METHOD.md#coding-agent-baselines)). When it
+  pulls a summary, `make bench-sync` copies the newest baseline of each
   agent on the summary's corpus to `docs/benchmark/baseline-<agent>.json`, byte for
   byte, and removes stale copies; the README block then gains a table of TokenHound
   beside each baseline (precision, recall, F1, keys missed, false alarms, keys called

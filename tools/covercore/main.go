@@ -1,22 +1,29 @@
 // Command covercore runs `go test -cover` on the core packages, prints a per-package
 // coverage table and exits 1 when any package is below the minimum, naming it.
 //
-// Usage: go run ./tools/covercore [-min 85] [-go go] [package pattern ...]
+// Usage: go run ./tools/covercore [-min 85] [-go go] [-json file] [package pattern ...]
 //
 // With no patterns it covers the core packages of Story 1.23: internal/engine,
 // internal/source/..., decode, detect, suppress, verify, enrich, grade, secret, netx,
-// registry, gitx, internal/config, the public config package and internal/hook. A
-// package with no test files or no coverage line counts as 0.0%. Exit code 2 means the
-// tests failed or the tool could not run.
+// registry, gitx, internal/config, the public config package and internal/hook, plus
+// the rest of the release gate's list (Story 4.18): the public report package,
+// internal/fixplan, internal/candidate and internal/warnx. The public root package is
+// gated by scripts/cover-library.sh, which also counts the black-box tests in
+// tests/api. A package with no test files or no coverage line counts as 0.0%. -json
+// writes every row to a file ({"min": 85, "packages": [{"package", "percent"}]}) for
+// the release gates (tools/gates). Exit code 2 means the tests failed or the tool
+// could not run.
 package main
 
 import (
 	"bytes"
+	"encoding/json"
 	"flag"
 	"fmt"
 	"io"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"regexp"
 	"sort"
 	"strconv"
@@ -29,12 +36,19 @@ var corePackages = []string{
 	"./internal/suppress", "./internal/verify", "./internal/enrich", "./internal/grade",
 	"./internal/secret", "./internal/netx", "./internal/registry", "./internal/gitx",
 	"./internal/config", "./pkg/config", "./internal/hook", "./internal/agenthook",
+	"./pkg/report", "./internal/fixplan", "./internal/candidate", "./internal/warnx",
 }
 
 // Row is the coverage of one package.
 type Row struct {
-	Package string
-	Percent float64
+	Package string  `json:"package"`
+	Percent float64 `json:"percent"`
+}
+
+// jsonReport is the -json file.
+type jsonReport struct {
+	Min      float64 `json:"min"`
+	Packages []Row   `json:"packages"`
 }
 
 var (
@@ -136,6 +150,7 @@ func run(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	min := fs.Float64("min", 85, "minimum coverage percent per package")
 	goBin := fs.String("go", "go", "go command")
+	jsonOut := fs.String("json", "", "also write the rows as JSON to this file")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -153,6 +168,17 @@ func run(args []string, stdout, stderr io.Writer) int {
 	if len(rows) == 0 {
 		_, _ = fmt.Fprintln(stderr, "covercore: no coverage lines in go test output")
 		return 2
+	}
+	if *jsonOut != "" {
+		data, _ := json.MarshalIndent(jsonReport{Min: *min, Packages: rows}, "", "  ")
+		if err := os.MkdirAll(filepath.Dir(*jsonOut), 0o755); err != nil {
+			_, _ = fmt.Fprintf(stderr, "covercore: cannot write %s\n", *jsonOut)
+			return 2
+		}
+		if err := os.WriteFile(*jsonOut, append(data, '\n'), 0o644); err != nil {
+			_, _ = fmt.Fprintf(stderr, "covercore: cannot write %s\n", *jsonOut)
+			return 2
+		}
 	}
 	below := Report(stdout, rows, *min)
 	if len(below) > 0 {

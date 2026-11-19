@@ -1,0 +1,373 @@
+{
+  "schema_version": 2,
+  "seed": 7,
+  "scale": "small",
+  "corpus_sha256": "1111111111111111111111111111111111111111111111111111111111111111",
+  "counts": {
+    "keys": 6,
+    "decoys": 2,
+    "providers": 1,
+    "surfaces": 1,
+    "categories": {}
+  },
+  "tools": {
+    "gitleaks": {
+      "pinned": "v8.30.1",
+      "reported": "v8.30.1",
+      "image": "zricethezav/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f",
+      "variants": [
+        "default",
+        "tuned"
+      ],
+      "tuned": {
+        "files": [
+          "configs/gitleaks-tuned.args"
+        ],
+        "args": [
+          "--x=1"
+        ],
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+      }
+    },
+    "tokenhound": {
+      "pinned": "feecd1927feb6a7346d19b01622792bee3c7beeb",
+      "image": "cgr.dev/chainguard/git@sha256:026a22f984cfdab8d9863d5e9c19d7a943f670cb56e0635b843e43edef428bcb",
+      "variants": [
+        "default"
+      ]
+    },
+    "trufflehog": {
+      "pinned": "3.99.9",
+      "image": "trufflesecurity/trufflehog:3.99.9@sha256:2ec535840f860aa27f11fee20222fb790326ecd66325c96bd49d02ec6af46eca",
+      "variants": [
+        "default",
+        "tuned"
+      ],
+      "tuned": {
+        "files": [
+          "configs/trufflehog-tuned.args"
+        ],
+        "args": [
+          "--x=1"
+        ],
+        "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+      }
+    }
+  },
+  "results": {
+    "gitleaks": {
+      "default": {
+        "overall": {
+          "tp": 2,
+          "fp": 3,
+          "fn": 4,
+          "duplicates": 1,
+          "precision": 0.4,
+          "recall": 0.3333
+        },
+        "categories": {
+          "agent-surface": {
+            "tp": 2,
+            "fp": 1,
+            "fn": 0,
+            "duplicates": 1,
+            "precision": 0.6667,
+            "recall": 1
+          },
+          "encoded": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "duplicates": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "git-history": {
+            "tp": 0,
+            "fp": 1,
+            "fn": 1,
+            "duplicates": 0,
+            "precision": 0,
+            "recall": 0
+          },
+          "notebook": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "duplicates": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "repo-file": {
+            "tp": 0,
+            "fp": 1,
+            "fn": 1,
+            "duplicates": 0,
+            "precision": 0,
+            "recall": 0
+          }
+        },
+        "fp_on_decoys": 1,
+        "unmapped_locations": 0
+      },
+      "tuned": {
+        "overall": {
+          "tp": 4,
+          "fp": 3,
+          "fn": 2,
+          "duplicates": 1,
+          "precision": 0.5714,
+          "recall": 0.6667
+        },
+        "categories": {
+          "agent-surface": {
+            "tp": 2,
+            "fp": 1,
+            "fn": 0,
+            "duplicates": 1,
+            "precision": 0.6667,
+            "recall": 1
+          },
+          "encoded": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "duplicates": 0,
+            "precision": 1,
+            "recall": 1
+          },
+          "git-history": {
+            "tp": 0,
+            "fp": 1,
+            "fn": 1,
+            "duplicates": 0,
+            "precision": 0,
+            "recall": 0
+          },
+          "notebook": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "duplicates": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "repo-file": {
+            "tp": 1,
+            "fp": 1,
+            "fn": 0,
+            "duplicates": 0,
+            "precision": 0.5,
+            "recall": 1
+          }
+        },
+        "fp_on_decoys": 1,
+        "unmapped_locations": 0
+      }
+    },
+    "tokenhound": {
+      "default": {
+        "overall": {
+          "tp": 5,
+          "fp": 1,
+          "fn": 1,
+          "duplicates": 0,
+          "precision": 0.8333,
+          "recall": 0.8333
+        },
+        "categories": {
+          "agent-surface": {
+            "tp": 2,
+            "fp": 0,
+            "fn": 0,
+            "duplicates": 0,
+            "precision": 1,
+            "recall": 1
+          },
+          "encoded": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "duplicates": 0,
+            "precision": 1,
+            "recall": 1
+          },
+          "git-history": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "duplicates": 0,
+            "precision": 1,
+            "recall": 1
+          },
+          "notebook": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "duplicates": 0,
+            "precision": 1,
+            "recall": 1
+          },
+          "repo-file": {
+            "tp": 0,
+            "fp": 1,
+            "fn": 1,
+            "duplicates": 0,
+            "precision": 0,
+            "recall": 0
+          }
+        },
+        "fp_on_decoys": 1,
+        "unmapped_locations": 0
+      }
+    },
+    "trufflehog": {
+      "default": {
+        "overall": {
+          "tp": 2,
+          "fp": 1,
+          "fn": 4,
+          "duplicates": 0,
+          "precision": 0.6667,
+          "recall": 0.3333
+        },
+        "categories": {
+          "agent-surface": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 2,
+            "duplicates": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "encoded": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "duplicates": 0,
+            "precision": 1,
+            "recall": 1
+          },
+          "git-history": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "duplicates": 0,
+            "precision": 1,
+            "recall": 1
+          },
+          "notebook": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "duplicates": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "repo-file": {
+            "tp": 0,
+            "fp": 1,
+            "fn": 1,
+            "duplicates": 0,
+            "precision": 0,
+            "recall": 0
+          }
+        },
+        "fp_on_decoys": 1,
+        "unmapped_locations": 0
+      },
+      "tuned": {
+        "overall": {
+          "tp": 1,
+          "fp": 0,
+          "fn": 5,
+          "duplicates": 0,
+          "precision": 1,
+          "recall": 0.1667
+        },
+        "categories": {
+          "agent-surface": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 2,
+            "duplicates": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "encoded": {
+            "tp": 1,
+            "fp": 0,
+            "fn": 0,
+            "duplicates": 0,
+            "precision": 1,
+            "recall": 1
+          },
+          "git-history": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "duplicates": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "notebook": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "duplicates": 0,
+            "precision": null,
+            "recall": 0
+          },
+          "repo-file": {
+            "tp": 0,
+            "fp": 0,
+            "fn": 1,
+            "duplicates": 0,
+            "precision": null,
+            "recall": 0
+          }
+        },
+        "fp_on_decoys": 0,
+        "unmapped_locations": 0
+      }
+    }
+  },
+  "precision_verified": {
+    "verified": 3,
+    "correct": 2,
+    "value": 0.6667
+  },
+  "union_recall": {
+    "tools": [
+      "gitleaks",
+      "trufflehog"
+    ],
+    "variants": {
+      "gitleaks": "tuned",
+      "trufflehog": "default"
+    },
+    "tp": 5,
+    "value": 0.8333
+  },
+  "not_run": [
+    {
+      "tool": "github-secret-scanning",
+      "name": "GitHub secret scanning",
+      "reason": "not run yet (Story 5.19)"
+    }
+  ],
+  "fairness": {
+    "seed": 0,
+    "corpus_sha256": "",
+    "pass": true,
+    "tools": {}
+  },
+  "nfr1": {
+    "precision_verified": 0.6667,
+    "precision_verified_min": 0.95,
+    "fairness_pass": true,
+    "tokenhound_recall": 0.8333,
+    "union_recall": 0.8333,
+    "pass": false
+  }
+}

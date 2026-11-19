@@ -173,7 +173,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: aiagentpro/tokenhound-action@v1
+      - uses: aiagentpro/tokenhound/dist/github-action@v1.0.0
         with:
           new-only: true      # fail only on keys that are not in the baseline
 ```

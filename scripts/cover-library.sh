@@ -4,7 +4,8 @@
 # tests in tests/api, must be at least COVER_MIN percent (default 85).
 #
 # POSIX sh, so it runs on macOS, Linux and Windows (Git Bash). The profile is written
-# to a temporary file and removed; nothing is left in the tree.
+# to a temporary file and removed; nothing is left in the tree. With COVER_TOTAL_OUT
+# set, the total percent is also written to that file (the release gates read it).
 set -eu
 
 go=${GO:-go}
@@ -25,6 +26,9 @@ total=$("$go" tool cover -func="$profile" | awk '$1 == "total:" { sub("%", "", $
 if [ -z "$total" ]; then
 	echo "cover-library: no total in the coverage profile" >&2
 	exit 2
+fi
+if [ -n "${COVER_TOTAL_OUT:-}" ]; then
+	printf '%s\n' "$total" >"$COVER_TOTAL_OUT"
 fi
 if awk -v t="$total" -v m="$min" 'BEGIN { exit !(t + 0 >= m + 0) }'; then
 	echo "cover-library: library package coverage $total% (minimum $min%)"

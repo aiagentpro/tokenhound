@@ -25,9 +25,13 @@ to happen before the first public release, not after.
 - `internal/` keeps everything private; `cmd/tokenhound` stays the only `main`.
 - The GitHub Action source lives in `dist/github-action/`, next to the npm, PyPI
   and Scoop channels, because it is a distribution channel of the released binary.
-  It is not under `.github/`: that directory holds this repository's own automation,
-  and GitHub Marketplace requires an Action's `action.yml` at the root of its own
-  repository (`aiagentpro/tokenhound-action`), where the release copies it.
+  It is not under `.github/`: that directory holds this repository's own automation.
+  Users reference it by path in this repository,
+  `uses: aiagentpro/tokenhound/dist/github-action@vX.Y.Z` (or a commit SHA); there is
+  no separate Action repository and no moving major tag. GitHub Marketplace lists only
+  actions whose `action.yml` sits at a repository root, so the Action is not listed
+  there. Its self-test runs from `.github/workflows/ci.yml` with
+  `uses: ./dist/github-action`.
 - `dist/` holds the source of each distribution channel (npm, PyPI, Scoop, the
   GitHub Action), not build output. GoReleaser writes its build output to
   `bin/release/` (set by `dist:` in `.goreleaser.yaml`), which is gitignored with

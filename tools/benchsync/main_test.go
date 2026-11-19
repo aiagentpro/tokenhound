@@ -54,7 +54,7 @@ func setup(t *testing.T) fixture {
 
 func call(f fixture, args ...string) (int, string) {
 	var out, errb bytes.Buffer
-	code := run(append([]string{"-readme", f.readme, "-results", f.results}, args...), &out, &errb)
+	code := run(append([]string{"-readme", f.readme, "-results", f.results, "-bench", f.bench}, args...), &out, &errb)
 	return code, out.String() + errb.String()
 }
 
@@ -71,8 +71,8 @@ func TestSyncFromRepoUsesNewestSummary(t *testing.T) {
 	s := string(page)
 	for _, want := range []string{
 		"run on 2026-12-02 against TokenHound commit `feecd1927feb` at seed 20261113: 1,047 planted AI keys and 1,175 decoys",
-		"(https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-12-02/RESULTS.md)",
-		"(https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-12-02/summary.json)",
+		"(bench/results/2026-12-02/RESULTS.md)",
+		"(bench/results/2026-12-02/summary.json)",
 		"gitleaks: tuned config found no additional key at this seed.",
 		"Verified precision 100.00% (against the benchmark's ground-truth responder, not real providers).",
 		"and the fairness check passed) met: yes",
@@ -82,7 +82,7 @@ func TestSyncFromRepoUsesNewestSummary(t *testing.T) {
 		"| TruffleHog (default config) | 98.21% | 41.83% | 58.67% | 482 | 8 | 175 of 416 |",
 		"| GitHub secret scanning | not run yet (Story 5.19) | - | - | - | - | - |",
 		"A missed live key is the expensive error, so recall matters most for leak scanning.",
-		"[method](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md)",
+		"[method](bench/METHOD.md)",
 		"which favours TokenHound's recall",
 	} {
 		if !strings.Contains(s, want) {
@@ -97,7 +97,7 @@ func TestSyncFromRepoUsesNewestSummary(t *testing.T) {
 	if strings.Contains(s, "TruffleHog: tuned config found no additional key") {
 		t.Error("TruffleHog tuned differs from default but got the note")
 	}
-	if strings.Contains(s, "blob/main/RESULTS.md") {
+	if strings.Contains(s, "(bench/RESULTS.md)") {
 		t.Error("links the moving top-level RESULTS.md")
 	}
 	if strings.Contains(s, "99.99%") {
@@ -279,7 +279,7 @@ func TestSyncShowsTokenHoundBesideBaselines(t *testing.T) {
 		"| Tool | Precision | Recall | F1 | Keys missed | False alarms | Keys called live correctly | Model | Run date |",
 		"| TokenHound | 93.15% | 100.00% | 96.45% | 0 | 77 | n/a (verified against the benchmark responder) | - | 2026-12-02 |",
 		"| Claude Code 2.1.327 | 80.00% | 40.11% | 53.43% | 627 | 105 | 25.00% | `claude-opus-5-5` | 2026-12-02 |",
-		"(https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md#coding-agent-baselines)",
+		"(bench/METHOD.md#coding-agent-baselines)",
 		"[`docs/benchmark/baseline-claude-code.json`](docs/benchmark/baseline-claude-code.json)",
 	} {
 		if !strings.Contains(s, want) {
@@ -366,5 +366,42 @@ func TestFailedBaselineIsMarked(t *testing.T) {
 		if page, _ := os.ReadFile(f.readme); !strings.Contains(string(page), "| Codex 2.1.327 ("+reason+") |") {
 			t.Errorf("%s: no marker:\n%s", reason, page)
 		}
+	}
+}
+
+// TestDefaultSummaryIsTheBenchDirectory: with no -summary the newest summary
+// under -bench is pulled, -summary= regenerates from results.json alone, and
+// the README links the benchmark by a path relative to the README.
+func TestDefaultSummaryIsTheBenchDirectory(t *testing.T) {
+	f := setup(t)
+	if code, out := call(f); code != 0 || !strings.Contains(out, "(run 2026-12-02)") {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	page, _ := os.ReadFile(f.readme)
+	if !strings.Contains(string(page), "[agent leak benchmark](bench/results/2026-12-02/RESULTS.md)") ||
+		!strings.Contains(string(page), "[METHOD.md](bench/METHOD.md)") {
+		t.Fatalf("links are not relative to the README:\n%s", page)
+	}
+	if strings.Contains(string(page), "https://") {
+		t.Errorf("the block links outside this repository:\n%s", page)
+	}
+	// -summary= reads results.json only: a newer published summary is not pulled.
+	p := filepath.Join(f.bench, "results", "2026-12-09")
+	_ = os.MkdirAll(p, 0o755)
+	_ = os.WriteFile(filepath.Join(p, "summary.json"), []byte(summaryJSON("2026-12-09")), 0o644)
+	if code, out := call(f, "-summary="); code != 0 || !strings.Contains(out, "(run 2026-12-02)") {
+		t.Fatalf("-summary=: exit %d: %s", code, out)
+	}
+	// A README in a subdirectory links back up to the benchmark.
+	sub := filepath.Join(f.dir, "docs", "x")
+	_ = os.MkdirAll(sub, 0o755)
+	r := filepath.Join(sub, "README.md")
+	_ = os.WriteFile(r, []byte(readme), 0o644)
+	var out, errb bytes.Buffer
+	if code := run([]string{"-readme", r, "-results", f.results, "-bench", f.bench}, &out, &errb); code != 0 {
+		t.Fatalf("exit %d: %s%s", code, out.String(), errb.String())
+	}
+	if page, _ := os.ReadFile(r); !strings.Contains(string(page), "(../../bench/METHOD.md)") {
+		t.Fatalf("subdirectory README link:\n%s", page)
 	}
 }

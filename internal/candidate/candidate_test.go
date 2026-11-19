@@ -162,3 +162,19 @@ func TestCandidatePartsShowOnlyRedactedKeys(t *testing.T) {
 		t.Errorf("JSON parts shape: %s", js)
 	}
 }
+
+// TestLocationAllowCovers: a bare allow covers any finding, the id form only the named
+// ids.
+func TestLocationAllowCovers(t *testing.T) {
+	bare := candidate.LocationAllow{Bare: true}
+	if !bare.Covers() || !bare.Covers("th_0123456789abcdef") {
+		t.Error("a bare allow must cover every finding")
+	}
+	ids := candidate.LocationAllow{IDs: []string{"openai.project-key", "th_0123456789abcdef"}}
+	if !ids.Covers("anthropic.api-key", "th_0123456789abcdef") || !ids.Covers("openai.project-key") {
+		t.Error("the id form must cover a named id")
+	}
+	if ids.Covers("anthropic.api-key", "th_fedcba9876543210") || ids.Covers() {
+		t.Error("the id form must not cover an unnamed id")
+	}
+}

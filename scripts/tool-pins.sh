@@ -5,9 +5,11 @@
 #   tool-pins.sh npm                    devDependencies.npm of dist/npm/package.json:
 #                                       must be an exact X.Y.Z, 11.5.1 or later (trusted
 #                                       publishing needs it); needs node
-#   tool-pins.sh twine                  the version from the one line `twine==X.Y.Z`
-#   tool-pins.sh check-wheel-contents   or `check-wheel-contents==X.Y.Z` of
-#                                       dist/pypi/requirements-tools.txt
+#   tool-pins.sh twine                  the version from the one line `twine==X.Y.Z`,
+#   tool-pins.sh check-wheel-contents   `check-wheel-contents==X.Y.Z` or
+#   tool-pins.sh cffconvert             `cffconvert==X.Y.Z` of
+#                                       dist/pypi/requirements-tools.txt (cffconvert
+#                                       validates CITATION.cff in CI, Story 4.14)
 #
 # In the requirements file CRLF line endings, trailing whitespace, blank lines and
 # `#` comment lines are tolerated; any other line naming the tool (another specifier,
@@ -24,7 +26,7 @@ npm_json=${TOOL_PINS_NPM_JSON:-$root/dist/npm/package.json}
 reqs=${TOOL_PINS_REQUIREMENTS:-$root/dist/pypi/requirements-tools.txt}
 
 usage() {
-	echo "usage: tool-pins.sh npm | twine | check-wheel-contents" >&2
+	echo "usage: tool-pins.sh npm | twine | check-wheel-contents | cffconvert" >&2
 	exit 2
 }
 
@@ -61,7 +63,7 @@ npm)
 	fi
 	printf '%s\n' "$v"
 	;;
-twine | check-wheel-contents)
+twine | check-wheel-contents | cffconvert)
 	tool=$1
 	[ -f "$reqs" ] || fail "$reqs does not exist"
 	# Lines naming the tool, CR and trailing whitespace removed, comments and blanks skipped.

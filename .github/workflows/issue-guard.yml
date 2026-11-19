@@ -1,0 +1,66 @@
+name: Issue guard
+
+# Scans every new or edited issue and issue comment for keys (Story 4.14). On a
+# finding it adds the possible-secret label and posts a fixed comment telling the
+# author to rotate the key. It never echoes the key: the body is read from the event
+# payload file by tools/issueguard and piped to `tokenhound scan - --no-verify`; no
+# step prints the body, the scan output or a redacted form, and the comment text is
+# fixed (tools/issueguard, Comment).
+#
+# Least privilege: issues write and contents read on the one job. It runs on issues
+# and issue_comment only (which includes pull request conversation comments), never
+# on pull_request_target, and checks out the default branch, so no code from an
+# issue, a pull request or a fork runs. The comment is posted once per issue: an issue
+# that already has the possible-secret label gets no second comment.
+# Self-test: go test ./tools/issueguard (CI community job and make community-check).
+
+on:
+  issues:
+    types: [opened, edited]
+  issue_comment:
+    types: [created, edited]
+
+permissions:
+  contents: read
+
+# One run at a time per issue, so two quick edits cannot both post the comment.
+concurrency:
+  group: issue-guard-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  guard:
+    name: scan for keys
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - name: Build tokenhound from the default branch
+        run: go build -trimpath -o "$RUNNER_TEMP/tokenhound" ./cmd/tokenhound
+      - name: Scan the body (decision only; the body is never printed)
+        id: scan
+        run: go run ./tools/issueguard -event "$GITHUB_EVENT_PATH" -tokenhound "$RUNNER_TEMP/tokenhound" -comment-file "$RUNNER_TEMP/issue-guard-comment.md"
+      - name: Post the rotation comment (once per issue), then add the possible-secret label
+        if: ${{ steps.scan.outputs.possible-secret == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ steps.scan.outputs.number }}
+        # The issues API (not gh issue/pr) so the same calls serve issues and pull
+        # requests.
+        run: |
+          labels=$(gh api "repos/$GH_REPO/issues/$NUMBER/labels" --jq '.[].name')
+          if printf '%s\n' "$labels" | grep -qxF possible-secret; then
+            echo "issue-guard: #$NUMBER already has possible-secret; no second comment"
+          else
+            gh api -X POST "repos/$GH_REPO/issues/$NUMBER/comments" -F "body=@$RUNNER_TEMP/issue-guard-comment.md" >/dev/null
+          fi
+          gh api -X POST "repos/$GH_REPO/issues/$NUMBER/labels" -f "labels[]=possible-secret" >/dev/null

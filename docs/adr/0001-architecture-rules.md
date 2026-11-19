@@ -128,7 +128,8 @@ package (depguard `internal-uses-model-not-root`; `internal/cli`, `internal/hook
 imports only `model`; `internal/registry` imports only `model`, the embed-only
 `registry` data package and `internal/yamlschema`; `internal/netx` and `internal/gitx` import only `model` and
 `internal/secret`; `report` imports only the library package (`pkg/tokenhound`), `model`, the standard
-library and `internal/netx`.
+library, `internal/netx` and `internal/report/social` (a dependency-free hook through which
+`tools/socialpreview` reaches the share card renderer without a public API, Story 4.14).
 
 ### AD-16: Test fixtures never contain realistic keys
 

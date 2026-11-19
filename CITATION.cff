@@ -1,0 +1,22 @@
+# Citation metadata (https://citation-file-format.github.io). Checked in CI with
+# `cffconvert --validate`. No version or release date: they would drift between
+# releases; cite the release you used by its tag.
+cff-version: 1.2.0
+message: "If you use TokenHound in research or a publication, please cite it as below."
+title: TokenHound
+type: software
+abstract: >-
+  TokenHound finds the AI provider keys coding agents have spread across a machine
+  and its repositories, verifies each key with one read-only call, prices the
+  exposure in dollars a day, and blocks keys in agent tool calls before they run.
+authors:
+  - alias: aiagentpro
+repository-code: "https://github.com/aiagentpro/tokenhound"
+url: "https://github.com/aiagentpro/tokenhound"
+license: Apache-2.0
+keywords:
+  - secret-scanning
+  - api-keys
+  - llm-security
+  - coding-agents
+  - devsecops

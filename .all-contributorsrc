@@ -1,0 +1,27 @@
+{
+  "projectName": "tokenhound",
+  "projectOwner": "aiagentpro",
+  "repoType": "github",
+  "repoHost": "https://github.com",
+  "files": [],
+  "commitConvention": "angular",
+  "contributorsPerLine": 7,
+  "linkToUsage": false,
+  "skipCi": true,
+  "types": {
+    "registry": {
+      "symbol": "R",
+      "description": "Registry: providers, surfaces or spend data",
+      "link": "[<%= symbol %>](<%= url %> \"<%= description %>\"),"
+    }
+  },
+  "contributors": [
+    {
+      "login": "aiagentpro",
+      "name": "aiagentpro",
+      "avatar_url": "https://avatars.githubusercontent.com/u/210264028?v=4",
+      "profile": "https://github.com/aiagentpro",
+      "contributions": ["code", "doc", "maintenance", "registry"]
+    }
+  ]
+}

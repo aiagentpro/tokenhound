@@ -29,11 +29,11 @@ docs_url: https://example.com/docs/authentication
 revoke_url: https://example.com/settings/api-keys
 rotate_doc: https://example.com/docs/rotate-keys
 usage_url: https://example.com/settings/usage
-# Optional: the conventional environment variable names of the key, suggested by fix
+# The conventional environment variable names of the key, suggested by fix
 # plans. A multi-part credential lists one name per part, in credential part order.
-# env_vars: [EXAMPLE_API_KEY]
+env_vars: [EXAMPLE_API_KEY]
 
-# Optional: multi-part credentials (for example a key id plus a secret). Each part
+# Optional: multi-part credentials (such as a key id plus a secret). Each part
 # names a pattern below, and a pattern may back at most one part. Part names are
 # snake_case or kebab-case (access_key_id, key-id). The first part is the primary:
 # detect pairs every other part with the nearest primary (by line) in scope and
@@ -51,11 +51,13 @@ usage_url: https://example.com/settings/usage
 patterns:
   # Detector id is "<provider id>.<pattern name>", here example.api-key.
   - name: api-key
-    regex: '\bexample_[A-Za-z0-9]{32}\b'
+    # xmpl_ is a placeholder for the provider's real key prefix. It deliberately does
+    # not repeat the id: golden files name the id, and must never hold key text.
+    regex: '\bxmpl_[A-Za-z0-9]{32}\b'
     # high: unique prefix or structure; medium: needs keyword context; low: weak shape.
     confidence: high
     # Optional: literal prefix every match starts with (used for fast prefiltering).
-    prefix: example_
+    prefix: xmpl_
     # Optional: words that raise confidence when they appear near a match.
     keywords: [example]
     # Optional: true drops a match with no keyword on its line or an adjacent line.
@@ -72,7 +74,7 @@ patterns:
     # Strings that must not match any pattern in the registry (placeholders, docs
     # samples, look-alikes).
     negative_examples:
-      - "EXAMPLE_API_KEY=example_your-key-here"
+      - "EXAMPLE_API_KEY=xmpl_your-key-here"
     # Optional: true once the pattern is retired. Its id stays reserved.
     # deprecated: false
     # Optional: a verify block for this pattern only, replacing the provider block

@@ -37,7 +37,7 @@ updates:
     commit-message:
       prefix: chore
       include: scope
-  # dist/pypi/requirements-tools.txt pins twine and check-wheel-contents.
+  # dist/pypi/requirements-tools.txt pins twine, check-wheel-contents and cffconvert.
   - package-ecosystem: pip
     directory: /dist/pypi
     target-branch: dev

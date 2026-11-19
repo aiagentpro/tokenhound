@@ -1,0 +1,28 @@
+# Copy to .github/workflows/tokenhound.yml in your repository.
+#
+# Scans every pull request for leaked AI keys, verifies them read-only, posts one PR
+# comment and uploads SARIF to code scanning. Pin both actions by full commit SHA in
+# production (the tags are shown here for readability). Inputs and outputs:
+# https://github.com/aiagentpro/tokenhound/blob/main/dist/github-action/README.md
+name: TokenHound
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  tokenhound:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write    # the PR comment
+      security-events: write  # the SARIF upload
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: aiagentpro/tokenhound-action@v1
+        with:
+          new-only: true      # fail only on keys that are not in the baseline

@@ -373,8 +373,9 @@ linters:
             - pkg: github.com/aiagentpro/tokenhound
               desc: "[spine] netx and gitx import only the model package and internal/secret"
         # Spine: report imports only the library package, the model package, the
-        # standard library, internal/netx (for alert reporters) and the
-        # golang.org/x/image font packages (share card rendering, Story 2.11).
+        # standard library, internal/netx (for alert reporters), the
+        # golang.org/x/image font packages (share card rendering, Story 2.11) and
+        # internal/report/social (the social preview hook, Story 4.14).
         report-imports:
           list-mode: strict
           files:
@@ -385,6 +386,7 @@ linters:
             - github.com/aiagentpro/tokenhound/pkg/tokenhound
             - github.com/aiagentpro/tokenhound/pkg/model
             - github.com/aiagentpro/tokenhound/internal/netx
+            - github.com/aiagentpro/tokenhound/internal/report/social
             - golang.org/x/image/font
             - golang.org/x/image/font/opentype
             - golang.org/x/image/font/sfnt

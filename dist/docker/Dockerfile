@@ -11,7 +11,7 @@
 #
 # The base is the Chainguard git image (git and CA certificates, no package manager),
 # pinned by the digest of its multi-arch index; Dependabot proposes digest updates.
-FROM cgr.dev/chainguard/git:latest@sha256:caa7647e036b43c39a0d47a8fe6730bc0f75627841eff3df2ba60a1fc6357341
+FROM cgr.dev/chainguard/git:latest@sha256:c9c721096683b30291be5c9472bac69cd322e5203a9796b0d992d533dbf51903
 
 ARG TARGETARCH
 ARG VERSION

@@ -39,7 +39,7 @@
   <a href="README.fr.md">Français</a>
 </p>
 
-Dies ist eine Community-Übersetzung; maßgeblich ist das [englische README](../../README.md).
+Dies ist eine Community-Übersetzung; maßgeblich ist das [englische README](../../README.md), das aktueller sein kann, etwa bei den Benchmark-Ergebnissen und den Installationsbefehlen.
 
 Coding-Agenten kopieren API-Schlüssel in Konfigurationsdateien, `.env`-Dateien, Notebooks, die Shell-Historie
 und Sitzungsprotokolle. TokenHound ist ein lokaler Scanner, der genau dafür gebaut ist:

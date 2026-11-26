@@ -39,7 +39,7 @@
   <a href="README.fr.md">Français</a>
 </p>
 
-本文是社区翻译版本，内容以[英文 README](../../README.md) 为准。
+本文是社区翻译版本，内容以[英文 README](../../README.md) 为准；基准测试结果、安装命令等内容，英文版可能更新。
 
 编码智能体会把 API 密钥复制到配置文件、`.env` 文件、notebook、shell 历史和会话记录里。TokenHound 正是为此打造的本地扫描器：
 

@@ -640,6 +640,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- Each translated README says the English README may be more up to date, for
+  example in the benchmark results and install commands.
+
 - Dependabot opens one pull request a week for every ecosystem (Go modules, GitHub
   Actions, npm, pip and the Docker base image) through a multi-ecosystem group,
   instead of one per ecosystem.

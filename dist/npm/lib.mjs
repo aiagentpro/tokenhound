@@ -3,6 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
+// The npm organization scope of the six platform packages (@tokenhound/<os>-<cpu>,
+// the esbuild layout). The main package `tokenhound` stays unscoped.
+export const SCOPE = '@tokenhound';
+
 // The six release targets: GoReleaser os/arch and the npm os/cpu they map to.
 export const TARGETS = [
   { goos: 'darwin', goarch: 'arm64', os: 'darwin', cpu: 'arm64', ext: 'tar.gz' },
@@ -13,13 +17,15 @@ export const TARGETS = [
   { goos: 'windows', goarch: 'amd64', os: 'win32', cpu: 'x64', ext: 'zip' },
 ].map((t) => ({
   ...t,
-  name: `tokenhound-${t.os}-${t.cpu}`,
+  name: `${SCOPE}/${t.os}-${t.cpu}`,
   exe: t.os === 'win32' ? 'tokenhound.exe' : 'tokenhound',
 }));
 
 export const MAIN = 'tokenhound';
 
-// Publish order: every platform package first, the main package last.
+// Publish order: every platform package first, the main package last. A package's
+// directory under an --out dir is its name, so platform packages sit in
+// <out>/@tokenhound/<os>-<cpu>/ as in node_modules.
 export const PACKAGES = [...TARGETS.map((t) => t.name), MAIN];
 
 export function archiveName(version, t) {

@@ -2,7 +2,7 @@
 // Publish the packages written by build.mjs, or bootstrap the package names.
 //
 //   node dist/npm/publish.mjs --out <dir> [--dry-run]
-//   node dist/npm/publish.mjs bootstrap --work <dir> [--dry-run]
+//   node dist/npm/publish.mjs bootstrap [--work <dir>] [--dry-run]
 //
 // Publish: the six platform packages first, the main package last, each with
 // `npm publish --provenance --access public`. A version already on npm is skipped, so
@@ -12,7 +12,9 @@
 //
 // Bootstrap (npm-bootstrap.yml only): publish a 0.0.0 placeholder of each package
 // that does not exist yet, so trusted publishing can be configured for it. It refuses
-// when every package already exists.
+// when every package already exists. Each missing name is published once, in order;
+// the first failure stops the run (a re-run picks up the names still missing).
+// --work defaults to bin/npm-bootstrap.
 //
 // --dry-run prints the npm publish commands instead of running them; `npm view`
 // still runs. Exit codes: 0 done, 1 a check or npm command failed, 2 usage error.
@@ -208,8 +210,10 @@ export function bootstrap({ work, dryRun = false, view = npmView, exec = npmExec
   return results;
 }
 
+export const BOOTSTRAP_WORK = path.join('bin', 'npm-bootstrap');
+
 const USAGE =
-  'usage: node publish.mjs --out <dir> [--dry-run]\n       node publish.mjs bootstrap --work <dir> [--dry-run]';
+  'usage: node publish.mjs --out <dir> [--dry-run]\n       node publish.mjs bootstrap [--work <dir>] [--dry-run]';
 
 export function main(argv, { stdout = process.stdout, stderr = process.stderr, view, exec } = {}) {
   const log = (m) => stdout.write(`publish: ${m}\n`);
@@ -219,10 +223,10 @@ export function main(argv, { stdout = process.stdout, stderr = process.stderr, v
     if (view) deps.view = view;
     if (exec) deps.exec = exec;
     if (args._.length === 1 && args._[0] === 'bootstrap') {
-      if (!args.work || args.out) {
+      if (args.out || args.work === '') {
         throw new UsageError(USAGE);
       }
-      bootstrap({ work: args.work, ...deps });
+      bootstrap({ work: args.work || BOOTSTRAP_WORK, ...deps });
       return 0;
     }
     if (args._.length > 0 || !args.out || args.work) {

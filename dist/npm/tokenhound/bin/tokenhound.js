@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // TokenHound npm launcher (AD-17). It carries no logic beyond finding the native
-// binary in the platform package npm installed (tokenhound-<os>-<arch>) and running
+// binary in the platform package npm installed (@tokenhound/<os>-<arch>) and running
 // it with the same arguments, stdin, stdout and stderr. SIGINT, SIGTERM and SIGHUP are
 // forwarded to the binary (on Windows the console delivers Ctrl+C to it directly), and its exit code (0, 1 or 2) becomes this process's
 // exit code. A binary killed by a signal re-raises that signal here.
@@ -25,6 +25,10 @@ const SUPPORTED = [
 const FORWARDED = process.platform === 'win32' ? [] : ['SIGINT', 'SIGTERM', 'SIGHUP'];
 const IGNORED = process.platform === 'win32' ? ['SIGINT', 'SIGTERM'] : [];
 
+// The npm scope of the platform packages. Only @tokenhound/<os>-<arch> is resolved;
+// the old unscoped tokenhound-<os>-<arch> placeholders are never used.
+const SCOPE = '@tokenhound';
+
 // binaryPath returns the absolute path of the native binary for platform and arch,
 // or null when the platform is unsupported or its package is not installed.
 function binaryPath(platform, arch, resolve) {
@@ -34,7 +38,7 @@ function binaryPath(platform, arch, resolve) {
   }
   const exe = platform === 'win32' ? 'tokenhound.exe' : 'tokenhound';
   try {
-    return resolve('tokenhound-' + key + '/bin/' + exe);
+    return resolve(SCOPE + '/' + key + '/bin/' + exe);
   } catch (err) {
     return null;
   }
@@ -100,4 +104,4 @@ if (require.main === module) {
   main();
 }
 
-module.exports = { SUPPORTED, binaryPath, missingMessage };
+module.exports = { SCOPE, SUPPORTED, binaryPath, missingMessage };

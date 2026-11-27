@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import { launcherSrc, makeInstall, overridePlatform, runLauncher, tmpdir } from './helpers.mjs';
 
 const require = createRequire(import.meta.url);
-const { SUPPORTED, binaryPath, missingMessage } = require(launcherSrc);
+const { SCOPE, SUPPORTED, binaryPath, missingMessage } = require(launcherSrc);
 
 const host = `${process.platform}-${process.arch}`;
 const hostSupported = SUPPORTED.includes(host);
@@ -79,14 +79,14 @@ test('a binary killed by a signal makes the launcher die by the same signal', { 
 test('a binary that cannot start: message on stderr, exit 2', { skip: noSignals && 'exec bits do not exist on Windows' || !hostSupported }, async (t) => {
   const { root, launcher } = install(t);
   const fs = require('node:fs');
-  fs.chmodSync(path.join(root, 'node_modules', `tokenhound-${host}`, 'bin', 'tokenhound'), 0o644);
+  fs.chmodSync(path.join(root, 'node_modules', '@tokenhound', host, 'bin', 'tokenhound'), 0o644);
   const r = await runLauncher(launcher, ['version']);
   assert.equal(r.code, 2);
   assert.equal(r.stdout, '');
   assert.match(r.stderr, /^TokenHound could not start .*tokenhound: EACCES\n$/);
 });
 
-test('Windows resolves tokenhound.exe in tokenhound-win32-x64', async (t) => {
+test('Windows resolves tokenhound.exe in @tokenhound/win32-x64', async (t) => {
   const { root, launcher } = install(t, ['win32-x64']);
   const preload = overridePlatform(root, 'win32', 'x64');
   const r = await runLauncher(launcher, ['version'], { preload });
@@ -94,9 +94,31 @@ test('Windows resolves tokenhound.exe in tokenhound-win32-x64', async (t) => {
   assert.equal(r.code, 0);
 
   const resolved = binaryPath('win32', 'x64', (id) => id);
-  assert.equal(resolved, 'tokenhound-win32-x64/bin/tokenhound.exe');
-  assert.equal(binaryPath('win32', 'arm64', (id) => id), 'tokenhound-win32-arm64/bin/tokenhound.exe');
-  assert.equal(binaryPath('linux', 'x64', (id) => id), 'tokenhound-linux-x64/bin/tokenhound');
+  assert.equal(resolved, '@tokenhound/win32-x64/bin/tokenhound.exe');
+  assert.equal(binaryPath('win32', 'arm64', (id) => id), '@tokenhound/win32-arm64/bin/tokenhound.exe');
+  assert.equal(binaryPath('linux', 'x64', (id) => id), '@tokenhound/linux-x64/bin/tokenhound');
+});
+
+test('the launcher resolves the same scoped names build.mjs publishes', async () => {
+  const { TARGETS } = await import('../lib.mjs');
+  assert.equal(SCOPE, '@tokenhound');
+  assert.deepEqual(
+    TARGETS.map((tg) => binaryPath(tg.os, tg.cpu, (id) => id)),
+    TARGETS.map((tg) => `${tg.name}/bin/${tg.exe}`),
+  );
+});
+
+test('old unscoped tokenhound-<os>-<arch> packages are never used', async (t) => {
+  const root = tmpdir(t);
+  const launcher = makeInstall(root, [host, 'win32-x64'], { legacy: true });
+  const r = await runLauncher(launcher, ['version']);
+  assert.equal(r.code, 2);
+  assert.equal(r.stdout, '');
+  assert.equal(r.stderr, MSG(host));
+  const preload = overridePlatform(root, 'win32', 'x64');
+  const w = await runLauncher(launcher, ['version'], { preload });
+  assert.equal(w.code, 2);
+  assert.equal(w.stderr, MSG('win32-x64'));
 });
 
 const MSG = (key) => `TokenHound has no binary for ${key} in this install. See https://github.com/aiagentpro/tokenhound#install\n`;

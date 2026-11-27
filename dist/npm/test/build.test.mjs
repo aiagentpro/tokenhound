@@ -51,12 +51,14 @@ test('builds seven packages with the release version and the verified binaries',
   const out = path.join(tmpdir(t), 'npm');
   const r = runBuild(['--dist', dist, '--version', VERSION, '--out', out]);
   assert.equal(r.code, 0, r.stderr);
-  assert.deepEqual(fs.readdirSync(out).sort(), ['tokenhound', ...TARGETS.map((tg) => tg.name)].sort());
+  assert.deepEqual(fs.readdirSync(out).sort(), ['@tokenhound', 'tokenhound']);
+  assert.deepEqual(fs.readdirSync(path.join(out, '@tokenhound')).sort(), TARGETS.map((tg) => `${tg.os}-${tg.cpu}`).sort());
 
   for (const tg of TARGETS) {
     const dir = path.join(out, tg.name);
     const pkg = readJSON(path.join(dir, 'package.json'));
     assert.equal(pkg.name, tg.name);
+    assert.equal(pkg.name, `@tokenhound/${tg.os}-${tg.cpu}`);
     assert.equal(pkg.version, VERSION);
     assert.deepEqual(pkg.os, [tg.os]);
     assert.deepEqual(pkg.cpu, [tg.cpu]);
@@ -101,7 +103,7 @@ test('a rebuild replaces earlier package directories', (t) => {
   const dist = makeDist(t);
   const out = path.join(tmpdir(t), 'npm');
   assert.equal(runBuild(['--dist', dist, '--version', VERSION, '--out', out]).code, 0);
-  const stale = path.join(out, 'tokenhound-linux-x64', 'stale.txt');
+  const stale = path.join(out, '@tokenhound', 'linux-x64', 'stale.txt');
   fs.writeFileSync(stale, 'old');
   assert.equal(runBuild(['--dist', dist, '--version', VERSION, '--out', out]).code, 0);
   assert.ok(!fs.existsSync(stale));
@@ -177,5 +179,5 @@ test('snapshot versions with build metadata build', (t) => {
   const dist = makeDist(t, v);
   const out = path.join(tmpdir(t), 'npm');
   assert.equal(runBuild(['--dist', dist, '--version', v, '--out', out]).code, 0);
-  assert.equal(readJSON(path.join(out, 'tokenhound', 'package.json')).optionalDependencies['tokenhound-linux-x64'], v);
+  assert.equal(readJSON(path.join(out, 'tokenhound', 'package.json')).optionalDependencies['@tokenhound/linux-x64'], v);
 });

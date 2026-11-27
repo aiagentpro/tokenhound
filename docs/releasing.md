@@ -297,7 +297,7 @@ force-pushed, and no version number is ever reused.
 2. Pull the broken version, once `1.0.1` is out (or right away when the broken
    version is dangerous to install):
    - **npm:** `npm deprecate tokenhound@1.0.0 "<reason>; use 1.0.1"`, and the same for
-     each `tokenhound-<os>-<arch>@1.0.0` platform package. Never `npm unpublish`.
+     each `@tokenhound/<os>-<arch>@1.0.0` platform package. Never `npm unpublish`.
    - **PyPI:** yank `1.0.0` on pypi.org (Manage project, Releases, Options, Yank) with
      the reason. Never delete the release or its files.
    - **Homebrew and Scoop:** if `1.0.1` cannot ship soon, `git revert` the
@@ -327,11 +327,15 @@ force-pushed, and no version number is ever reused.
 ## npm
 
 `npx tokenhound` runs the main package `tokenhound`, a launcher with no install
-scripts and no dependencies beyond six optional platform packages
-`tokenhound-darwin-arm64`, `tokenhound-darwin-x64`, `tokenhound-linux-arm64`,
-`tokenhound-linux-x64`, `tokenhound-win32-arm64` and `tokenhound-win32-x64`, each
+scripts and no dependencies beyond six optional platform packages in the
+`@tokenhound` npm organization scope: `@tokenhound/darwin-arm64`,
+`@tokenhound/darwin-x64`, `@tokenhound/linux-arm64`, `@tokenhound/linux-x64`,
+`@tokenhound/win32-arm64` and `@tokenhound/win32-x64` (the esbuild layout), each
 pinned to the exact release version and carrying the binary from that release's
-archive. The `@tokenhound` scope stays reserved for plugins. The `npm-publish` job
+archive. The launcher resolves only these scoped names. The main package stays
+unscoped, so users still run `npx tokenhound`. Plugins, when they come, use
+`@tokenhound/plugin-*` names in the same scope. Scoped packages are always published
+with `--access public`. The `npm-publish` job
 in `release.yml` runs in the protected environment `npm-publish` and authenticates
 with OIDC trusted publishing (npm 11.5.1 or later, `id-token: write`); no npm token
 is stored for it, and `tools/workflowcheck` fails if any workflow except
@@ -354,32 +358,69 @@ is stored for it, and `tools/workflowcheck` fails if any workflow except
 Trusted publishing can only be configured for a package that already exists, so the
 names are claimed once before the first release:
 
-1. On npmjs.com, create a granular access token with read and write access to
-   packages, a short expiry (one day) and no organization scope.
-2. Store it as the repository secret `NPM_BOOTSTRAP_TOKEN` (Settings, Secrets and
+1. On npmjs.com, create the free npm organization `tokenhound` first (Add
+   Organization, the free plan for public packages), owned by the maintainer account.
+   The `@tokenhound` scope exists only once the organization does; without it the
+   scoped placeholders cannot be published.
+2. Create a granular access token with read and write access to packages and scopes
+   (all packages, or the `tokenhound` package plus the `@tokenhound` scope), a short
+   expiry (one day) and no organization permissions.
+3. Store it as the repository secret `NPM_BOOTSTRAP_TOKEN` (Settings, Secrets and
    variables, Actions).
-3. Run the `npm bootstrap` workflow (`.github/workflows/npm-bootstrap.yml`, Actions
-   tab, Run workflow, from `main`; it does nothing on other branches). It publishes version `0.0.0` of each of the seven packages
-   that does not exist yet: a README pointing to this repository, no binary, no
-   scripts. It fails, publishing nothing, if every package already exists.
-4. In the repository settings (Environments), create the environment
+4. Run the `npm bootstrap` workflow (`.github/workflows/npm-bootstrap.yml`, Actions
+   tab, Run workflow, from `main`; it does nothing on other branches). It publishes
+   version `0.0.0` of each of the seven packages that does not exist yet (the six
+   `@tokenhound/<os>-<arch>` names, then `tokenhound`), each with `--access public`:
+   a README pointing to this repository, no binary, no scripts. Each name is tried
+   once; the first failure stops the run, and a re-run publishes only the names
+   still missing. It fails, publishing nothing, if every package already exists.
+   `node dist/npm/publish.mjs bootstrap --work bin/npm-bootstrap --dry-run` prints
+   the seven `npm publish` commands without publishing.
+5. In the repository settings (Environments), create the environment
    `npm-publish` with required reviewers, or a deployment branch rule that allows
    only `main`. The `npm-publish` job runs in it.
-5. For each of the seven packages on npmjs.com (package Settings, Trusted
+6. For each of the seven packages on npmjs.com (package Settings, Trusted
    publishing), add a GitHub Actions trusted publisher: organization or user
    `aiagentpro`, repository `tokenhound`, workflow filename `release.yml`,
-   environment `npm-publish`.
-6. Delete the `NPM_BOOTSTRAP_TOKEN` secret and revoke the token on npmjs.com. Then,
+   environment `npm-publish`. The seven packages are `tokenhound`,
+   `@tokenhound/darwin-arm64`, `@tokenhound/darwin-x64`, `@tokenhound/linux-arm64`,
+   `@tokenhound/linux-x64`, `@tokenhound/win32-arm64` and `@tokenhound/win32-x64`.
+7. Delete the `NPM_BOOTSTRAP_TOKEN` secret and revoke the token on npmjs.com. Then,
    in each package's settings, set publishing access to require two-factor
    authentication and disallow tokens.
-7. After the first real release is published, deprecate the placeholders so nobody
-   installs them by version:
+8. After the first real release is published, deprecate the placeholders so nobody
+   installs them by version (`<1.0.0` covers both `0.0.0` and the `0.0.0-stage`
+   version npm adds while a new package is staged; the pause keeps the calls apart):
 
    ```sh
-   for p in tokenhound tokenhound-darwin-arm64 tokenhound-darwin-x64 tokenhound-linux-arm64 tokenhound-linux-x64 tokenhound-win32-arm64 tokenhound-win32-x64; do
-     npm deprecate "$p@0.0.0" "placeholder"
+   for p in tokenhound @tokenhound/darwin-arm64 @tokenhound/darwin-x64 @tokenhound/linux-arm64 @tokenhound/linux-x64 @tokenhound/win32-arm64 @tokenhound/win32-x64; do
+     npm deprecate "$p@<1.0.0" "placeholder"
+     sleep 5
    done
    ```
+
+#### The old unscoped placeholders
+
+The first bootstrap attempt on 27 Nov 2026 claimed unscoped platform names and npm's
+spam detection stopped it at `tokenhound-win32-arm64` ("Package name triggered spam
+detection"): seven near-identical new top-level names in a minute look like name
+squatting. Four unscoped `0.0.0` placeholders were published before the stop:
+`tokenhound-darwin-arm64`, `tokenhound-darwin-x64`, `tokenhound-linux-arm64` and
+`tokenhound-linux-x64`. Nothing installs or resolves them; the launcher only uses
+the scoped names.
+
+After `1.0.0` is published, deprecate all four (the whole package, every version)
+with a message pointing to `tokenhound`, one command at a time:
+
+```sh
+npm deprecate tokenhound-darwin-arm64 "Not used by TokenHound. Install tokenhound: npx tokenhound"
+npm deprecate tokenhound-darwin-x64 "Not used by TokenHound. Install tokenhound: npx tokenhound"
+npm deprecate tokenhound-linux-arm64 "Not used by TokenHound. Install tokenhound: npx tokenhound"
+npm deprecate tokenhound-linux-x64 "Not used by TokenHound. Install tokenhound: npx tokenhound"
+```
+
+Never unpublish them, and never unpublish several names in a burst: deprecation keeps
+the names held and tells anyone who finds them where to go.
 
 ### Verifying an npm release
 

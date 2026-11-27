@@ -343,7 +343,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   locally.
 - npm packages so `npx tokenhound` works (`packaging/npm/`): the main package
   `tokenhound` is a launcher with no install scripts that runs the native binary from
-  one of six exact-pinned optional platform packages `tokenhound-<os>-<arch>`,
+  one of six exact-pinned optional platform packages `@tokenhound/<os>-<arch>`,
   passing arguments, stdio, SIGINT, SIGTERM, SIGHUP and exit codes through. The
   packages are built from the release archives after their sha256 is checked
   against the signed `checksums.txt`, and a separate `npm-publish` release job
@@ -684,6 +684,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Each translated README says the English README may be more up to date, for
   example in the benchmark results and install commands.
+- The six npm platform packages move to the `@tokenhound` organization scope
+  (Story 4.27): `@tokenhound/darwin-arm64`, `@tokenhound/darwin-x64`,
+  `@tokenhound/linux-arm64`, `@tokenhound/linux-x64`, `@tokenhound/win32-arm64` and
+  `@tokenhound/win32-x64`, the esbuild layout. Claiming six unscoped
+  `tokenhound-<os>-<arch>` names in a minute tripped npm's spam detection. The main
+  package is still `tokenhound` and the command is still `npx tokenhound`; the
+  launcher resolves only the scoped names, and `build.mjs`, `publish.mjs` (including
+  `bootstrap`, which publishes each missing name once with `--access public`), the
+  npm install e2e and `docs/releasing.md` use them. `docs/releasing.md` adds creating
+  the free npm organization `tokenhound` first, lists the seven packages to configure
+  for trusted publishing, and gives the `npm deprecate` commands for the four unscoped
+  `0.0.0` placeholders published before the stop.
 - The managed git pre-commit and pre-push hooks fail closed (Story 4.26). The script
   runs `tokenhound` from `PATH`, else the binary that ran `hook install` (its absolute
   path is recorded, so GUI git clients with a short `PATH` keep working); when neither

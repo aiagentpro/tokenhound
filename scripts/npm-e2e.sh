@@ -37,7 +37,9 @@ node dist/npm/build.mjs --dist "$dist" --version "$version" --out "$out"
 
 rm -rf "$tgz"
 mkdir -p "$tgz"
-for d in "$out"/*/; do
+# Platform packages are scoped (@tokenhound/<os>-<arch>) and sit in $out/@tokenhound/;
+# npm packs @tokenhound/<os>-<arch> as tokenhound-<os>-<arch>-<version>.tgz.
+for d in "$out"/@tokenhound/*/ "$out"/tokenhound/; do
 	(cd "$d" && npm pack --silent --pack-destination "$tgz" >/dev/null)
 done
 n=0
@@ -74,6 +76,12 @@ npx --no-install tokenhound version >version.txt
 cat version.txt
 first=$(head -n 1 version.txt | tr -d '\r')
 [ "$first" = "tokenhound $version" ] || fail "version printed '$first', want 'tokenhound $version'"
+
+# The binary must come from the scoped platform package, never an unscoped name.
+[ -f "node_modules/@tokenhound/$platform/package.json" ] || fail "node_modules/@tokenhound/$platform not installed"
+name=$(node -p "require(require('path').resolve(process.argv[1])).name" "node_modules/@tokenhound/$platform/package.json")
+[ "$name" = "@tokenhound/$platform" ] || fail "platform package is named '$name', want '@tokenhound/$platform'"
+[ ! -e "node_modules/tokenhound-$platform" ] || fail "unscoped tokenhound-$platform installed"
 
 echo x | npx --no-install tokenhound scan - --no-verify || fail "scan - exited $?, want 0"
 echo "npm-e2e: pass"

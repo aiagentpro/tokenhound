@@ -41,7 +41,8 @@ func TestHookInstallUninstallCLI(t *testing.T) {
 		t.Fatalf("install: code=%d stdout=%q stderr=%q", r.code, r.stdout, r.stderr)
 	}
 	data, err := os.ReadFile(hook)
-	if err != nil || string(data) != string(githook.ScriptFor(githook.PreCommit, exe)) {
+	// The script records the program with forward slashes (C:/... under Git Bash).
+	if err != nil || string(data) != string(githook.ScriptFor(githook.PreCommit, filepath.ToSlash(exe))) {
 		t.Fatalf("hook = %q %v", data, err)
 	}
 	r = runWith(t, d, "hook", "install", "--pre-commit")

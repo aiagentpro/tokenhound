@@ -38,6 +38,11 @@ type Pattern struct {
 	// Rest are the pattern components below Prefix; empty when Prefix is the file.
 	// A "**" component matches any number of directories.
 	Rest []string
+	// Base is set for a machine pattern moved by a config directory variable (see
+	// ClaudeConfigDirEnv): the directory it names, forward slashes. Files below Base
+	// but outside the home directory are read too and display as Label + "/" + the
+	// path below Base.
+	Base, Label string
 }
 
 // Glob reports whether the pattern names more than one possible file.
@@ -71,9 +76,81 @@ func Resolve(pattern string, env Env) (Pattern, bool) {
 		if !ok {
 			return Pattern{}, false
 		}
-		return splitPrefix(abs, windows), true
+		abs, base := relocate(abs, env)
+		p := splitPrefix(abs, windows)
+		if base != "" {
+			p.Base, p.Label = base, "$"+ClaudeConfigDirEnv
+		}
+		return p, true
 	}
 	return Pattern{}, false
+}
+
+// ClaudeConfigDirEnv is the variable that moves Claude Code's user configuration.
+// Claude Code's documentation (https://code.claude.com/docs/en/claude-directory,
+// checked 2026-11-26) says: "If you set CLAUDE_CONFIG_DIR, every ~/.claude path on
+// this page lives under that directory instead. The same applies to .claude.json,
+// which otherwise sits at ~/.claude.json." So ~/.claude/<rest> becomes
+// $CLAUDE_CONFIG_DIR/<rest> (settings.json, settings.local.json, projects/ and the
+// rest) and ~/.claude.json becomes $CLAUDE_CONFIG_DIR/.claude.json. Project files
+// (<project>/.claude/...) do not move.
+const ClaudeConfigDirEnv = "CLAUDE_CONFIG_DIR"
+
+// Home-relative names that ClaudeConfigDirEnv moves: the directory, whose contents
+// keep their path below it, and the file that moves into it under its own name.
+const (
+	claudeHomeDir  = ".claude"
+	claudeHomeFile = ".claude.json"
+)
+
+// ClaudeConfigDir returns the directory ClaudeConfigDirEnv names for env, cleaned and
+// with forward slashes, and true; "" and false when the variable is unset, empty or
+// not an absolute path for the OS (Claude Code's documentation asks for an absolute
+// path; a relative one is not guessed at).
+func ClaudeConfigDir(env Env) (string, bool) {
+	if env.Getenv == nil {
+		return "", false
+	}
+	v := strings.TrimSpace(env.Getenv(ClaudeConfigDirEnv))
+	if v == "" {
+		return "", false
+	}
+	windows := env.GOOS == "windows"
+	if windows {
+		v = strings.ReplaceAll(v, `\`, "/")
+	}
+	if !absolute(v, windows) {
+		return "", false
+	}
+	v = cleanBase(v, windows)
+	if !windows || !strings.HasPrefix(v, "//") {
+		v = path.Clean(v)
+	}
+	return v, true
+}
+
+// relocate moves an expanded machine path (forward slashes) below
+// ClaudeConfigDirEnv when that variable is set and the path is ~/.claude, below it,
+// or ~/.claude.json. base is the config directory, or "" when nothing moved.
+func relocate(abs string, env Env) (moved, base string) {
+	dir, ok := ClaudeConfigDir(env)
+	if !ok {
+		return abs, ""
+	}
+	windows := env.GOOS == "windows"
+	home := cleanBase(env.Home, windows)
+	a := abs
+	eq := func(x, y string) bool { return x == y || windows && strings.EqualFold(x, y) }
+	claude := home + "/" + claudeHomeDir
+	switch {
+	case eq(a, claude):
+		return dir, dir
+	case len(a) > len(claude) && eq(a[:len(claude)+1], claude+"/"):
+		return dir + a[len(claude):], dir
+	case eq(a, home+"/"+claudeHomeFile):
+		return dir + "/" + claudeHomeFile, dir
+	}
+	return abs, ""
 }
 
 func hasDotDot(p string) bool {
@@ -202,6 +279,21 @@ func MatchComponents(pat, name []string, foldCase bool) bool {
 		return false
 	}
 	return MatchComponents(pat[1:], name[1:], foldCase)
+}
+
+// displayPath is DisplayPath for a file of p: below home it is "~/..."; below the
+// config directory p.Base (outside home) it is p.Label + "/...".
+func displayPath(abs string, p Pattern, home string, windows bool) (string, bool) {
+	if d, ok := DisplayPath(abs, home, windows); ok {
+		return d, true
+	}
+	if p.Base == "" {
+		return "", false
+	}
+	if d, ok := DisplayPath(abs, p.Base, windows); ok {
+		return p.Label + strings.TrimPrefix(d, "~"), true
+	}
+	return "", false
 }
 
 // DisplayPath returns the "~/"-prefixed, forward-slash path of abs (an absolute path

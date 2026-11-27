@@ -9,7 +9,7 @@ TokenHound 1.2.3  registry 2026.11.26  scanned fixture-repo (1 file) in 0.0s
   UNVER  OpenAI  sk-pro...TEST (56)  potential $28,800/day  .env:1
 
   Why C: In repo fixture-repo: 1 high-confidence key not verified live or dead.
-  Next:  tokenhound scan
+  Next:  verification was off; to check which keys are live run: tokenhound scan --verify
 --- file s.txt
 TokenHound 1.2.3  registry 2026.11.26  scanned fixture-repo (1 file) in 0.0s
   verification off  history not scanned: add --history
@@ -19,4 +19,4 @@ TokenHound 1.2.3  registry 2026.11.26  scanned fixture-repo (1 file) in 0.0s
   UNVER  OpenAI  sk-pro...TEST (56)  potential $28,800/day  .env:1
 
   Why C: In repo fixture-repo: 1 high-confidence key not verified live or dead.
-  Next:  tokenhound scan
+  Next:  verification was off; to check which keys are live run: tokenhound scan --verify

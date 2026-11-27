@@ -47,6 +47,16 @@ func Ephemeral(p string) bool {
 // Homebrew, asdf, mise or nix link into a versioned directory), that entry is used,
 // so the hook survives an upgrade. A path is quoted for the shell when it needs it.
 func ResolveCommand(exe string, onPath []string) (command string, missing bool) {
+	p := ResolveProgram(exe, onPath)
+	if p == "" {
+		return Program, true
+	}
+	return Quote(p), false
+}
+
+// ResolveProgram is the unquoted path ResolveCommand chooses, or "" when it falls
+// back to the bare Program.
+func ResolveProgram(exe string, onPath []string) string {
 	if exe != "" && !Ephemeral(exe) {
 		if exeInfo, err := os.Stat(exe); err == nil {
 			for _, p := range onPath {
@@ -54,18 +64,18 @@ func ResolveCommand(exe string, onPath []string) (command string, missing bool) 
 					continue
 				}
 				if fi, err := os.Stat(p); err == nil && os.SameFile(fi, exeInfo) {
-					return Quote(p), false
+					return p
 				}
 			}
 		}
-		return Quote(exe), false
+		return exe
 	}
 	for _, p := range onPath {
 		if p != "" && !Ephemeral(p) {
-			return Quote(p), false
+			return p
 		}
 	}
-	return Program, true
+	return ""
 }
 
 // shellSpecial are the characters that make a path need quoting in a hook command.
@@ -121,7 +131,8 @@ const (
 
 // ClaudeCodeFiles resolves the literal (non-glob) machine-tier paths of the
 // claude-code surface in reg for goos and home: ~/.claude/settings.json,
-// ~/.claude/settings.local.json and ~/.claude.json on every OS today.
+// ~/.claude/settings.local.json and ~/.claude.json on every OS today, or those files
+// under CLAUDE_CONFIG_DIR when getenv sets it.
 func ClaudeCodeFiles(reg *registry.Registry, goos, home string, getenv func(string) string) []string {
 	s, ok := reg.Surface(ClaudeCodeSettingsSurface)
 	if !ok {
@@ -137,10 +148,35 @@ func ClaudeCodeFiles(reg *registry.Registry, goos, home string, getenv func(stri
 	return out
 }
 
-// ClaudeCodeFound reports whether Claude Code is installed for the user at home:
-// ~/.claude is a directory or one of paths (from ClaudeCodePaths) exists.
-func ClaudeCodeFound(home string, paths []string) bool {
-	if fi, err := os.Stat(filepath.Join(home, ".claude")); err == nil && fi.IsDir() {
+// ClaudeConfigDirEnv is the variable that moves Claude Code's user configuration
+// (see surface.ClaudeConfigDirEnv).
+const ClaudeConfigDirEnv = surface.ClaudeConfigDirEnv
+
+// DisplayFile names the OS path abs for output: "~/..." when it lies below home, else
+// abs with forward slashes.
+func DisplayFile(abs, home, goos string) string {
+	slash := filepath.ToSlash(abs)
+	if d, ok := surface.DisplayPath(slash, filepath.ToSlash(home), goos == "windows"); ok {
+		return d
+	}
+	return slash
+}
+
+// ClaudeDir returns Claude Code's user configuration directory as an OS path: the
+// directory CLAUDE_CONFIG_DIR names when it is set to an absolute path (see
+// surface.ClaudeConfigDirEnv for how Claude Code resolves it), else <home>/.claude.
+// moved reports the first case.
+func ClaudeDir(goos, home string, getenv func(string) string) (dir string, moved bool) {
+	if d, ok := surface.ClaudeConfigDir(surface.Env{GOOS: goos, Home: home, Getenv: getenv}); ok {
+		return filepath.FromSlash(d), true
+	}
+	return filepath.Join(home, ".claude"), false
+}
+
+// ClaudeCodeFound reports whether Claude Code is installed for the user: claudeDir
+// (from ClaudeDir) is a directory or one of paths (from ClaudeCodePaths) exists.
+func ClaudeCodeFound(claudeDir string, paths []string) bool {
+	if fi, err := os.Stat(claudeDir); err == nil && fi.IsDir() {
 		return true
 	}
 	for _, p := range paths {

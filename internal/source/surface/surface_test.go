@@ -36,7 +36,7 @@ type scanOut struct {
 
 func scan(t *testing.T, spec source.Spec) scanOut {
 	t.Helper()
-	s, err := surface.New(spec)
+	s, err := newSurface(spec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -116,6 +116,53 @@ func TestMachineChunks(t *testing.T) {
 	}
 }
 
+// TestMachineConfigDir: with CLAUDE_CONFIG_DIR outside home the Claude Code files are
+// read there (settings, .claude.json and transcripts) and named
+// $CLAUDE_CONFIG_DIR/...; the files under ~/.claude are not read.
+func TestMachineConfigDir(t *testing.T) {
+	unixOnly(t)
+	home, moved := t.TempDir(), t.TempDir()
+	write(t, filepath.Join(home, ".claude", "settings.json"), `{"env": {"OLD": "old-home-value"}}`)
+	write(t, filepath.Join(moved, "settings.json"), `{"env": {"NEW": "moved-value"}}`)
+	write(t, filepath.Join(moved, ".claude.json"), `{"mcpServers": {"s": {"env": {"K": "moved-json"}}}}`)
+	write(t, filepath.Join(moved, "projects", "p", "s.jsonl"), `{"message":{"content":"moved transcript"}}`)
+	getenv := func(k string) string {
+		if k == surface.ClaudeConfigDirEnv {
+			return moved
+		}
+		return ""
+	}
+	out := scan(t, source.Spec{Scope: source.ScopeMachine, Home: home, Getenv: getenv})
+	if len(out.warns) != 0 {
+		t.Fatalf("warnings = %+v", out.warns)
+	}
+	var got []string
+	for _, c := range out.chunks {
+		got = append(got, c.Location.Path+" "+string(c.Data))
+	}
+	slices.Sort(got)
+	want := []string{
+		"$CLAUDE_CONFIG_DIR/.claude.json K=moved-json",
+		"$CLAUDE_CONFIG_DIR/projects/p/s.jsonl moved transcript",
+		"$CLAUDE_CONFIG_DIR/settings.json NEW=moved-value",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("chunks = %q\nwant %q", got, want)
+	}
+	// A config dir below home keeps the "~/" form.
+	inHome := filepath.Join(home, ".claude-work")
+	write(t, filepath.Join(inHome, "settings.json"), `{"env": {"W": "work-value"}}`)
+	out = scan(t, source.Spec{Scope: source.ScopeMachine, Home: home, Getenv: func(k string) string {
+		if k == surface.ClaudeConfigDirEnv {
+			return inHome
+		}
+		return ""
+	}})
+	if len(out.chunks) != 1 || out.chunks[0].Location.Path != "~/.claude-work/settings.json" {
+		t.Errorf("chunks = %+v", out.chunks)
+	}
+}
+
 func TestMachineSkipsMissingAndNonRegular(t *testing.T) {
 	unixOnly(t)
 	home := t.TempDir()
@@ -140,7 +187,7 @@ func TestMachineSkipsMissingAndNonRegular(t *testing.T) {
 	if len(out.chunks) != 0 || !slices.Equal(out.warns, want) {
 		t.Errorf("non-regular files: %+v", out)
 	}
-	s, err := surface.New(source.Spec{Scope: source.ScopeMachine, Home: home})
+	s, err := newSurface(source.Spec{Scope: source.ScopeMachine, Home: home})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -332,15 +379,15 @@ func TestNewErrors(t *testing.T) {
 		"missing root":   {Scope: source.ScopeProject, Root: filepath.Join(t.TempDir(), "nope")},
 		"root is a file": {Scope: source.ScopeProject, Root: writeFile(t)},
 	} {
-		if _, err := surface.New(spec); err == nil {
+		if _, err := newSurface(spec); err == nil {
 			t.Errorf("%s: no error", name)
 		}
 	}
-	s, err := surface.New(source.Spec{Scope: source.ScopeProject, Root: t.TempDir()})
+	s, err := newSurface(source.Spec{Scope: source.ScopeProject, Root: t.TempDir()})
 	if err != nil || s.Target().Kind != model.TargetRepo {
 		t.Errorf("project source: %v %+v", err, s)
 	}
-	m, err := surface.New(source.Spec{Scope: source.ScopeMachine, Home: t.TempDir()})
+	m, err := newSurface(source.Spec{Scope: source.ScopeMachine, Home: t.TempDir()})
 	if err != nil || m.Target() != (model.Target{Kind: model.TargetMachine, ID: "local", Visibility: model.VisibilityUnknown}) {
 		t.Errorf("machine source: %v %+v", err, m)
 	}
@@ -357,7 +404,7 @@ func TestStopsWhenEmitReturnsFalse(t *testing.T) {
 	unixOnly(t)
 	home := t.TempDir()
 	write(t, filepath.Join(home, ".claude", "settings.json"), `{"permissions":{"allow":["long command one","long command two"]}}`)
-	s, err := surface.New(source.Spec{Scope: source.ScopeMachine, Home: home})
+	s, err := newSurface(source.Spec{Scope: source.ScopeMachine, Home: home})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,7 +435,7 @@ func TestSymlinkedGlobPrefixOutsideHomeIsNotRead(t *testing.T) {
 // runSource scans with a source and returns what it reported, statuses included.
 func runSource(t *testing.T, spec source.Spec) (scanOut, map[string]string) {
 	t.Helper()
-	s, err := surface.New(spec)
+	s, err := newSurface(spec)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -539,5 +586,33 @@ func TestProjectRootAtHomeIsSkipped(t *testing.T) {
 	write(t, filepath.Join(sub, ".env"), "A=value-in-the-sub-dir\n")
 	if out, _ := runSource(t, source.Spec{Scope: source.ScopeProject, Root: sub, Home: home}); len(out.chunks) != 1 {
 		t.Errorf("sub root chunks = %d", len(out.chunks))
+	}
+}
+
+// TestMachineConfigDirRelativeWarns: a relative CLAUDE_CONFIG_DIR gives one
+// surface_parse_failed warning (location CLAUDE_CONFIG_DIR, detail
+// config_dir_relative) and the ~/.claude files are read.
+func TestMachineConfigDirRelativeWarns(t *testing.T) {
+	unixOnly(t)
+	home := t.TempDir()
+	write(t, filepath.Join(home, ".claude", "settings.json"), `{"env": {"A": "home-value"}}`)
+	getenv := func(k string) string {
+		if k == surface.ClaudeConfigDirEnv {
+			return "relative/claude"
+		}
+		return ""
+	}
+	out := scan(t, source.Spec{Scope: source.ScopeMachine, Home: home, Getenv: getenv})
+	if len(out.warns) != 1 || out.warns[0].Code != model.CodeSurfaceParseFailed ||
+		out.warns[0].Location != surface.ClaudeConfigDirEnv || out.warns[0].DetailCode != surface.DetailConfigDirRelative {
+		t.Errorf("warnings = %+v", out.warns)
+	}
+	if len(out.chunks) != 1 || out.chunks[0].Location.Path != "~/.claude/settings.json" {
+		t.Errorf("chunks = %+v", out.chunks)
+	}
+	// Unset or absolute: no warning.
+	out = scan(t, source.Spec{Scope: source.ScopeMachine, Home: home})
+	if len(out.warns) != 0 {
+		t.Errorf("unset: warnings = %+v", out.warns)
 	}
 }

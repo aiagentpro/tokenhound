@@ -27,6 +27,11 @@ func TestHookInstallUninstallCLI(t *testing.T) {
 	repo.Write("a.txt", "a\n")
 	repo.Commit("one", "A", cliDay0)
 	d := hookDeps(t, repo.Dir)
+	// The tokenhound that runs the install is recorded in the script.
+	exe := filepath.Join(t.TempDir(), "bin", "tokenhound")
+	writeAt(t, exe, "#!/bin/sh\n")
+	d.executable = func() (string, error) { return exe, nil }
+	d.lookPath = func(string) []string { return nil }
 	hook := filepath.Join(repo.Dir, ".git", "hooks", "pre-commit")
 
 	r := runWith(t, d, "hook", "install", "--pre-commit")
@@ -36,7 +41,7 @@ func TestHookInstallUninstallCLI(t *testing.T) {
 		t.Fatalf("install: code=%d stdout=%q stderr=%q", r.code, r.stdout, r.stderr)
 	}
 	data, err := os.ReadFile(hook)
-	if err != nil || string(data) != string(githook.Script(githook.PreCommit)) {
+	if err != nil || string(data) != string(githook.ScriptFor(githook.PreCommit, exe)) {
 		t.Fatalf("hook = %q %v", data, err)
 	}
 	r = runWith(t, d, "hook", "install", "--pre-commit")

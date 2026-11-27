@@ -18,7 +18,7 @@ import (
 func TestNotVisitedWhenStoppedEarly(t *testing.T) {
 	unixOnly(t)
 	home := t.TempDir()
-	s, err := surface.New(source.Spec{Scope: source.ScopeMachine, Home: home})
+	s, err := newSurface(source.Spec{Scope: source.ScopeMachine, Home: home})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -50,7 +50,7 @@ func TestStoppedMidScanKeepsLaterSurfacesNotVisited(t *testing.T) {
 	unixOnly(t)
 	home := t.TempDir()
 	write(t, filepath.Join(home, ".claude", "settings.json"), `{"permissions":{"allow":["long command one"]}}`)
-	s, err := surface.New(source.Spec{Scope: source.ScopeMachine, Home: home})
+	s, err := newSurface(source.Spec{Scope: source.ScopeMachine, Home: home})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -93,7 +93,7 @@ func TestBinarySurfaceFileIsSkippedAndCounted(t *testing.T) {
 	// NUL at byte 100, a key-like command after byte 9000: binary, skipped, no warning.
 	bin := "ls\n" + strings.Repeat("a", 97) + "\x00" + strings.Repeat("b", 9000) + "\nexport K=sk-test-abcdefghij\n"
 	write(t, filepath.Join(home, ".bash_history"), bin)
-	s, err := surface.New(source.Spec{Scope: source.ScopeMachine, Home: home})
+	s, err := newSurface(source.Spec{Scope: source.ScopeMachine, Home: home})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,7 +172,7 @@ func TestSharedDedupeBySymlinkedRoot(t *testing.T) {
 	share := source.NewSurfaceShare()
 	var total int
 	for _, r := range []string{root, link} {
-		s, err := surface.New(source.Spec{Scope: source.ScopeProject, Root: r, Home: t.TempDir(), Share: share})
+		s, err := newSurface(source.Spec{Scope: source.ScopeProject, Root: r, Home: t.TempDir(), Share: share})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -208,7 +208,7 @@ func TestSharedWalkBudgetWarnsOnce(t *testing.T) {
 		{Scope: source.ScopeProject, Root: root, Home: home, Share: share, MaxWalkEntries: 10},
 		{Scope: source.ScopeMachine, Home: home, Share: share, MaxWalkEntries: 10},
 	} {
-		s, err := surface.New(spec)
+		s, err := newSurface(spec)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -231,12 +231,12 @@ func TestSharedWalkBudgetWarnsOnce(t *testing.T) {
 
 func TestSourceNames(t *testing.T) {
 	unixOnly(t)
-	m, err := surface.New(source.Spec{Scope: source.ScopeMachine, Home: t.TempDir()})
+	m, err := newSurface(source.Spec{Scope: source.ScopeMachine, Home: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
 	root := t.TempDir()
-	p, err := surface.New(source.Spec{Scope: source.ScopeProject, Root: root, Home: t.TempDir()})
+	p, err := newSurface(source.Spec{Scope: source.ScopeProject, Root: root, Home: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestProjectRootGoneBeforeScan(t *testing.T) {
 	unixOnly(t)
 	root := filepath.Join(t.TempDir(), "proj")
 	write(t, filepath.Join(root, ".env"), "A=1\n")
-	s, err := surface.New(source.Spec{Scope: source.ScopeProject, Root: root, Home: t.TempDir()})
+	s, err := newSurface(source.Spec{Scope: source.ScopeProject, Root: root, Home: t.TempDir()})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -278,7 +278,7 @@ func TestBinaryTranscript(t *testing.T) {
 	unixOnly(t)
 	home := t.TempDir()
 	write(t, filepath.Join(home, ".codex", "sessions", "a", "bin.jsonl"), "{\"payload\":{\"x\":\"abcdefghijklmnop\"}}\n\x00\n")
-	s, err := surface.New(source.Spec{Scope: source.ScopeMachine, Home: home})
+	s, err := newSurface(source.Spec{Scope: source.ScopeMachine, Home: home})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -297,7 +297,7 @@ func TestBinaryJSONLIsQuietSkipEvenOverBudget(t *testing.T) {
 	unixOnly(t)
 	home := t.TempDir()
 	write(t, filepath.Join(home, ".codex", "sessions", "a", "big.jsonl"), "{\"payload\":{\"x\":\"abc\"}}\n\x00"+strings.Repeat("a", 5000)+"\n")
-	s, err := surface.New(source.Spec{Scope: source.ScopeMachine, Home: home, MaxBytes: 10})
+	s, err := newSurface(source.Spec{Scope: source.ScopeMachine, Home: home, MaxBytes: 10})
 	if err != nil {
 		t.Fatal(err)
 	}

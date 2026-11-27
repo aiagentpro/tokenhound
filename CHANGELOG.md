@@ -657,10 +657,51 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gains `detectors.<id>.revoke_url`, `env_var` and `no_env_var`, used by the SARIF
   rule help. See `docs/detection.md` and `docs/spend.md`.
 
+- `--verify` turns verification on for one run, over `verify: false` in a config file
+  and `TOKENHOUND_VERIFY=false` (Story 4.26). With `--no-verify` it is a usage error.
+- `TOKENHOUND_HOOK_MISSING=allow` lets a git hook whose `tokenhound` is not on `PATH`
+  through with a warning (see below).
+
+### Fixed
+
+- `CLAUDE_CONFIG_DIR` is honoured wherever TokenHound looks for Claude Code's user
+  configuration (Story 4.26), as Claude Code resolves it: `~/.claude/<rest>` becomes
+  `$CLAUDE_CONFIG_DIR/<rest>` and `~/.claude.json` becomes
+  `$CLAUDE_CONFIG_DIR/.claude.json`. `hook install --claude-code` and
+  `hook uninstall --claude-code` change `$CLAUDE_CONFIG_DIR/settings.json` and name
+  that path in their output; the session-end scan reads the moved settings,
+  `.claude.json` and transcripts; `tokenhound`, `scan`, `agents` and the other
+  machine scans read the moved files too, located as `$CLAUDE_CONFIG_DIR/...` when the
+  directory is outside home (`~/...` when it is inside). A relative
+  `CLAUDE_CONFIG_DIR`, or one that exists but is not a readable directory, makes
+  `hook install` and `hook uninstall` exit 2 naming it; scans read `~/.claude` then
+  and warn (`surface_parse_failed`, location `CLAUDE_CONFIG_DIR`, detail
+  `config_dir_relative`; the session-end scan prints and records
+  `config_dir_relative`). Before, the hook went to `~/.claude/settings.json`, which
+  Claude Code never read.
+
 ### Changed
 
 - Each translated README says the English README may be more up to date, for
   example in the benchmark results and install commands.
+- The managed git pre-commit and pre-push hooks fail closed (Story 4.26). The script
+  runs `tokenhound` from `PATH`, else the binary that ran `hook install` (its absolute
+  path is recorded, so GUI git clients with a short `PATH` keep working); when neither
+  is found it blocks the commit or push with two lines naming the fix (install
+  TokenHound, or `git commit --no-verify` / `git push --no-verify` to skip once)
+  instead of printing "scan skipped" and letting it through.
+  `TOKENHOUND_HOOK_MISSING=allow` lets it through with a warning instead. The marker
+  is now `# tokenhound-managed v2`; a v1 hook from an earlier release is still
+  recognised, and `tokenhound hook install --pre-commit` (or `--pre-push`) replaces it
+  in place and says the earlier hook let commits through.
+- After a scan with verification off, the `Next:` line says why and ends with the
+  scan again with `--verify`, so the pasted command runs in any shell:
+  `Next:  verification was off; to check which keys are live run: tokenhound scan . --verify`.
+  `report --from` names `tokenhound scan --verify`.
+- The headline of a scan whose keys are all dead says where they are, by the source:
+  `still in history` (a commit), `staged` (only staged changes, as with
+  `scan --staged`), `in the working tree` (a repository's files), else `found`. It
+  said `still in history` for every dead key.
 
 - Dependabot opens one pull request a week for every ecosystem (Go modules, GitHub
   Actions, npm, pip and the Docker base image) through a multi-ecosystem group,

@@ -154,8 +154,9 @@ type Target struct {
 type Location struct {
 	Target Target       `json:"target"`
 	Kind   LocationKind `json:"kind"`
-	// Path uses forward slashes; machine paths start with "~/" and archive members
-	// are joined with "!/".
+	// Path uses forward slashes; machine paths start with "~/" (or with
+	// "$CLAUDE_CONFIG_DIR/" for Claude Code files moved outside the home directory)
+	// and archive members are joined with "!/".
 	Path      string    `json:"path"`
 	Line      int       `json:"line,omitempty"`
 	Column    int       `json:"column,omitempty"`

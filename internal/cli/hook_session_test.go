@@ -502,3 +502,82 @@ func TestCompleteScan(t *testing.T) {
 		}
 	}
 }
+
+// TestSessionEndConfigDir: with CLAUDE_CONFIG_DIR the session-end scan reads the
+// settings, .claude.json and transcript there, and not the files under ~/.claude.
+func TestSessionEndConfigDir(t *testing.T) {
+	a, b, c := cliKey(t, "openai", 81), cliKey(t, "anthropic", 82), cliKey(t, "openai", 83)
+	e := newSessionEnv(t, hookScanDeps(t, true))
+	moved := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	withConfigDir(&e.d, moved)
+	writeAt(t, filepath.Join(moved, ".claude.json"), claudeJSONWithKey(a))
+	tr := filepath.Join(moved, "projects", "-work-app", "s1.jsonl")
+	writeAt(t, tr, transcriptWithKey(b))
+	writeAt(t, filepath.Join(e.home, ".claude", "settings.json"), settingsWithKey(c))
+	r := e.run(t, e.payload(t, tr))
+	if r.code != ExitOK || r.stdout != "" || !strings.HasPrefix(r.stderr, "TokenHound: 2 new keys in Claude Code files after this session") {
+		t.Fatalf("run: %+v", r)
+	}
+	state := e.state(hook.LastSessionFile)
+	for _, want := range []string{"/.claude.json:5", "/projects/-work-app/s1.jsonl:2"} {
+		if !strings.Contains(state, want) {
+			t.Errorf("state lacks %q:\n%s", want, state)
+		}
+	}
+	if strings.Contains(state, "~/.claude/settings.json") {
+		t.Errorf("the old ~/.claude/settings.json was read:\n%s", state)
+	}
+	assertNoLeaks(t, "session end config dir", map[string]string{"stderr": r.stderr, "state": state}, []string{a, b, c})
+}
+
+// TestSessionReminderPruneConfigDir: with CLAUDE_CONFIG_DIR outside home, a complete
+// agents scan drops a pending id stored under that directory once the key is gone,
+// and keeps ids of project files and of other absolute paths.
+func TestSessionReminderPruneConfigDir(t *testing.T) {
+	e := newSessionEnv(t, hookScanDeps(t, true))
+	moved := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", moved) // the surface scan reads the process environment
+	withConfigDir(&e.d, moved)
+	writeAt(t, filepath.Join(moved, "settings.json"), "{}\n")
+	ls := hook.LastSession{SessionID: "s", Findings: []hook.SessionFinding{
+		{ID: "th_00000000000000b1", Provider: "openai", Location: filepath.ToSlash(filepath.Join(moved, "settings.json")) + ":3"},
+		{ID: "th_00000000000000b2", Provider: "openai", Location: ".claude/settings.local.json:3"},
+		{ID: "th_00000000000000b3", Provider: "openai", Location: "/elsewhere/settings.json:3"},
+	}}
+	dir := hook.StateDir(e.userDir)
+	if err := hook.WriteLastSession(dir, ls); err != nil {
+		t.Fatal(err)
+	}
+	r := runWith(t, e.d, "agents", "--include-test-keys", "--no-verify")
+	if !strings.Contains(r.stdout, "2 new keys found after your last Claude Code session") {
+		t.Errorf("agents: %q %q", r.stdout, r.stderr)
+	}
+	var ids []string
+	for _, f := range hook.PendingFindings(dir) {
+		ids = append(ids, f.ID)
+	}
+	if strings.Join(ids, ",") != "th_00000000000000b2,th_00000000000000b3" {
+		t.Errorf("pending %v", ids)
+	}
+}
+
+// TestConfigDirRelativeWarns: a relative CLAUDE_CONFIG_DIR is not guessed at; the
+// session-end scan reads ~/.claude and prints and records config_dir_relative, and
+// agents reports a surface_parse_failed warning with detail config_dir_relative.
+func TestConfigDirRelativeWarns(t *testing.T) {
+	e := newSessionEnv(t, hookScanDeps(t, true))
+	t.Setenv("CLAUDE_CONFIG_DIR", "relative/claude")
+	withConfigDir(&e.d, "relative/claude")
+	r := e.run(t, e.payload(t, e.transcript))
+	if r.code != ExitOK || r.stderr != "TokenHound session scan warning: config_dir_relative.\n" {
+		t.Errorf("session end: %+v", r)
+	}
+	if !strings.Contains(e.state(hook.LastSessionFile), `"config_dir_relative"`) {
+		t.Errorf("state: %s", e.state(hook.LastSessionFile))
+	}
+	r = runWith(t, e.d, "agents", "--no-verify", "--format", "json")
+	if !strings.Contains(r.stdout, `"location": "CLAUDE_CONFIG_DIR"`) || !strings.Contains(r.stdout, `"detail_code": "config_dir_relative"`) {
+		t.Errorf("agents json lacks the warning: %s", r.stdout)
+	}
+}

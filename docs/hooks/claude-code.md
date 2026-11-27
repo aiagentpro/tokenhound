@@ -15,7 +15,8 @@ tokenhound hook install --claude-code
 ## What install writes
 
 Install adds two hook groups to `~/.claude/settings.json` (your user settings, used
-in every project):
+in every project; `$CLAUDE_CONFIG_DIR/settings.json` when
+[CLAUDE_CONFIG_DIR](#claude_config_dir) is set):
 
 ```json
 {
@@ -114,13 +115,61 @@ Outside a repository it prints `Not in a git repo: no Claude Code project hook
 installed.` and exits 2. A project hook usually wants a program every teammate has, so
 consider `--command tokenhound` or `--command "npx tokenhound"`.
 
+## CLAUDE_CONFIG_DIR
+
+Claude Code reads its user configuration from the directory `CLAUDE_CONFIG_DIR`
+names, when it is set. Its documentation
+([Explore the .claude directory](https://code.claude.com/docs/en/claude-directory))
+says every `~/.claude` path moves under that directory, and `~/.claude.json` with it.
+TokenHound resolves the same way:
+
+| Without `CLAUDE_CONFIG_DIR` | With `CLAUDE_CONFIG_DIR=/x/claude` |
+| --- | --- |
+| `~/.claude/settings.json` | `/x/claude/settings.json` |
+| `~/.claude/settings.local.json` | `/x/claude/settings.local.json` |
+| `~/.claude.json` | `/x/claude/.claude.json` |
+| `~/.claude/projects/**/*.jsonl` | `/x/claude/projects/**/*.jsonl` |
+
+Project files (`.claude/settings.json` and `.claude/settings.local.json` in a
+repository) do not move. With the variable set, `hook install --claude-code` and
+`hook uninstall --claude-code` change `settings.json` in that directory and name the
+real path in their output:
+
+```
+$ CLAUDE_CONFIG_DIR=/x/claude tokenhound hook install --claude-code
+Wrote /x/claude/settings.json (from CLAUDE_CONFIG_DIR): added the PreToolUse hook that ...
+Undo: tokenhound hook uninstall --claude-code
+```
+
+Run uninstall with the same `CLAUDE_CONFIG_DIR`. The session-end scan, `tokenhound`,
+`scan` and `agents` read the moved files too; a finding there is located as
+`$CLAUDE_CONFIG_DIR/settings.json` when the directory is outside your home directory
+and as `~/...` when it is inside. A `CLAUDE_CONFIG_DIR` that is not an absolute path,
+or one that exists but is not a readable directory, makes install and uninstall print
+one line naming it and exit 2:
+
+```
+CLAUDE_CONFIG_DIR is not an absolute path (claude): set it to an absolute path, as Claude Code expects, then run again.
+Cannot read CLAUDE_CONFIG_DIR /x/claude: not a readable directory. Fix it or unset CLAUDE_CONFIG_DIR, then run again.
+```
+
+Scans do not guess at a relative value: they read `~/.claude` and warn. `tokenhound`,
+`scan` and `agents` add a `surface_parse_failed` warning with location
+`CLAUDE_CONFIG_DIR` and detail `config_dir_relative` to the Report; the session-end
+scan prints `TokenHound session scan warning: config_dir_relative.` and records the
+code. Path rules for the machine scope
+in `.tokenhound-ignore` start with `~/`, so they cannot name a file under a
+`CLAUDE_CONFIG_DIR` outside home; ignore such a finding by its id instead.
+
 ## Claude Code not found
 
 Install into the user settings checks that Claude Code is on this machine: a
-`~/.claude` directory, or one of the Claude Code files in the surface registry
-(`~/.claude.json`, settings, transcripts). Without one it prints
+`~/.claude` directory (the `CLAUDE_CONFIG_DIR` directory when it is set), or one of
+the Claude Code files in the surface registry (`~/.claude.json`, settings,
+transcripts, at their moved paths with `CLAUDE_CONFIG_DIR`). Without one it prints
 `Claude Code not found: no hook installed.` and exits 2. `--force` installs anyway and
-creates `~/.claude/`. `--project` and uninstall skip the check.
+creates `~/.claude/` (or the `CLAUDE_CONFIG_DIR` directory). `--project` and uninstall
+skip the check.
 
 ## Uninstall
 
@@ -166,7 +215,9 @@ payload (`session_id`, `transcript_path`, `cwd`, `reason`) on stdin. It scans on
 `~/.claude/settings.json`, `~/.claude/settings.local.json`, `~/.claude.json`,
 `<cwd>/.claude/settings.local.json`, `<cwd>/.claude/settings.json` and the session's
 transcript (when it is a `.jsonl` file under `~/.claude/projects/`, symlinks
-resolved). Nothing else is read: no git, no directory walk, no other transcript.
+resolved). With `CLAUDE_CONFIG_DIR` set, the first three and the transcript directory
+are the moved ones (see [CLAUDE_CONFIG_DIR](#claude_config_dir)). Nothing else is
+read: no git, no directory walk, no other transcript.
 
 Keys new since the last run print a notice of at most two lines on stderr:
 
@@ -186,7 +237,8 @@ front end. The run also records its findings, and the next bare `tokenhound` or
 the meta line of its terminal summary. `tokenhound fix <id>` removes the key from the
 reminder after printing its plan. A complete scan (no `timeout`, `file_too_large`,
 `read_failed`, `file_unreadable` or `surface_parse_failed` warning) that no longer
-finds a key stored with a home location (`~/...`) drops it; a key found in a project
+finds a key stored with a home location (`~/...`, or a path under a
+`CLAUDE_CONFIG_DIR` outside home) drops it; a key found in a project
 file of the session stays until `tokenhound fix` removes it.
 
 ### State files
@@ -222,12 +274,15 @@ Verification stops after 3 seconds, the scan after 4, and the run returns within
 seconds at the latest; it always exits 0 and writes nothing to stdout. Files up to 64
 MiB are read (a whole transcript included). Configuration comes from the user config
 file and `TOKENHOUND_*` only (`TOKENHOUND_VERIFY=false` turns verification off); no
-`tokenhound.yaml`, project ignore file or project baseline is read.
+`tokenhound.yaml`, project ignore file or project baseline is read. `--verify` on the
+hook command turns verification on over the user file and `TOKENHOUND_VERIFY=false`.
 `hook.session_scan: false` in the user config turns the scan off.
 
 A failure prints one line `TokenHound session scan warning: <code>.` and records the
 code: `payload_invalid`, `config_invalid`, `scan_failed`, `internal_panic` or
-`state_invalid` (a state file that cannot be parsed or written). These codes are
+`state_invalid` (a state file that cannot be parsed or written), and
+`config_dir_relative` (`CLAUDE_CONFIG_DIR` is set but not an absolute path, so
+`~/.claude` was read). These codes are
 recorded without a line: `timeout` (partial scan), `file_too_large`,
 `file_unreadable` (a session file that exists but was not read, such as a symlink)
 and `transcript_outside_surface`.
@@ -236,4 +291,5 @@ and `transcript_outside_surface`.
 
 0 installed, already installed, removed or not installed; 2 usage error (such as
 `--project` without `--claude-code`), Claude Code not found, not a git repository
-(`--project`), a settings file that is not valid JSON or a file that cannot be written.
+(`--project`), a `CLAUDE_CONFIG_DIR` that is not an absolute path or not a readable
+directory, a settings file that is not valid JSON or a file that cannot be written.

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"path/filepath"
 
 	"github.com/spf13/cobra"
 
@@ -35,15 +36,19 @@ func (a *app) gitHookCmd(install bool) *cobra.Command {
 			"core.hooksPath, nothing is written: the snippet to add to the manager's file is\n" +
 			"printed instead. An existing hook is moved to <hook>.tokenhound-chained and runs\n" +
 			"first; uninstall puts it back. Running install again changes nothing.\n\n" +
-			"Bypass the git hook once with git commit --no-verify or git push --no-verify.\n\n" +
-			"The Claude Code hook goes to ~/.claude/settings.json, or with --project to\n" +
+			"Bypass the git hook once with git commit --no-verify or git push --no-verify.\n" +
+			"When tokenhound is not on PATH the git hook blocks the commit or push;\n" +
+			"TOKENHOUND_HOOK_MISSING=allow lets it through with a warning instead.\n\n" +
+			"The Claude Code hook goes to ~/.claude/settings.json ($CLAUDE_CONFIG_DIR/settings.json\n" +
+			"when CLAUDE_CONFIG_DIR is set, as Claude Code reads it), or with --project to\n" +
 			".claude/settings.json in this repository. Every other setting and hook stays as\n" +
 			"it is. The hook runs this tokenhound binary by its absolute path; a binary in an\n" +
 			"npx, uvx or pipx cache is replaced by tokenhound on PATH. --command sets the\n" +
 			"program yourself. Without Claude Code on this machine nothing is installed\n" +
 			"unless --force is given.\n\n" +
 			"Exit codes: 0 installed, already installed or a snippet printed; 2 usage error,\n" +
-			"not a git repository, git not found, Claude Code not found, a settings file that\n" +
+			"not a git repository, git not found, Claude Code not found, a CLAUDE_CONFIG_DIR\n" +
+			"that is not an absolute path or not a readable directory, a settings file that\n" +
 			"is not valid JSON or a file that cannot be written.",
 		Args: noArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -68,7 +73,8 @@ func (a *app) gitHookCmd(install bool) *cobra.Command {
 		cmd.Short = "Remove the git hook or the Claude Code hook TokenHound installed"
 		cmd.Long = "Remove the git pre-commit or pre-push hook TokenHound installed, and put back a\n" +
 			"hook it chained (byte for byte, with its mode), or remove the Claude Code hooks\n" +
-			"from ~/.claude/settings.json (with --project, from .claude/settings.json in this\n" +
+			"from ~/.claude/settings.json, or $CLAUDE_CONFIG_DIR/settings.json when it is set\n" +
+			"(with --project, from .claude/settings.json in this\n" +
 			"repository). A hook TokenHound did not write is never touched; a settings file\n" +
 			"goes back to the bytes it had before install.\n\n" +
 			"Exit codes: 0 removed or not installed; 2 usage error, not a git repository,\n" +
@@ -103,6 +109,9 @@ func (a *app) runGitHook(ctx context.Context, install, preCommit, prePush bool) 
 	repo, err := a.hookRepo(ctx)
 	if err != nil {
 		return err
+	}
+	if install {
+		repo.Program = filepath.ToSlash(a.hookProgramPath())
 	}
 	for _, t := range targets {
 		var res githook.Result

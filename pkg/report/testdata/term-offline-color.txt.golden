@@ -7,4 +7,4 @@ TokenHound 1.2.3  registry 2026.11.13  scanned fixture-repo (12 files) in 1.3s
   [2mUNVER[0m  Anthropic  gsk_ab...cdef (56)  potential $1,200.50/day  b.env:2
 
   Why [33mC[0m: In repo fixture-repo: 2 high-confidence keys not verified live or dead.
-  Next:  tokenhound scan .
+  Next:  verification was off; to check which keys are live run: tokenhound scan . --verify

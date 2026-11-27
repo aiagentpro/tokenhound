@@ -27,7 +27,7 @@ func TestFilesScope(t *testing.T) {
 	write(t, transcript, `{"message":{"content":"hi"}}`+"\n"+`{"message":{"content":"line-two"}}`+"\n")
 	missing := filepath.Join(dir, "missing.json")
 
-	s, err := surface.New(source.Spec{Scope: source.ScopeFiles, SurfaceID: "claude-code", Files: []string{settings, missing, settings}})
+	s, err := newSurface(source.Spec{Scope: source.ScopeFiles, SurfaceID: "claude-code", Files: []string{settings, missing, settings}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestFilesScope(t *testing.T) {
 	if len(out.chunks) != 0 || len(out.warns) != 2 || out.warns[0].DetailCode != surface.DetailNotRegularFile {
 		t.Errorf("not regular: %+v %+v", out.chunks, out.warns)
 	}
-	st, _ := surface.New(source.Spec{Scope: source.ScopeFiles, SurfaceID: "claude-code", Files: []string{link}})
+	st, _ := newSurface(source.Spec{Scope: source.ScopeFiles, SurfaceID: "claude-code", Files: []string{link}})
 	_ = st.Scan(context.Background(), func(candidate.Chunk) bool { return true }, func(model.Warning) {})
 	if got := st.(*surface.Source).Surfaces(); len(got) != 1 || got[0].Status != model.SurfaceUnreadable {
 		t.Errorf("statuses %+v", got)
@@ -69,7 +69,7 @@ func TestFilesScopeErrors(t *testing.T) {
 		"no files":        {Scope: source.ScopeFiles, SurfaceID: "claude-code"},
 		"empty file":      {Scope: source.ScopeFiles, SurfaceID: "claude-code", Files: []string{""}},
 	} {
-		if _, err := surface.New(spec); err == nil {
+		if _, err := newSurface(spec); err == nil {
 			t.Errorf("%s: no error", name)
 		} else if !errors.Is(err, surface.ErrUnknownSurface) && !errors.Is(err, surface.ErrNoFiles) {
 			t.Errorf("%s: %v", name, err)
@@ -79,7 +79,7 @@ func TestFilesScopeErrors(t *testing.T) {
 	dir := t.TempDir()
 	f := filepath.Join(dir, "settings.json")
 	write(t, f, `{"env": {"A": "v"}}`)
-	s, err := surface.New(source.Spec{Scope: source.ScopeFiles, SurfaceID: "claude-code", Files: []string{f}})
+	s, err := newSurface(source.Spec{Scope: source.ScopeFiles, SurfaceID: "claude-code", Files: []string{f}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -91,7 +91,7 @@ func TestFilesScopeErrors(t *testing.T) {
 		t.Errorf("cancelled: %v %d %+v", err, n, s.(*surface.Source).Surfaces())
 	}
 	// An emit that stops ends the scan.
-	s, _ = surface.New(source.Spec{Scope: source.ScopeFiles, SurfaceID: "claude-code", Files: []string{f, f + "2"}})
+	s, _ = newSurface(source.Spec{Scope: source.ScopeFiles, SurfaceID: "claude-code", Files: []string{f, f + "2"}})
 	if err := s.Scan(context.Background(), func(candidate.Chunk) bool { return false }, func(model.Warning) {}); err != nil {
 		t.Logf("stopped: %v", err)
 	}

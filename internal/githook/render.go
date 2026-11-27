@@ -44,6 +44,9 @@ func InstallLines(res Result) []string {
 			lines = append(lines, "Wrote "+c.Path+": "+runs)
 		case Updated:
 			lines = append(lines, "Updated "+c.Path+": "+runs)
+			if c.Outdated {
+				lines = append(lines, "The earlier hook let the "+t.event()+" through when tokenhound was not on PATH; this one blocks it.")
+			}
 		case Moved:
 			lines = append(lines, "Moved "+c.Path+" to "+c.To+": it still runs first.")
 		}

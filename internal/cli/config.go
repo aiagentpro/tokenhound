@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/aiagentpro/tokenhound/pkg/config"
 )
@@ -19,6 +20,7 @@ const (
 	flagFailOnMinDollars = "fail-on-min-dollars"
 	flagTimeout          = "timeout"
 	flagNoVerify         = "no-verify"
+	flagVerify           = "verify"
 	flagNewOnly          = "new-only"
 	flagFrom             = "from"
 	flagConfig           = "config"
@@ -26,6 +28,26 @@ const (
 	flagIgnoreFile       = "ignore-file"
 	flagBaseline         = "baseline"
 )
+
+// verifyFlag is the flag layer of verify: false for --no-verify, true for --verify
+// (which overrides verify: false in a config file and TOKENHOUND_VERIFY=false), nil
+// for neither. Each sets the layer only when true, so --no-verify=false and
+// --verify=false are no-ops. Both together are a usage error.
+func (a *app) verifyFlag(fl *pflag.FlagSet) (*bool, error) {
+	off := fl.Changed(flagNoVerify) && a.flags.noVerify
+	on := fl.Changed(flagVerify) && a.flags.verify
+	switch {
+	case off && on:
+		return nil, usageErrorf("--%s and --%s contradict each other; give one", flagVerify, flagNoVerify)
+	case off:
+		v := false
+		return &v, nil
+	case on:
+		v := true
+		return &v, nil
+	}
+	return nil, nil
+}
 
 // loadConfig resolves the config once for this run into a.opts and logs its
 // warnings. The project root is the scan path (a file's parent directory) for
@@ -61,12 +83,11 @@ func (a *app) loadConfig(cmd *cobra.Command, args []string) error {
 		}
 		*pf.dst = *pf.val
 	}
-	// --no-verify sets the flag layer only when true: --no-verify=false is a no-op,
-	// so it never overrides a lower layer that turned verification off.
-	if fl.Changed(flagNoVerify) && a.flags.noVerify {
-		v := false
-		in.Flags.Verify = &v
+	verify, err := a.verifyFlag(fl)
+	if err != nil {
+		return err
 	}
+	in.Flags.Verify = verify
 	str := func(name string, v *string) *string {
 		if fl.Lookup(name) != nil && fl.Changed(name) {
 			return v

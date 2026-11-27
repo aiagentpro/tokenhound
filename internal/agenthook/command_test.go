@@ -112,25 +112,78 @@ func TestClaudeCodeDetection(t *testing.T) {
 	if !slices.Equal(paths, want) {
 		t.Errorf("paths %q\nwant %q", paths, want)
 	}
-	if ClaudeCodeFound(home, paths) {
+	if ClaudeCodeFound(filepath.Join(home, ".claude"), paths) {
 		t.Error("found in an empty home")
 	}
 	if err := os.WriteFile(filepath.Join(home, ".claude.json"), []byte("{}"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if !ClaudeCodeFound(home, paths) {
+	if !ClaudeCodeFound(filepath.Join(home, ".claude"), paths) {
 		t.Error("~/.claude.json not detected")
 	}
 	home2 := t.TempDir()
 	if err := os.Mkdir(filepath.Join(home2, ".claude"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if !ClaudeCodeFound(home2, nil) {
+	if !ClaudeCodeFound(filepath.Join(home2, ".claude"), nil) {
 		t.Error("~/.claude not detected")
 	}
 	win := ClaudeCodePaths(reg, "windows", `C:\Users\u`, func(string) string { return "" })
 	if len(win) != 4 {
 		t.Errorf("windows paths %q", win)
+	}
+}
+
+// TestClaudeCodeConfigDir: CLAUDE_CONFIG_DIR moves ~/.claude/<rest> to
+// $CLAUDE_CONFIG_DIR/<rest> and ~/.claude.json to $CLAUDE_CONFIG_DIR/.claude.json, as
+// Claude Code resolves it; a relative value is ignored.
+func TestClaudeCodeConfigDir(t *testing.T) {
+	reg, _, err := registry.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	home, moved := t.TempDir(), t.TempDir()
+	env := func(v string) func(string) string {
+		return func(k string) string {
+			if k == "CLAUDE_CONFIG_DIR" {
+				return v
+			}
+			return ""
+		}
+	}
+	paths := ClaudeCodePaths(reg, runtime.GOOS, home, env(moved))
+	want := []string{
+		filepath.Join(moved, "settings.json"),
+		filepath.Join(moved, "settings.local.json"),
+		filepath.Join(moved, ".claude.json"),
+		filepath.Join(moved, "projects"),
+	}
+	if !slices.Equal(paths, want) {
+		t.Errorf("paths %q\nwant %q", paths, want)
+	}
+	if got := ClaudeCodeFiles(reg, runtime.GOOS, home, env(moved)); !slices.Equal(got, want[:3]) {
+		t.Errorf("files %q\nwant %q", got, want[:3])
+	}
+	dir, ok := ClaudeDir(runtime.GOOS, home, env(moved))
+	if dir != moved || !ok {
+		t.Errorf("ClaudeDir = %q, %v; want %q, true", dir, ok, moved)
+	}
+	if !ClaudeCodeFound(dir, paths) {
+		t.Error("an existing CLAUDE_CONFIG_DIR is not detected")
+	}
+	for _, v := range []string{"", "relative/claude", "  "} {
+		dir, ok := ClaudeDir(runtime.GOOS, home, env(v))
+		if dir != filepath.Join(home, ".claude") || ok {
+			t.Errorf("CLAUDE_CONFIG_DIR=%q: ClaudeDir = %q, %v; want the default", v, dir, ok)
+		}
+	}
+	win := ClaudeCodeFiles(reg, "windows", `C:\Users\u`, env(`D:\cfg\claude`))
+	wantWin := []string{"D:/cfg/claude/settings.json", "D:/cfg/claude/settings.local.json", "D:/cfg/claude/.claude.json"}
+	for i := range win {
+		win[i] = filepath.ToSlash(win[i])
+	}
+	if !slices.Equal(win, wantWin) {
+		t.Errorf("windows files %q\nwant %q", win, wantWin)
 	}
 }
 

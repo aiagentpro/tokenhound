@@ -53,6 +53,10 @@ const (
 	// DetailNotRegularFile: a surface path exists but is a symlink or another file
 	// type, which is never followed.
 	DetailNotRegularFile = "not_regular_file"
+	// DetailConfigDirRelative: CLAUDE_CONFIG_DIR is set but not an absolute path, so
+	// the Claude Code files were read under ~/.claude instead (location
+	// CLAUDE_CONFIG_DIR).
+	DetailConfigDirRelative = "config_dir_relative"
 )
 
 // MaxWalkEntries is the most directory entries the walks of one run (the project tier
@@ -324,6 +328,9 @@ func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn
 		defer func() { _ = r.Close() }()
 		root = r
 	}
+	if s.scope == source.ScopeMachine {
+		s.warnConfigDir(warn)
+	}
 	sc := &scan{Source: s, root: root, emit: emit, warn: warn, ck: &chunker{}, cut: map[string]bool{}}
 	if root != nil {
 		sc.index = s.projectIndex(ctx, root, warn)
@@ -348,6 +355,19 @@ func (s *Source) Scan(ctx context.Context, emit func(candidate.Chunk) bool, warn
 		}
 	}
 	return ctx.Err()
+}
+
+// warnConfigDir gives one surface_parse_failed warning, location CLAUDE_CONFIG_DIR and
+// detail DetailConfigDirRelative, when that variable is set but is not an absolute
+// path: Claude Code's files are then read under ~/.claude, which may not be where
+// Claude Code keeps them.
+func (s *Source) warnConfigDir(warn func(model.Warning)) {
+	if strings.TrimSpace(s.env.Getenv(ClaudeConfigDirEnv)) == "" {
+		return
+	}
+	if _, ok := ClaudeConfigDir(s.env); !ok {
+		warn(warnx.From(warnx.WithDetail(model.CodeSurfaceParseFailed, ClaudeConfigDirEnv, DetailConfigDirRelative, nil)))
+	}
 }
 
 // scanFiles reads exactly the files of the files scope with the one surface's parser.
@@ -436,7 +456,7 @@ func (sc *scan) list(ctx context.Context, surf registry.Surface, p Pattern) []fi
 			sc.mark(surf.ID, model.SurfaceUnreadable)
 		}
 		loc := "~"
-		if disp, ok := DisplayPath(p.Prefix+"/x", sc.env.Home, sc.env.GOOS == "windows"); ok {
+		if disp, ok := displayPath(p.Prefix+"/x", p, sc.env.Home, sc.env.GOOS == "windows"); ok {
 			loc = strings.TrimSuffix(disp, "/x")
 		}
 		if sc.firstLimit() {

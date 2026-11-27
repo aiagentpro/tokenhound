@@ -17,6 +17,7 @@ func TestResolve(t *testing.T) {
 	win := env("windows", `C:\Users\dev`, map[string]string{
 		"APPDATA": `C:\Users\dev\AppData\Roaming`, "LOCALAPPDATA": `C:\Users\dev\AppData\Local`,
 	})
+	moved := env("linux", "/home/dev", map[string]string{"CLAUDE_CONFIG_DIR": "/x/claude"})
 	cases := []struct {
 		name    string
 		env     surface.Env
@@ -57,6 +58,26 @@ func TestResolve(t *testing.T) {
 		{"absolute path is neither tier", env("linux", "/home/dev", nil), "/etc/x", surface.Pattern{}, false},
 		{"empty", env("linux", "/home/dev", nil), "", surface.Pattern{}, false},
 		{"project ends in **", env("linux", "/home/dev", nil), "**/**", surface.Pattern{}, false},
+		{"config dir moves settings", moved, "~/.claude/settings.json",
+			surface.Pattern{Tier: surface.TierMachine, Prefix: "/x/claude/settings.json", Base: "/x/claude", Label: "$CLAUDE_CONFIG_DIR"}, true},
+		{"config dir moves .claude.json into it", moved, "~/.claude.json",
+			surface.Pattern{Tier: surface.TierMachine, Prefix: "/x/claude/.claude.json", Base: "/x/claude", Label: "$CLAUDE_CONFIG_DIR"}, true},
+		{"config dir moves transcripts", moved, "~/.claude/projects/**/*.jsonl",
+			surface.Pattern{Tier: surface.TierMachine, Prefix: "/x/claude/projects", Rest: []string{"**", "*.jsonl"}, Base: "/x/claude", Label: "$CLAUDE_CONFIG_DIR"}, true},
+		{"config dir leaves other agents", moved, "~/.codex/auth.json",
+			surface.Pattern{Tier: surface.TierMachine, Prefix: "/home/dev/.codex/auth.json"}, true},
+		{"config dir leaves a lookalike", moved, "~/.claudex/settings.json",
+			surface.Pattern{Tier: surface.TierMachine, Prefix: "/home/dev/.claudex/settings.json"}, true},
+		{"config dir leaves project files", moved, "**/.claude/settings.local.json",
+			surface.Pattern{Tier: surface.TierProject, Rest: []string{"**", ".claude", "settings.local.json"}}, true},
+		{"relative config dir is ignored", env("linux", "/home/dev", map[string]string{"CLAUDE_CONFIG_DIR": "x/claude"}), "~/.claude.json",
+			surface.Pattern{Tier: surface.TierMachine, Prefix: "/home/dev/.claude.json"}, true},
+		{"config dir with dot dot is cleaned", env("linux", "/home/dev", map[string]string{"CLAUDE_CONFIG_DIR": "/x/y/../claude"}), "~/.claude.json",
+			surface.Pattern{Tier: surface.TierMachine, Prefix: "/x/claude/.claude.json", Base: "/x/claude", Label: "$CLAUDE_CONFIG_DIR"}, true},
+		{"config dir trailing slash", env("linux", "/home/dev", map[string]string{"CLAUDE_CONFIG_DIR": "/x/claude/"}), "~/.claude/settings.json",
+			surface.Pattern{Tier: surface.TierMachine, Prefix: "/x/claude/settings.json", Base: "/x/claude", Label: "$CLAUDE_CONFIG_DIR"}, true},
+		{"windows config dir", env("windows", `C:\Users\dev`, map[string]string{"CLAUDE_CONFIG_DIR": `D:\cfg\claude`}), `%USERPROFILE%\.claude\settings.json`,
+			surface.Pattern{Tier: surface.TierMachine, Prefix: "D:/cfg/claude/settings.json", Base: "D:/cfg/claude", Label: "$CLAUDE_CONFIG_DIR"}, true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

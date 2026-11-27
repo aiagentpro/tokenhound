@@ -21,6 +21,7 @@ func claudeHome(t *testing.T) (string, deps) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("USERPROFILE", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "") // scans read the process environment
 	d := hookDeps(t, home)
 	d.goos = runtime.GOOS
 	d.executable = func() (string, error) { return claudeExe, nil }
@@ -360,6 +361,116 @@ func TestClaudeHookWriteFailure(t *testing.T) {
 	}
 	r = runWith(t, d, "hook", "uninstall", "--claude-code")
 	if r.code != ExitUsage || r.stderr != "Error: could not read ~/.claude/settings.json\n" {
+		t.Errorf("unreadable: %+v", r)
+	}
+}
+
+// withConfigDir makes deps report CLAUDE_CONFIG_DIR=dir.
+func withConfigDir(d *deps, dir string) {
+	d.lookupEnv = func(k string) (string, bool) {
+		if k == "CLAUDE_CONFIG_DIR" {
+			return dir, true
+		}
+		return "", false
+	}
+}
+
+// TestClaudeHookConfigDir: with CLAUDE_CONFIG_DIR the hooks go to settings.json in
+// that directory (the output names it), uninstall removes them there, and
+// ~/.claude/settings.json is never touched.
+func TestClaudeHookConfigDir(t *testing.T) {
+	home, d := claudeHome(t)
+	moved := filepath.Join(t.TempDir(), "claude")
+	if err := os.MkdirAll(moved, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	withConfigDir(&d, moved)
+	path := filepath.Join(moved, "settings.json")
+	shown := filepath.ToSlash(path)
+
+	r := runWith(t, d, "hook", "install", "--claude-code")
+	if r.code != ExitOK || !strings.HasPrefix(r.stdout, "Wrote "+shown+" (from CLAUDE_CONFIG_DIR): added the PreToolUse hook") {
+		t.Fatalf("install: %+v", r)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(data), claudeExe+" hook run --agent claude-code") ||
+		!strings.Contains(string(data), "--event session-end") {
+		t.Fatalf("settings %q %v", data, err)
+	}
+	if _, err := os.Stat(filepath.Join(home, ".claude", "settings.json")); err == nil {
+		t.Error("~/.claude/settings.json was written")
+	}
+	r = runWith(t, d, "hook", "install", "--claude-code")
+	if r.code != ExitOK || !strings.HasPrefix(r.stdout, "Already installed: "+shown+" (from CLAUDE_CONFIG_DIR) runs") {
+		t.Errorf("reinstall: %+v", r)
+	}
+	r = runWith(t, d, "hook", "uninstall", "--claude-code")
+	if r.code != ExitOK || r.stdout != "Removed the TokenHound PreToolUse hook from "+shown+".\n"+
+		"Removed the TokenHound SessionEnd hook from "+shown+".\n" {
+		t.Errorf("uninstall: %+v", r)
+	}
+	if data, _ := os.ReadFile(path); strings.Contains(string(data), "tokenhound") {
+		t.Errorf("hooks left after uninstall: %s", data)
+	}
+
+	// A config dir below home is named with "~/".
+	inHome := filepath.Join(home, ".claude-work")
+	if err := os.MkdirAll(inHome, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	withConfigDir(&d, inHome)
+	r = runWith(t, d, "hook", "install", "--claude-code")
+	if r.code != ExitOK || !strings.HasPrefix(r.stdout, "Wrote ~/.claude-work/settings.json (from CLAUDE_CONFIG_DIR): ") {
+		t.Errorf("install below home: %+v", r)
+	}
+
+	// A missing config dir is "not found" unless --force, which creates it.
+	missing := filepath.Join(t.TempDir(), "new-claude")
+	withConfigDir(&d, missing)
+	r = runWith(t, d, "hook", "install", "--claude-code")
+	if r.code != ExitUsage || r.stderr != "Claude Code not found: no hook installed.\n" {
+		t.Errorf("missing dir: %+v", r)
+	}
+	r = runWith(t, d, "hook", "install", "--claude-code", "--force")
+	if _, err := os.Stat(filepath.Join(missing, "settings.json")); r.code != ExitOK || err != nil {
+		t.Errorf("missing dir --force: %+v %v", r, err)
+	}
+}
+
+// TestClaudeHookConfigDirErrors: a relative CLAUDE_CONFIG_DIR, or one that is not a
+// readable directory, exits 2 with one line naming it, for install and uninstall.
+func TestClaudeHookConfigDirErrors(t *testing.T) {
+	home, d := claudeHome(t)
+	withClaudeDir(t, home, &d)
+	withConfigDir(&d, "relative/claude")
+	for _, verb := range []string{"install", "uninstall"} {
+		r := runWith(t, d, "hook", verb, "--claude-code")
+		want := "CLAUDE_CONFIG_DIR is not an absolute path (relative/claude): set it to an absolute path, as Claude Code expects, then run again.\n"
+		if r.code != ExitUsage || r.stdout != "" || r.stderr != want {
+			t.Errorf("%s relative: %+v", verb, r)
+		}
+	}
+	file := filepath.Join(t.TempDir(), "claude")
+	writeAt(t, file, "not a directory")
+	withConfigDir(&d, file)
+	for _, verb := range []string{"install", "uninstall"} {
+		r := runWith(t, d, "hook", verb, "--claude-code")
+		want := "Cannot read CLAUDE_CONFIG_DIR " + filepath.ToSlash(file) + ": not a readable directory. Fix it or unset CLAUDE_CONFIG_DIR, then run again.\n"
+		if r.code != ExitUsage || r.stdout != "" || r.stderr != want {
+			t.Errorf("%s not a dir: %+v", verb, r)
+		}
+	}
+	if runtime.GOOS == "windows" || os.Getuid() == 0 {
+		return
+	}
+	locked := filepath.Join(t.TempDir(), "claude")
+	if err := os.Mkdir(locked, 0o000); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(locked, 0o700) })
+	withConfigDir(&d, locked)
+	r := runWith(t, d, "hook", "install", "--claude-code")
+	if r.code != ExitUsage || !strings.HasPrefix(r.stderr, "Cannot read CLAUDE_CONFIG_DIR "+filepath.ToSlash(locked)+": ") {
 		t.Errorf("unreadable: %+v", r)
 	}
 }

@@ -265,11 +265,19 @@ test('bootstrap --dry-run lists the six scoped names and tokenhound, publishes n
 test('bootstrap --work defaults to bin/npm-bootstrap', (t) => {
   const cwd = tmpdir(t);
   const saved = process.cwd();
+  // Leave the directory before tmpdir's cleanup removes it: Windows cannot remove
+  // the current working directory (EBUSY), and t.after hooks run in the order added.
+  let r;
+  let want;
   process.chdir(cwd);
-  t.after(() => process.chdir(saved));
-  const r = runPublish(['bootstrap', '--dry-run'], stub());
+  try {
+    r = runPublish(['bootstrap', '--dry-run'], stub());
+    want = `npm publish ${path.resolve('bin', 'npm-bootstrap', '@tokenhound', 'darwin-arm64')} --access public`;
+  } finally {
+    process.chdir(saved);
+  }
   assert.equal(r.code, 0, r.stderr);
-  assert.ok(r.stdout.includes(`npm publish ${path.resolve('bin', 'npm-bootstrap', '@tokenhound', 'darwin-arm64')} --access public`), r.stdout);
+  assert.ok(r.stdout.includes(want), r.stdout);
 });
 
 test('bootstrap stops at the first failed publish and never retries a name', (t) => {

@@ -95,14 +95,48 @@ its mode. Run again, it prints `Not installed` and changes nothing.
 
 ## The generated script
 
-The hook is a POSIX `/bin/sh` script with `# tokenhound-managed v1` on its second line.
-It holds no timestamp, path or version, so a reinstall compares bytes and an older
-TokenHound hook is updated in place. When `tokenhound` is not on `PATH`, the hook prints
-one line and lets the commit or push through:
+The hook is a POSIX `/bin/sh` script with `# tokenhound-managed v2` on its second line.
+It holds no timestamp or version, only the absolute path of the tokenhound that
+installed it, so a reinstall compares bytes and an older TokenHound hook is updated in
+place. A `# tokenhound-managed v1` hook from an earlier release let the commit or push
+through when `tokenhound` was not on `PATH`; run `tokenhound hook install --pre-commit`
+(or `--pre-push`) again to replace it. The install output then adds
+`The earlier hook let the commit through when tokenhound was not on PATH; this one blocks it.`
+Uninstall removes a v1 hook too.
+
+### When tokenhound is not on PATH
+
+The hook runs `tokenhound` from `PATH`. When it is not there, it runs the binary that
+ran `hook install`, whose absolute path the script records (unless that binary was in
+an npx, uvx or pipx cache, or `go run`'s build directory, which can vanish at any
+time). When neither is found (uninstalled, moved), no scan can run, so the hook fails
+closed: it blocks the commit or push with two lines on stderr and exits 1:
 
 ```
-tokenhound not found on PATH: pre-commit scan skipped
+tokenhound not found on PATH: commit blocked, no pre-commit scan ran.
+Install TokenHound (https://github.com/aiagentpro/tokenhound#install), or skip the hook once with git commit --no-verify.
 ```
+
+The pre-push hook says `push blocked, no pre-push scan ran.` and `git push --no-verify`.
+To let commits and pushes through without a scan instead, with a warning, set
+`TOKENHOUND_HOOK_MISSING=allow` in the environment git runs hooks in:
+
+```
+Warning: tokenhound not found on PATH: pre-commit scan skipped (TOKENHOUND_HOOK_MISSING=allow).
+```
+
+Any other value blocks.
+
+GUI git clients: GitHub Desktop, VS Code, Tower, SourceTree and other apps started
+from the Dock or Finder get the login `PATH`, which on macOS often lacks
+`/opt/homebrew/bin`, `~/go/bin` or a version manager's shims. The recorded path covers
+them as long as the binary that ran `hook install` stays where it was. After moving or
+reinstalling TokenHound somewhere else, run `tokenhound hook install --pre-commit`
+again from a terminal so the hook records the new path; setting
+`TOKENHOUND_HOOK_MISSING=allow` for the app instead lets its commits through
+unscanned. The snippets for Husky, lefthook and a `core.hooksPath`
+directory run `tokenhound` directly, so a missing binary fails there too, with the
+shell's `command not found`; the pre-commit framework builds its own copy.
 
 ## Skipping the hook once
 

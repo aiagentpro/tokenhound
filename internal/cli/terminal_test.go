@@ -257,6 +257,72 @@ func TestRerunCommand(t *testing.T) {
 			t.Errorf("rerunCommand(%q) = %q, want %q", c.args, got, c.want)
 		}
 	}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"scan", "--no-verify", "./my dir"}, "tokenhound scan './my dir' --verify"},
+		{nil, "tokenhound --verify"},
+		{[]string{"--include-test-keys"}, "tokenhound --include-test-keys --verify"},
+		{[]string{"scan", "--verify=false", "--no-verify=true", "."}, "tokenhound scan . --verify"},
+		{[]string{"scan", "--", "--no-verify"}, "tokenhound scan --verify -- --no-verify"},
+	} {
+		if got := rerunVerifyCommand(c.args); got != c.want {
+			t.Errorf("rerunVerifyCommand(%q) = %q, want %q", c.args, got, c.want)
+		}
+	}
+	// --verify is kept when the scan reruns as it was.
+	if got := rerunCommand([]string{"scan", "--verify", "."}); got != "tokenhound scan --verify ." {
+		t.Errorf("rerunCommand keeps --verify: %q", got)
+	}
+}
+
+// TestVerifyFlag: --verify turns verification on over verify: false in the user
+// config and TOKENHOUND_VERIFY=false; with --no-verify it is a usage error.
+func TestVerifyFlag(t *testing.T) {
+	inTempDir(t)
+	home := t.TempDir() // the bare command also reads the machine's agent files
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	userDir := t.TempDir()
+	writeAt(t, filepath.Join(userDir, "tokenhound", "config.yaml"), "version: 1\nverify: false\n")
+	for _, c := range []struct {
+		name string
+		env  map[string]string
+		args []string
+		want bool
+	}{
+		{"config off", nil, []string{"scan"}, false},
+		{"config off, --verify", nil, []string{"scan", "--verify"}, true},
+		{"env off, --verify", map[string]string{"TOKENHOUND_VERIFY": "false"}, []string{"scan", "--verify"}, true},
+		{"env off", map[string]string{"TOKENHOUND_VERIFY": "false"}, []string{"scan"}, false},
+		{"--verify=false is a no-op", nil, []string{"scan", "--verify=false"}, false},
+		{"bare command", nil, []string{"--verify"}, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			d := scanDeps(t)
+			d.userConfigDir = func() (string, error) { return userDir, nil }
+			d.lookupEnv = func(k string) (string, bool) { v, ok := c.env[k]; return v, ok }
+			var got *bool
+			d.scan = func(ctx context.Context, opts tokenhound.Options) (*tokenhound.Report, error) {
+				on := !opts.Verify.Disabled
+				got = &on
+				return offlineScan(ctx, opts)
+			}
+			r := runWith(t, d, c.args...)
+			if got == nil {
+				t.Fatalf("no scan ran: %+v", r)
+			}
+			if *got != c.want {
+				t.Errorf("verification on = %v, want %v", *got, c.want)
+			}
+		})
+	}
+	r := runWith(t, scanDeps(t), "scan", "--verify", "--no-verify")
+	if r.code != ExitUsage || !strings.Contains(r.stderr, "--verify and --no-verify contradict each other") {
+		t.Errorf("both flags: %+v", r)
+	}
 }
 
 // unverifiedReport is a Report with one not-verified finding, verification off.
@@ -282,8 +348,23 @@ func TestNextReruns(t *testing.T) {
 	if code := run([]string{"scan", "--no-verify", "./my dir"}, &out, &errOut, d); code != ExitOK && code != ExitFindings {
 		t.Fatalf("code=%d stderr=%q", code, errOut.String())
 	}
-	if !strings.HasSuffix(out.String(), "\n  Next:  tokenhound scan './my dir'\n") || !strings.Contains(out.String(), "  UNVER  ") {
+	want := "\n  Next:  verification was off; to check which keys are live run: tokenhound scan './my dir' --verify\n"
+	if !strings.HasSuffix(out.String(), want) || !strings.Contains(out.String(), "  UNVER  ") {
 		t.Errorf("stdout:\n%s", out.String())
+	}
+	// Verification on but a key unknown: rerun the same command, no reason.
+	d.scan = func(context.Context, tokenhound.Options) (*tokenhound.Report, error) {
+		rep := unverifiedReport()
+		rep.Meta.Verification = tokenhound.VerificationOn
+		rep.Findings[0].Status = tokenhound.StatusUnknown
+		return rep, nil
+	}
+	out.Reset()
+	if code := run([]string{"scan", "--verify", "./my dir"}, &out, &errOut, d); code != ExitOK && code != ExitFindings {
+		t.Fatalf("code=%d stderr=%q", code, errOut.String())
+	}
+	if !strings.HasSuffix(out.String(), "\n  Next:  tokenhound scan --verify './my dir'\n") {
+		t.Errorf("verification on stdout:\n%s", out.String())
 	}
 	live, _, _ := ttyRun(t, manyReport(2), nil, false, false, "--no-verify")
 	if !strings.HasSuffix(live, "\n  Next:  tokenhound fix th_0000000000000000\n") {

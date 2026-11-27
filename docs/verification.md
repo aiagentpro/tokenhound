@@ -5,7 +5,8 @@ labels the finding `live`, `dead`, `unknown` or `rate-limited`. It never calls a
 generation endpoint, never revokes a key and never writes anything about verification
 to disk. `--no-verify`, `verify: false` or `TOKENHOUND_VERIFY=false` turns it off: the
 run makes no network call and every finding is `not-verified` (`status_reason`
-`suppressed` or `unpaired` where those apply, otherwise `verification_off`).
+`suppressed` or `unpaired` where those apply, otherwise `verification_off`). `--verify`
+turns it back on for one run, over `verify: false` and `TOKENHOUND_VERIFY=false`.
 
 ## How a call is made
 

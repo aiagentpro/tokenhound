@@ -72,7 +72,7 @@ func homeEnv(home string) []string {
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
 		switch strings.ToUpper(name) {
-		case "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "APPDATA", "LOCALAPPDATA", "TOKENHOUND_VERIFY":
+		case "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "APPDATA", "LOCALAPPDATA", "TOKENHOUND_VERIFY", "CLAUDE_CONFIG_DIR":
 			continue
 		}
 		env = append(env, kv)

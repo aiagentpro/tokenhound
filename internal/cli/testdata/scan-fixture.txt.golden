@@ -26,4 +26,4 @@ TokenHound 1.2.3  registry 2026.11.26  scanned fixture-repo (5 files) in 0.0s
   +16 more findings (see --format json)
 
   Why C: In repo fixture-repo: 36 high-confidence keys not verified live or dead.
-  Next:  tokenhound scan <dir> --include-test-keys --deterministic
+  Next:  verification was off; to check which keys are live run: tokenhound scan <dir> --include-test-keys --deterministic --verify

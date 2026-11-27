@@ -17,6 +17,10 @@ type Repo struct {
 	CommonDir string
 	// HooksPath is the effective core.hooksPath ("" when unset).
 	HooksPath string
+	// Program is the absolute path of the tokenhound binary that runs the install,
+	// recorded in the script and used when tokenhound is not on PATH (a GUI git
+	// client's short PATH); "" records none.
+	Program string
 }
 
 // ChangeKind is what happened to one file.
@@ -46,6 +50,9 @@ type Change struct {
 	To string
 	// Chained says the managed hook runs a chained hook first (Wrote, Updated).
 	Chained bool
+	// Outdated says Updated replaced a hook of an earlier marker version (one that
+	// let the commit or push through when tokenhound was not on PATH).
+	Outdated bool
 }
 
 // Result is the outcome of Install or Uninstall for one target.
@@ -107,7 +114,7 @@ func Install(r Repo, t Target) (Result, error) {
 	}
 	hook, chained := r.paths(t)
 	res.Hook = r.display(hook)
-	script := Script(t)
+	script := ScriptFor(t, r.Program)
 	current, exists, err := readHook(hook)
 	if err != nil {
 		return res, err
@@ -121,7 +128,7 @@ func Install(r Repo, t Target) (Result, error) {
 		if err := writeAtomic(hook, script); err != nil {
 			return res, err
 		}
-		res.Changes = append(res.Changes, Change{Kind: Updated, Path: res.Hook, Chained: hasChained})
+		res.Changes = append(res.Changes, Change{Kind: Updated, Path: res.Hook, Chained: hasChained, Outdated: !currentVersion(current)})
 		return res, nil
 	case exists:
 		if pathExists(chained) {

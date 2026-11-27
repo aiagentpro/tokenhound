@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -30,6 +31,8 @@ type env struct {
 	sh      string
 	keys    []string
 	outputs map[string]string // every hook and install output, for the leak check
+	// dead is a key the verification server answers 401 for (dead); others are live.
+	dead atomic.Value
 }
 
 func (e *env) key(t *testing.T, id string, seed uint64) string {
@@ -85,7 +88,11 @@ func setup(t *testing.T) *env {
 		"#!/bin/sh\nif [ \"$1\" = scan ]; then exec '"+e.bin+"' \"$@\" --include-test-keys; fi\nexec '"+e.bin+"' \"$@\"\n", 0o755)
 
 	ca := netxtest.NewCA(t)
-	srv := netxtest.NewTLSServer(t, ca, http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+	srv := netxtest.NewTLSServer(t, ca, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if dead, _ := e.dead.Load().(string); dead != "" && strings.Contains(r.Header.Get("Authorization"), dead) {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
 		w.Header().Set("openai-organization", "org-live")
 		w.WriteHeader(http.StatusOK)
 	}), "api.openai.com")
@@ -206,13 +213,70 @@ func TestGitHooksEndToEnd(t *testing.T) {
 	blocked(t, "commit -a", r, liveKey)
 	repo.Write("notes.txt", "clean\n")
 
-	// A missing binary: one line, exit 0.
-	empty := t.TempDir()
-	r = gitxtest.Exec(t, repo.Dir, []string{"PATH=" + empty}, "", e.sh, hook)
-	e.record("hook without binary", r)
-	if r.Code != 0 || r.Stderr != "tokenhound not found on PATH: pre-commit scan skipped\n" || r.Stdout != "" {
-		t.Errorf("missing binary: %d %q %q", r.Code, r.Stdout, r.Stderr)
+	// Not on PATH (a GUI git client's short PATH): the hook runs the tokenhound that
+	// installed it, recorded in the script.
+	realBin, err := filepath.EvalSymlinks(e.bin)
+	if err != nil {
+		t.Fatal(err)
 	}
+	if got := string(readFile(t, hook)); !strings.Contains(got, "tokenhound='"+filepath.ToSlash(realBin)+"'") {
+		t.Errorf("hook does not record the installing binary %s:\n%s", e.bin, got)
+	}
+	func() {
+		empty := t.TempDir()
+		gitPath, _ := exec.LookPath("git")
+		gitDir := filepath.Dir(gitPath)
+		if _, err := os.Stat(filepath.Join(gitDir, "tokenhound")); err == nil {
+			t.Log("git's directory holds a tokenhound, so PATH cannot leave it out: the missing-binary checks are skipped")
+			return
+		}
+		guiPath := "PATH=" + gitDir + string(os.PathListSeparator) + filepath.Dir(e.sh)
+		commitEnv := []string{guiPath, "HOME=" + t.TempDir(), "GIT_CONFIG_NOSYSTEM=1", "TOKENHOUND_VERIFY=false",
+			"GIT_AUTHOR_NAME=Test", "GIT_AUTHOR_EMAIL=t@example.invalid",
+			"GIT_COMMITTER_NAME=Test", "GIT_COMMITTER_EMAIL=t@example.invalid"}
+		repo.Write("later.txt", "later\n")
+		repo.Stage("later.txt")
+		r = gitxtest.Exec(t, repo.Dir, commitEnv, "", gitPath, "commit", "-q", "-m", "recorded binary")
+		e.record("commit, recorded binary", r)
+		if r.Code != 0 || !strings.Contains(r.Stdout+r.Stderr, "TokenHound ") {
+			t.Errorf("commit with the recorded binary: %d %q %q", r.Code, r.Stdout, r.Stderr)
+		}
+
+		// Neither on PATH nor at the recorded path: fails closed, exit 1 and two lines.
+		moved := e.bin + ".moved"
+		if err := os.Rename(e.bin, moved); err != nil {
+			t.Fatal(err)
+		}
+		r = gitxtest.Exec(t, repo.Dir, []string{"PATH=" + empty}, "", e.sh, hook)
+		e.record("hook without binary", r)
+		wantBlocked := "tokenhound not found on PATH: commit blocked, no pre-commit scan ran.\n" +
+			"Install TokenHound (https://github.com/aiagentpro/tokenhound#install), or skip the hook once with git commit --no-verify.\n"
+		if r.Code != 1 || r.Stderr != wantBlocked || r.Stdout != "" {
+			t.Errorf("missing binary: %d %q %q", r.Code, r.Stdout, r.Stderr)
+		}
+		// TOKENHOUND_HOOK_MISSING=allow lets it through with one warning line.
+		r = gitxtest.Exec(t, repo.Dir, []string{"PATH=" + empty, "TOKENHOUND_HOOK_MISSING=allow"}, "", e.sh, hook)
+		e.record("hook without binary, allow", r)
+		if r.Code != 0 || r.Stderr != "Warning: tokenhound not found on PATH: pre-commit scan skipped (TOKENHOUND_HOOK_MISSING=allow).\n" {
+			t.Errorf("missing binary, allow: %d %q %q", r.Code, r.Stdout, r.Stderr)
+		}
+		// A real commit is blocked, and goes through with the opt-out.
+		repo.Write("later.txt", "later again\n")
+		repo.Stage("later.txt")
+		r = gitxtest.Exec(t, repo.Dir, commitEnv, "", gitPath, "commit", "-q", "-m", "no binary")
+		e.record("commit without binary", r)
+		if r.Code == 0 || !strings.Contains(r.Stderr, wantBlocked) {
+			t.Errorf("commit without binary: %d %q", r.Code, r.Stderr)
+		}
+		r = gitxtest.Exec(t, repo.Dir, append(commitEnv, "TOKENHOUND_HOOK_MISSING=allow"), "", gitPath, "commit", "-q", "-m", "no binary, allowed")
+		e.record("commit without binary, allow", r)
+		if r.Code != 0 || !strings.Contains(r.Stderr, "Warning: tokenhound not found on PATH") {
+			t.Errorf("commit without binary, allow: %d %q", r.Code, r.Stderr)
+		}
+		if err := os.Rename(moved, e.bin); err != nil {
+			t.Fatal(err)
+		}
+	}()
 
 	// pre-push to a local bare remote.
 	remote := filepath.Join(t.TempDir(), "remote.git")
@@ -250,6 +314,25 @@ func TestGitHooksEndToEnd(t *testing.T) {
 		t.Errorf("uninstall: %q", r.Stdout)
 	}
 
+	e.checkLeaks(t)
+}
+
+// TestStagedDeadKeyWording: scan --staged on a dead key that is only staged says
+// "staged", not "still in history".
+func TestStagedDeadKeyWording(t *testing.T) {
+	e := setup(t)
+	repo := gitxtest.New(t)
+	repo.Write("README", "hello\n")
+	repo.Commit("init", "Test", day0)
+	deadKey := e.key(t, "openai", 62)
+	e.dead.Store(deadKey)
+	repo.Write("app.env", "OPENAI_API_KEY="+deadKey+"\n")
+	repo.Stage("app.env")
+	r := gitxtest.Exec(t, repo.Dir, nil, "", filepath.Join(e.shimDir, "tokenhound"), "scan", "--staged")
+	e.record("scan --staged dead", r)
+	if r.Code != 0 || !strings.Contains(r.Stdout, "No live keys. 1 dead key staged, grade B.") || strings.Contains(r.Stdout, "still in history") {
+		t.Errorf("staged dead key: %d\n%s%s", r.Code, r.Stdout, r.Stderr)
+	}
 	e.checkLeaks(t)
 }
 
@@ -447,4 +530,13 @@ func (e *env) checkLeaks(t *testing.T) {
 			t.Errorf("leak: %s", h)
 		}
 	}
+}
+
+func readFile(t *testing.T, p string) []byte {
+	t.Helper()
+	data, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return data
 }

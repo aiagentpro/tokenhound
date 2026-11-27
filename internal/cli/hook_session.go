@@ -2,6 +2,7 @@ package cli
 
 import (
 	"log/slog"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -24,7 +25,8 @@ func (a *app) runSessionEnd(cmd *cobra.Command) error {
 // sessionConfig resolves the session-end configuration from the user config file and
 // the environment only: no tokenhound.yaml (neither the working directory's nor the
 // session's, nor --config), no project ignore file and no project baseline, so a
-// repository cannot turn the scan or verification off. --no-verify still applies.
+// repository cannot turn the scan or verification off. --no-verify and --verify
+// still apply.
 func (a *app) sessionConfig(cmd *cobra.Command) hook.SessionConfig {
 	cfg := hook.SessionConfig{Scan: a.deps.scan, Now: a.deps.now}
 	if a.deps.userConfigDir != nil {
@@ -38,10 +40,12 @@ func (a *app) sessionConfig(cmd *cobra.Command) hook.SessionConfig {
 		UserOnly:      true,
 		SkipBaseline:  true,
 	}
-	if cmd.Flags().Changed(flagNoVerify) && a.flags.noVerify {
-		v := false
-		in.Flags.Verify = &v
+	verify, err := a.verifyFlag(cmd.Flags())
+	if err != nil {
+		cfg.ConfigInvalid = true
+		return cfg
 	}
+	in.Flags.Verify = verify
 	opts, err := config.Load(in)
 	if err != nil {
 		cfg.ConfigInvalid = true
@@ -64,6 +68,9 @@ func (a *app) sessionConfig(cmd *cobra.Command) hook.SessionConfig {
 			}
 			cfg.HomeFiles = agenthook.ClaudeCodeFiles(reg, a.deps.goos, home, getenv)
 		}
+		var moved bool
+		cfg.ClaudeDir, moved = agenthook.ClaudeDir(a.deps.goos, home, a.getenv)
+		cfg.ConfigDirRelative = !moved && strings.TrimSpace(a.getenv(agenthook.ClaudeConfigDirEnv)) != ""
 	}
 	return cfg
 }
@@ -83,7 +90,8 @@ func (a *app) sessionStateDir() string {
 
 // sessionReminder reads the keys the last Claude Code session-end scans found. After
 // a complete scan (see completeScan) the ids rep no longer has, unsuppressed, are
-// dropped from the state file, but only those stored with a home location ("~/..."):
+// dropped from the state file, but only those stored with a home location ("~/...",
+// or a path under a CLAUDE_CONFIG_DIR outside home):
 // agents and the bare command always scan the home files, while a project file of
 // the session may not be part of this scan, so such an id stays until
 // tokenhound fix removes it. It sets the
@@ -109,8 +117,15 @@ func (a *app) sessionReminder(rep *tokenhound.Report) {
 			present[f.ID] = true
 		}
 	}
+	claudeDir := ""
+	if home, err := a.homeDir(); err == nil {
+		if d, moved := agenthook.ClaudeDir(a.deps.goos, home, a.getenv); moved {
+			claudeDir = filepath.ToSlash(d) + "/"
+		}
+	}
 	a.pendingSession = hook.KeepPending(dir, func(f hook.SessionFinding) bool {
-		return present[f.ID] || !strings.HasPrefix(f.Location, "~/")
+		scanned := strings.HasPrefix(f.Location, "~/") || claudeDir != "" && strings.HasPrefix(f.Location, claudeDir)
+		return present[f.ID] || !scanned
 	})
 }
 

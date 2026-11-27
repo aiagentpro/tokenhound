@@ -68,7 +68,8 @@ func (a *app) hookRunCmd() *cobra.Command {
 			"this session's Claude Code files: ~/.claude/settings.json,\n" +
 			"~/.claude/settings.local.json, ~/.claude.json, .claude/settings.local.json and\n" +
 			".claude/settings.json under the session's directory, and the session's own\n" +
-			"transcript. Keys new since the last run are named in at most two lines on\n" +
+			"transcript (the first three and the transcripts under $CLAUDE_CONFIG_DIR when\n" +
+			"it is set). Keys new since the last run are named in at most two lines on\n" +
 			"stderr and recorded, redacted, under the user config directory in\n" +
 			"tokenhound/state/; tokenhound and tokenhound agents then remind you until\n" +
 			"they are fixed. It reads only the user config file and TOKENHOUND_* (no\n" +
@@ -123,18 +124,16 @@ func (a *app) runHook(cmd *cobra.Command, _ []string) error {
 func (a *app) hookConfig(cmd *cobra.Command) hook.Config {
 	fl := cmd.Flags()
 	modeSet, onErrorSet := fl.Changed("mode"), fl.Changed("on-error")
-	invalid := (modeSet && !validHookMode(a.hook.mode)) || (onErrorSet && !validOnError(a.hook.onError))
+	verify, verifyErr := a.verifyFlag(fl)
+	invalid := (modeSet && !validHookMode(a.hook.mode)) || (onErrorSet && !validOnError(a.hook.onError)) || verifyErr != nil
 
 	in := config.Input{
 		ConfigFile:    a.flags.config,
 		LookupEnv:     a.deps.lookupEnv,
 		UserConfigDir: a.deps.userConfigDir,
 	}
-	// --no-verify sets the flag layer only when true, as loadConfig does.
-	if fl.Changed(flagNoVerify) && a.flags.noVerify {
-		v := false
-		in.Flags.Verify = &v
-	}
+	// --no-verify and --verify set the flag layer only when true, as loadConfig does.
+	in.Flags.Verify = verify
 	opts, err := config.Load(in)
 	if err != nil || invalid {
 		onError := hook.OnErrorWarnAllow

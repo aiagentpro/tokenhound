@@ -53,13 +53,13 @@ func TestPlanSessionFiles(t *testing.T) {
 	}
 	realTr, _ := filepath.EvalSymlinks(tr)
 
-	plan := PlanSessionFiles(home, homeFiles, SessionPayload{Cwd: cwd, TranscriptPath: tr})
+	plan := PlanSessionFiles(filepath.Join(home, ".claude"), homeFiles, SessionPayload{Cwd: cwd, TranscriptPath: tr})
 	want := append(append([]string{}, homeFiles...), filepath.Join(cwd, ".claude", "settings.local.json"), filepath.Join(cwd, ".claude", "settings.json"))
 	if strings.Join(plan.Settings, "|") != strings.Join(want, "|") || plan.Transcript != realTr || len(plan.Warnings) != 0 {
 		t.Errorf("plan %+v", plan)
 	}
 	// cwd = home: ~/.claude/settings.json is listed once.
-	plan = PlanSessionFiles(home, homeFiles, SessionPayload{Cwd: home})
+	plan = PlanSessionFiles(filepath.Join(home, ".claude"), homeFiles, SessionPayload{Cwd: home})
 	if len(plan.Settings) != 3 || plan.Transcript != "" {
 		t.Errorf("cwd home %+v", plan)
 	}
@@ -67,12 +67,12 @@ func TestPlanSessionFiles(t *testing.T) {
 	f := filepath.Join(cwd, "file")
 	_ = os.WriteFile(f, nil, 0o600)
 	for _, c := range []string{"rel/dir", filepath.Join(cwd, "missing"), f, ""} {
-		if plan := PlanSessionFiles(home, homeFiles, SessionPayload{Cwd: c}); len(plan.Settings) != 2 {
+		if plan := PlanSessionFiles(filepath.Join(home, ".claude"), homeFiles, SessionPayload{Cwd: c}); len(plan.Settings) != 2 {
 			t.Errorf("cwd %q: %+v", c, plan)
 		}
 	}
 	// A missing transcript is skipped silently.
-	if plan := PlanSessionFiles(home, nil, SessionPayload{TranscriptPath: filepath.Join(projects, "gone.jsonl")}); plan.Transcript != "" || len(plan.Warnings) != 0 {
+	if plan := PlanSessionFiles(filepath.Join(home, ".claude"), nil, SessionPayload{TranscriptPath: filepath.Join(projects, "gone.jsonl")}); plan.Transcript != "" || len(plan.Warnings) != 0 {
 		t.Errorf("missing transcript %+v", plan)
 	}
 	outsideFile := filepath.Join(cwd, "x.jsonl")
@@ -87,13 +87,36 @@ func TestPlanSessionFiles(t *testing.T) {
 	}
 	for _, p := range outside {
 		_ = os.WriteFile(filepath.Join(home, ".claude", "x.jsonl"), nil, 0o600)
-		plan := PlanSessionFiles(home, nil, SessionPayload{TranscriptPath: p})
+		plan := PlanSessionFiles(filepath.Join(home, ".claude"), nil, SessionPayload{TranscriptPath: p})
 		if plan.Transcript != "" || len(plan.Warnings) != 1 || plan.Warnings[0] != CodeTranscriptOutside {
 			t.Errorf("transcript %q: %+v", p, plan)
 		}
 	}
 	if plan := PlanSessionFiles("", nil, SessionPayload{TranscriptPath: tr}); plan.Transcript != "" || len(plan.Warnings) != 1 {
 		t.Errorf("no home %+v", plan)
+	}
+}
+
+// TestPlanSessionFilesConfigDir: with CLAUDE_CONFIG_DIR the transcript must lie under
+// $CLAUDE_CONFIG_DIR/projects/, and one under ~/.claude/projects/ is outside.
+func TestPlanSessionFilesConfigDir(t *testing.T) {
+	home, moved := t.TempDir(), t.TempDir()
+	in := filepath.Join(moved, "projects", "p", "s.jsonl")
+	old := filepath.Join(home, ".claude", "projects", "p", "s.jsonl")
+	for _, f := range []string{in, old} {
+		if err := os.MkdirAll(filepath.Dir(f), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, []byte("{}\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	realIn, _ := filepath.EvalSymlinks(in)
+	if plan := PlanSessionFiles(moved, nil, SessionPayload{TranscriptPath: in}); plan.Transcript != realIn || len(plan.Warnings) != 0 {
+		t.Errorf("moved transcript %+v", plan)
+	}
+	if plan := PlanSessionFiles(moved, nil, SessionPayload{TranscriptPath: old}); plan.Transcript != "" || len(plan.Warnings) != 1 {
+		t.Errorf("old-home transcript %+v", plan)
 	}
 }
 

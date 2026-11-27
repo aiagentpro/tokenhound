@@ -187,7 +187,7 @@ func TestReportRescan(t *testing.T) {
 		rep := runWith(t, scanDeps(t), append([]string{"report"}, args...)...)
 		scan.stderr, rep.stderr = logTime.ReplaceAllString(scan.stderr, ""), logTime.ReplaceAllString(rep.stderr, "")
 		// The Next line reruns each invocation's own verb.
-		if strings.Contains(rep.stdout, "Next:") && !strings.Contains(rep.stdout, "  Next:  tokenhound report ") {
+		if strings.Contains(rep.stdout, "Next:") && !strings.Contains(rep.stdout, "run: tokenhound report ") {
 			t.Errorf("%v: report Next line does not rerun report:\n%s", flags, rep.stdout)
 		}
 		scan.stdout, rep.stdout = withoutNext(scan.stdout), withoutNext(rep.stdout)
@@ -361,10 +361,10 @@ func TestReportDeterministicRoundTrip(t *testing.T) {
 	}
 	checkFile(t, "b.json", string(a))
 	// The terminal summary of the saved Report equals the scan's, except the Next line:
-	// rerunning report --from verifies nothing, so it names a plain scan.
+	// rerunning report --from verifies nothing, so it names a plain scan with --verify.
 	scanTerm := runWith(t, scanDeps(t), "scan", dir, "--include-test-keys", "--deterministic")
 	repTerm := runWith(t, reportFromDeps(t), "report", "--from", "a.json", "--format", "terminal")
-	if !strings.HasSuffix(repTerm.stdout, "\n  Next:  tokenhound scan\n") {
+	if !strings.HasSuffix(repTerm.stdout, "\n  Next:  verification was off; to check which keys are live run: tokenhound scan --verify\n") {
 		t.Errorf("report --from Next line:\n%s", repTerm.stdout)
 	}
 	if withoutNext(scanTerm.stdout) != withoutNext(repTerm.stdout) {

@@ -6,7 +6,9 @@ flags see [cli.md](cli.md).
 
 Every command resolves its configuration once, from these layers (highest first):
 
-1. flags: `--no-verify` (`--no-verify=false` changes nothing), `--config`, and on
+1. flags: `--no-verify` and `--verify` (`--verify` turns verification on over
+   `verify: false` and `TOKENHOUND_VERIFY=false`; `--no-verify=false` and
+   `--verify=false` change nothing; both together are a usage error), `--config`, and on
    `scan` `--fail-on-status`, `--fail-on-warnings`, `--fail-on-min-dollars` and
    `--timeout`;
 2. `TOKENHOUND_*` environment variables;
@@ -104,6 +106,13 @@ ignored. A variable that is set but empty counts as unset, except
 | `TOKENHOUND_NETWORK_ALLOW_HOSTS` | `network.allow_hosts` (comma separated) |
 | `TOKENHOUND_LIMITS_MAX_FILE_BYTES` | `limits.max_file_bytes` |
 | `TOKENHOUND_NEW_ONLY` | `new_only` (`true`, `false`, `1`, `0`) |
+
+Two variables outside this table are read by other programs, not by the
+configuration: the git hook script TokenHound installs reads
+`TOKENHOUND_HOOK_MISSING` (`allow` lets a commit or push through, with a warning,
+when `tokenhound` is not on `PATH`; the hook blocks otherwise, see
+[hooks/git.md](hooks/git.md)), and the Claude Code paths follow Claude Code's own
+`CLAUDE_CONFIG_DIR` (see [hooks/claude-code.md](hooks/claude-code.md#claude_config_dir)).
 
 With `CI=true`, `fail_on.warnings` defaults to `[timeout, file_too_large]`, so a scan
 cut short by its timeout, or one that skipped a file over `limits.max_file_bytes`

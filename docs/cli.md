@@ -26,6 +26,8 @@ tokenhound fix <id> --from r.json      # the fix plan from a saved JSON Report, 
 tokenhound fix <id> --open             # also open the revoke page in your browser
 tokenhound baseline                    # record today's findings in .tokenhound-baseline.json
 tokenhound scan --new-only             # fail only on findings that are not in the baseline
+tokenhound scan --no-verify            # offline: no key is verified
+tokenhound scan --verify               # verify even when the config or TOKENHOUND_VERIFY turns it off
 tokenhound version                     # version, build and registry snapshot
 tokenhound providers                   # providers and detectors this binary knows
 tokenhound providers --format json     # the same as JSON
@@ -38,6 +40,10 @@ tokenhound mcp                         # MCP server on stdio for coding agents (
 ```
 
 Every command accepts `--format`, `--log-format text|json` and `-v` for debug logs.
+`--no-verify` turns verification off and `--verify` turns it on for one run, over
+`verify: false` in a config file and `TOKENHOUND_VERIFY=false`; giving both is a usage
+error, and `--no-verify=false` or `--verify=false` changes nothing. The MCP server
+ignores `--verify`: its `--no-verify` is a ceiling a tool call cannot lift.
 A usage error prints one line saying what is wrong and the correct form, and exits 2.
 
 Output routing is the same for `scan`, `agents`, `report` and the bare command. One
@@ -75,10 +81,17 @@ two spaces, one headline sentence such as `2 live keys, $3,100 a day at risk, gr
 D`, then ranked rows (status word `LIVE`, `DEAD`, `UNKNOWN`, `RATE-LTD` or `UNVER`,
 provider, redacted key, dollars right-aligned, first location), the reasons for the
 grade (`Why D:`) and exactly one `Next:` line naming one command to run:
-`tokenhound fix <id>` for the first live key, the same scan again (without
-`--no-verify`; a plain `tokenhound scan` for `report --from`) when keys are
+`tokenhound fix <id>` for the first live key, the same scan again when keys are
 unverified, `tokenhound fix <id>` for a dead key
-(preferring one still in history), and `tokenhound hook install` when the scan is clean. Counts and dollars use
+(preferring one still in history), and `tokenhound hook install` when the scan is clean.
+When verification was off (`--no-verify`, `verify: false` or
+`TOKENHOUND_VERIFY=false`), the scan again is the same command without `--no-verify`
+and with `--verify` (a plain `tokenhound scan --verify` for `report --from`), after
+the reason, so the command ends the line and can be pasted into any shell:
+`Next:  verification was off; to check which keys are live run: tokenhound scan . --verify`.
+When every key is dead the headline says where they are, by the scan's source:
+`No live keys. 1 dead key staged, grade B.` for `scan --staged`, `in the working tree`
+for a repository's files, `still in history` when one is in a commit, else `found`. Counts and dollars use
 thousands separators. It shows 20 rows and `+N more findings`; `--all` shows every
 row, `--quiet` prints only the headline, and `--plain` (or a terminal under 80
 columns, from `COLUMNS` or the terminal size) stacks each row as `key: value` lines

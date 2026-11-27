@@ -56,6 +56,21 @@ patterns:
       - "sk-abcdefghijklmnopqrst"
       - "sk-0000000000000000000000000000000000000000000000000"
 
+  # Legacy user keys with no project: sk-None-, then the same URL-safe body with the
+  # T3BlbkFJ marker as project keys. Verified like every other OpenAI key (the provider
+  # verify block, a read-only GET of /v1/models).
+  - name: none-key
+    regex: '\bsk-None-[A-Za-z0-9_-]{20,200}T3BlbkFJ[A-Za-z0-9_-]{20,200}'
+    confidence: high
+    prefix: sk-None-
+    keywords: [openai, sk-none]
+    entropy: {min: 3.5}
+    test_marker: {position: end, encoding: plain}
+    negative_examples:
+      - "OPENAI_API_KEY=sk-None-your-key-here"
+      - "sk-None-XXXXXXXXXXXXXXXXXXXX"
+      - "sk-None-T3BlbkFJ"
+
 # Read-only: lists the models the key can use. Never a generation call.
 verify:
   method: GET

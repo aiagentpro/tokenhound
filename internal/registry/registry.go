@@ -86,6 +86,24 @@ type Pattern struct {
 	Deprecated       bool        `json:"deprecated,omitempty"`
 	// Verify, when set, replaces the provider verify block for this pattern.
 	Verify *Verify `json:"verify,omitempty"`
+	// DetectOnly means keys of this pattern are never verified, even when the
+	// provider has a verify block.
+	DetectOnly bool `json:"detect_only,omitempty"`
+	// Fix, when set, overrides fix plan steps for keys of this pattern.
+	Fix *PatternFix `json:"fix,omitempty"`
+	// Unpriced means keys of this pattern have no metered API spend (a browser
+	// session, a subscription token): they are never priced from the spend file.
+	Unpriced bool `json:"unpriced,omitempty"`
+}
+
+// PatternFix overrides fix plan steps for one pattern. Empty fields keep the
+// provider's values.
+type PatternFix struct {
+	RevokeURL   string   `json:"revoke_url,omitempty"`
+	RevokeNote  string   `json:"revoke_note,omitempty"`
+	ReplaceNote string   `json:"replace_note,omitempty"`
+	UsageURL    string   `json:"usage_url,omitempty"`
+	EnvVars     []string `json:"env_vars,omitempty"`
 }
 
 // Entropy is the minimum Shannon entropy, in bits per character, of a match.
@@ -287,6 +305,11 @@ func (p Pattern) clone() Pattern {
 	if p.Verify != nil {
 		v := p.Verify.clone()
 		c.Verify = &v
+	}
+	if p.Fix != nil {
+		f := *p.Fix
+		f.EnvVars = slices.Clone(p.Fix.EnvVars)
+		c.Fix = &f
 	}
 	return c
 }

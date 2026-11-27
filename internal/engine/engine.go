@@ -767,7 +767,17 @@ func (r *Run) build(collected map[string]model.Finding, targetSet map[model.Targ
 				continue
 			}
 			if d, ok := r.reg.Detector(id); ok {
-				rep.Detectors[id] = model.DetectorInfo{Provider: d.Provider, Name: d.Pattern.Name}
+				info := model.DetectorInfo{Provider: d.Provider, Name: d.Pattern.Name}
+				if fx := d.Pattern.Fix; fx != nil {
+					info.RevokeURL = fx.RevokeURL
+					if len(fx.EnvVars) > 0 {
+						info.EnvVar = fx.EnvVars[0]
+					}
+					// A pattern that rewrites the replace step without naming its own
+					// variables does not belong in the provider's (fixplan does the same).
+					info.NoEnvVar = fx.ReplaceNote != "" && len(fx.EnvVars) == 0
+				}
+				rep.Detectors[id] = info
 				addProvider(d.Provider)
 			}
 		}

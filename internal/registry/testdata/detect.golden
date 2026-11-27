@@ -2,6 +2,8 @@
 # provider anthropic
 anthropic.admin-key len=110 matches=anthropic.admin-key
 anthropic.api-key len=108 matches=anthropic.api-key
+anthropic.oauth-token len=93 matches=anthropic.oauth-token
+anthropic.session-key len=73 matches=anthropic.session-key
 # provider aws
 aws.access-key-id len=20 matches=aws.access-key-id
 aws.bedrock-api-key len=62 matches=aws.bedrock-api-key
@@ -41,6 +43,7 @@ langsmith.api-key len=51 matches=langsmith.api-key
 mistral.api-key len=32 matches=mistral.api-key
 # provider openai
 openai.admin-key len=57 matches=openai.admin-key
+openai.none-key len=56 matches=openai.none-key
 openai.project-key len=56 matches=openai.project-key
 openai.service-account-key len=59 matches=openai.service-account-key
 openai.user-key len=51 matches=openai.user-key,stability.api-key

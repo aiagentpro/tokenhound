@@ -609,3 +609,69 @@ func TestPurgeCommandQuotesFileName(t *testing.T) {
 		t.Errorf("command = %q, want %q", s.Command, want)
 	}
 }
+
+// TestStory425PatternFix: Claude Code OAuth tokens and Claude session keys get their
+// own revoke page and wording from the registry pattern fix block; an OpenAI sk-None-
+// key keeps the OpenAI plan. No plan tells the user to call an endpoint with the key.
+func TestStory425PatternFix(t *testing.T) {
+	reg := defaultRegistry(t)
+	transcript := model.Location{Target: machine, Kind: model.LocationSurface, Path: "~/.claude/projects/p/s.jsonl", Line: 2, SurfaceID: "claude-code.transcripts"}
+	for _, tc := range []struct {
+		detector, provider         string
+		loc                        model.Location
+		revokeURL, revoke, replace string
+		usageURL                   string
+	}{
+		{"anthropic.oauth-token", "anthropic", envFile, "https://claude.ai/settings",
+			"Revoke the token now in the Claude account that created it", "Store it in CLAUDE_CODE_OAUTH_TOKEN.",
+			"https://claude.ai/settings"},
+		{"anthropic.session-key", "anthropic", transcript, "https://claude.ai/settings",
+			"Sign out of all sessions now", "Sign in again in the browser.",
+			"https://claude.ai/settings"},
+		{"openai.none-key", "openai", envFile, "https://platform.openai.com/api-keys",
+			detailRevoke, "Store it in OPENAI_API_KEY.", "https://platform.openai.com/usage"},
+		{"anthropic.api-key", "anthropic", envFile, "https://console.anthropic.com/settings/keys",
+			detailRevoke, "Store it in ANTHROPIC_API_KEY.", "https://console.anthropic.com/settings/usage"},
+	} {
+		t.Run(tc.detector, func(t *testing.T) {
+			f := model.Finding{
+				ID: "th_0123456789abcdef", Provider: tc.provider, Detector: tc.detector,
+				Confidence: model.ConfidenceHigh, Redacted: redact(t, reg, tc.detector, 1),
+				Locations: []model.Location{tc.loc}, Status: model.StatusNotVerified,
+			}
+			plan := Build(f, reg)
+			rev, rep, use := plan.Steps[0], plan.Steps[1], plan.Steps[2]
+			if rev.Kind != model.FixRevoke || rev.URL != tc.revokeURL || !strings.Contains(rev.Detail, tc.revoke) ||
+				!strings.Contains(rev.Detail, "TokenHound never revokes keys itself.") {
+				t.Errorf("revoke step %+v", rev)
+			}
+			if rep.Kind != model.FixReplace || !strings.Contains(rep.Detail, tc.replace) {
+				t.Errorf("replace step %+v", rep)
+			}
+			if use.Kind != model.FixCheckUsage || use.URL != tc.usageURL {
+				t.Errorf("usage step %+v", use)
+			}
+			for _, s := range plan.Steps {
+				for _, w := range []string{"curl", "call the", "/v1/", "api.anthropic.com", "api.openai.com"} {
+					if strings.Contains(strings.ToLower(s.Detail), w) {
+						t.Errorf("step %d tells the user to call an endpoint (%q): %q", s.N, w, s.Detail)
+					}
+				}
+			}
+		})
+	}
+}
+
+// TestStory425SessionKeyNoAPIKeyVar: the session key replace step does not suggest
+// ANTHROPIC_API_KEY, which belongs to Anthropic API keys.
+func TestStory425SessionKeyNoAPIKeyVar(t *testing.T) {
+	reg := defaultRegistry(t)
+	f := model.Finding{
+		ID: "th_0123456789abcdef", Provider: "anthropic", Detector: "anthropic.session-key",
+		Confidence: model.ConfidenceHigh, Redacted: redact(t, reg, "anthropic.session-key", 1),
+		Locations: []model.Location{envFile}, Status: model.StatusNotVerified,
+	}
+	if d := Build(f, reg).Steps[1].Detail; strings.Contains(d, "ANTHROPIC_API_KEY") || strings.Contains(d, "Store it in") {
+		t.Errorf("replace step suggests an env var: %q", d)
+	}
+}

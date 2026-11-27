@@ -190,8 +190,6 @@ func TestGenericFalsePositiveRules(t *testing.T) {
 		"stripe live 24":      "secret_key=sk_live_" + randFrom(60, alnum, 24),
 		"stripe live 99":      "secret_key=sk_live_" + randFrom(61, alnum, 99),
 		"stripe test":         "STRIPE_SECRET_KEY=sk_test_" + randFrom(62, alnum, 30),
-		"claude code oauth":   "CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-" + urlSafe(63, 90),
-		"openai sk-None":      "OPENAI_API_TOKEN=sk-None-" + randFrom(64, alnum, 20) + "T3BlbkFJ" + randFrom(65, alnum, 20),
 		"proxy sk-":           "LITELLM_API_KEY=sk-" + urlSafe(66, 48),
 		"jwt secret 64 hex":   "JWT_SECRET=" + hexN(67, 64),
 		"session secret 32":   "SESSION_SECRET=" + hexN(68, 32),
@@ -232,6 +230,10 @@ func TestGenericFalsePositiveRules(t *testing.T) {
 		{"truncated sk-proj-", "api_key=", "sk-proj-" + urlSafe(78, 30)},
 		{"truncated sk-ant-api03-", "ANTHROPIC_API_KEY=", ant[:40]},
 		{"truncated gsk_", "GROQ_API_KEY=", groq[:30]},
+		// Story 4.25: sk-ant-oat01- and sk-ant-sid01- are now registry prefixes, so a
+		// body shorter than the pattern minimum (80 and 60) is a truncated token.
+		{"truncated sk-ant-oat01-", "CLAUDE_CODE_OAUTH_TOKEN=", "sk-ant-oat01-" + urlSafe(63, 60)},
+		{"truncated sk-ant-sid01-", "SESSION_TOKEN=", "sk-ant-sid01-" + urlSafe(91, 50)},
 		{"token sha256", "token_sha256=", d["sha256"]},
 		{"secret commit sha1", "secret_commit: ", d["sha1"]},
 		{"api token md5", "api_token_md5 = ", strings.ToUpper(d["md5"])},
@@ -255,6 +257,34 @@ func TestGenericFalsePositiveRules(t *testing.T) {
 				t.Errorf("%d candidates (%s), want none", len(got), got[0].Finding.Detector)
 			}
 		})
+	}
+	// Story 4.25: Claude Code OAuth tokens and OpenAI sk-None- keys, which Story 4.21
+	// left to the generic detector, now come from their provider patterns.
+	byProvider := map[string]struct{ text, detector string }{
+		"claude code oauth": {"CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-" + urlSafe(84, 95), "anthropic.oauth-token"},
+		"openai sk-None":    {"OPENAI_API_TOKEN=sk-None-" + randFrom(64, alnum, 20) + "T3BlbkFJ" + randFrom(65, alnum, 20), "openai.none-key"},
+		"claude session":    {"sessionKey=sk-ant-sid01-" + urlSafe(85, 93) + "AA", "anthropic.session-key"},
+		// Bodies between the minimum and the observed 95 characters are still tokens:
+		// the lengths are not documented.
+		"claude code oauth 88": {"CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-" + urlSafe(88, 88), "anthropic.oauth-token"},
+		"claude session 75":    {"sessionKey=sk-ant-sid01-" + urlSafe(89, 75), "anthropic.session-key"},
+	}
+	for name, c := range byProvider {
+		t.Run("provider/"+name, func(t *testing.T) {
+			got := detectOne(t, newDetector(t, reg), chunk("p.env", c.text+"\n"))
+			if len(got) != 1 || got[0].Finding.Detector != c.detector || got[0].Finding.Confidence != model.ConfidenceHigh {
+				t.Errorf("candidates %+v, want one high %s finding", got, c.detector)
+			}
+		})
+	}
+	// A token longer than the observed length is matched whole, so the redacted
+	// form and the fingerprint come from the whole value.
+	for _, n := range []int{100, 130} {
+		v := "sk-ant-oat01-" + urlSafe(uint64(90+n), n)
+		got := detectOne(t, newDetector(t, reg), chunk("l.env", "CLAUDE_CODE_OAUTH_TOKEN="+v+"\n"))
+		if len(got) != 1 || got[0].Finding.Detector != "anthropic.oauth-token" || got[0].Key.Reveal() != v {
+			t.Errorf("oauth body %d: candidates %+v, want the whole token", n, got)
+		}
 	}
 	// Names without a credential word never reach the generic detector at all.
 	for _, text := range []string{"sha256=" + d["sha256"], "commit_sha: " + d["sha1"], "request_id = " + uuidShape(82, false)} {
@@ -305,5 +335,34 @@ func TestProviderKeysShapedLikeFalsePositives(t *testing.T) {
 	if len(s.cands) != 1 || s.cands[0].Finding.Provider != "azure-openai" || s.cands[0].Key.Reveal() != akey ||
 		!slices.Contains(s.cands[0].Finding.AlsoMatchedBy, model.DetectorGenericHighEntropy) {
 		t.Fatalf("azure: %d candidates", len(s.cands))
+	}
+}
+
+// TestStory425TranscriptSessionKey: a Claude session key pasted into a Claude Code
+// transcript line is an Anthropic session-key finding, and its truncated and
+// placeholder forms are not provider findings.
+func TestStory425TranscriptSessionKey(t *testing.T) {
+	reg := defaultRegistry(t)
+	key, err := keygen.Key(reg, "anthropic.session-key", 86)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := `{"type":"user","message":{"role":"user","content":"my claude.ai cookie is sessionKey=` + key + `, use it"}}`
+	got := detectOne(t, newDetector(t, reg), chunk("s.jsonl", line+"\n"))
+	if len(got) != 1 || got[0].Finding.Provider != "anthropic" || got[0].Finding.Detector != "anthropic.session-key" ||
+		got[0].Finding.Confidence != model.ConfidenceHigh {
+		t.Fatalf("candidates %+v, want one high anthropic.session-key finding", got)
+	}
+	for _, text := range []string{
+		`{"content":"sessionKey=` + key[:40] + `"}`,
+		`{"content":"sessionKey=sk-ant-sid01-your-session-key"}`,
+		`CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-...`,
+		`OPENAI_API_KEY=sk-None-your-key-here`,
+	} {
+		for _, c := range detectOne(t, newDetector(t, reg), chunk("n.jsonl", text+"\n")) {
+			if c.Finding.Provider != model.ProviderGeneric {
+				t.Errorf("%q: provider finding %s", text, c.Finding.Detector)
+			}
+		}
 	}
 }

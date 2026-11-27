@@ -384,3 +384,30 @@ func TestExposureHandlesHugeLimits(t *testing.T) {
 		t.Errorf("exposure = %d", got)
 	}
 }
+
+// TestEnrichUnpricedPatterns (Story 4.25): Claude Code OAuth tokens and Claude session
+// keys have no metered API spend, so they get no dollars, whatever their status;
+// Anthropic API keys and OpenAI sk-None- keys are still priced.
+func TestEnrichUnpricedPatterns(t *testing.T) {
+	reg, _, err := registry.Default()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e, _ := mustFactory(t)(Options{Registry: reg})
+	for _, det := range []string{"anthropic.oauth-token", "anthropic.session-key"} {
+		for _, st := range []model.Status{model.StatusNotVerified, model.StatusLive, model.StatusDead} {
+			f := model.Finding{Provider: "anthropic", Detector: det, Status: st}
+			e.Enrich(context.Background(), &f)
+			if f.DollarsMethod != nil || f.DollarsAtRiskPerDay != nil || f.PotentialDollarsAtRiskPerDay != nil || f.Tier != "" {
+				t.Errorf("%s %s: priced: %+v", det, st, f)
+			}
+		}
+	}
+	for _, c := range [][2]string{{"anthropic", "anthropic.api-key"}, {"openai", "openai.none-key"}} {
+		f := model.Finding{Provider: c[0], Detector: c[1], Status: model.StatusNotVerified}
+		e.Enrich(context.Background(), &f)
+		if f.PotentialDollarsAtRiskPerDay == nil || f.DollarsMethod == nil {
+			t.Errorf("%s: not priced", c[1])
+		}
+	}
+}

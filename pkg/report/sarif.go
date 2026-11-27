@@ -235,8 +235,8 @@ func sarifRuleOf(r *tokenhound.Report, id string) sarifRule {
 	}
 	p := r.Providers[d.Provider]
 	var help []string
-	if p.RevokeURL != "" {
-		help = append(help, "Revoke: "+p.RevokeURL)
+	if revoke := r.RevokeURLOf(id); revoke != "" {
+		help = append(help, "Revoke: "+revoke)
 	}
 	if p.RotateDoc != "" {
 		help = append(help, "Rotate: "+p.RotateDoc)

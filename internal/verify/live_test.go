@@ -534,3 +534,37 @@ func TestLiveCacheHoldsNoKey(t *testing.T) {
 }
 
 func formatAny(v any) string { return fmt.Sprintf("%+v", v) }
+
+// TestLiveStory425Patterns: an OpenAI sk-None- key is verified like every other OpenAI
+// key, and the detect_only Anthropic OAuth token and session key are never sent
+// anywhere, although the Anthropic provider has a verify block.
+func TestLiveStory425Patterns(t *testing.T) {
+	reg := embeddedReg(t)
+	h := newHarness(t, reg, status(200, "openai-organization", "org-x"), nil, openaiHost)
+	c := candidateFor(t, reg, "openai.none-key", 1)
+	got := h.v.Verify(context.Background(), c)
+	if got.Status != model.StatusLive || !got.Verified {
+		t.Fatalf("sk-None key: got %s %q verified %v", got.Status, got.StatusReason, got.Verified)
+	}
+	if reqs := h.rec.Requests(); len(reqs) != 1 || reqs[0].URL.Path != "/v1/models" ||
+		reqs[0].Header.Get("Authorization") != "Bearer "+c.Key.Reveal() {
+		t.Errorf("sk-None key: %d requests", len(reqs))
+	}
+
+	h = newHarness(t, reg, status(200), nil, "api.anthropic.com")
+	before := netx.Dials()
+	for _, id := range []string{"anthropic.oauth-token", "anthropic.session-key"} {
+		c := candidateFor(t, reg, id, 1)
+		got := h.v.Verify(context.Background(), c)
+		if got.Status != model.StatusNotVerified || got.StatusReason != ReasonNoVerifySpec || got.Verified {
+			t.Errorf("%s: got %s %q verified %v", id, got.Status, got.StatusReason, got.Verified)
+		}
+		verifyOwned(t, c.Finding, got)
+	}
+	if n := len(h.rec.Requests()); n != 0 {
+		t.Errorf("detect_only patterns made %d requests", n)
+	}
+	if got := netx.Dials(); got != before {
+		t.Errorf("detect_only patterns dialled %d times", got-before)
+	}
+}

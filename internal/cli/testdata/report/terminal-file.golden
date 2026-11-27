@@ -1,7 +1,7 @@
 exit: 0
 --- stdout
 --- stderr
-TokenHound 1.2.3  registry 2026.11.17  scanned fixture-repo (1 file) in 0.0s
+TokenHound 1.2.3  registry 2026.11.26  scanned fixture-repo (1 file) in 0.0s
   verification off  history not scanned: add --history
 
   No live keys confirmed. 1 key not verified, potential $28,800 a day at risk, grade C.
@@ -11,7 +11,7 @@ TokenHound 1.2.3  registry 2026.11.17  scanned fixture-repo (1 file) in 0.0s
   Why C: In repo fixture-repo: 1 high-confidence key not verified live or dead.
   Next:  tokenhound scan
 --- file s.txt
-TokenHound 1.2.3  registry 2026.11.17  scanned fixture-repo (1 file) in 0.0s
+TokenHound 1.2.3  registry 2026.11.26  scanned fixture-repo (1 file) in 0.0s
   verification off  history not scanned: add --history
 
   No live keys confirmed. 1 key not verified, potential $28,800 a day at risk, grade C.

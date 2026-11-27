@@ -77,6 +77,74 @@
           "burst": 2
         }
       }
+    },
+    {
+      "name": "oauth-token",
+      "regex": "\\bsk-ant-oat01-[A-Za-z0-9_-]{80,160}",
+      "confidence": "high",
+      "prefix": "sk-ant-oat01-",
+      "keywords": [
+        "anthropic",
+        "claude",
+        "oauth",
+        "sk-ant-oat01"
+      ],
+      "entropy": {
+        "min": 3.5
+      },
+      "test_marker": {
+        "position": "start",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-your-token-here",
+        "export CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-...",
+        "sk-ant-oat01-REDACTED"
+      ],
+      "detect_only": true,
+      "fix": {
+        "revoke_url": "https://claude.ai/settings",
+        "revoke_note": "Revoke the token now in the Claude account that created it: open claude.ai Settings, then Claude Code, and revoke it among the authorization tokens. A token created from a Claude Console login is revoked in that Console organization.",
+        "replace_note": "Run claude setup-token to create a new token and update every location below.",
+        "usage_url": "https://claude.ai/settings",
+        "env_vars": [
+          "CLAUDE_CODE_OAUTH_TOKEN"
+        ]
+      },
+      "unpriced": true
+    },
+    {
+      "name": "session-key",
+      "regex": "\\bsk-ant-sid01-[A-Za-z0-9_-]{60,200}",
+      "confidence": "high",
+      "prefix": "sk-ant-sid01-",
+      "keywords": [
+        "anthropic",
+        "claude",
+        "session",
+        "sessionkey",
+        "sk-ant-sid01"
+      ],
+      "entropy": {
+        "min": 3.5
+      },
+      "test_marker": {
+        "position": "start",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "sessionKey=sk-ant-sid01-your-session-key",
+        "sk-ant-sid01-REDACTED",
+        "Cookie: sessionKey=sk-ant-sid01-..."
+      ],
+      "detect_only": true,
+      "fix": {
+        "revoke_url": "https://claude.ai/settings",
+        "revoke_note": "Sign out of all sessions now: open claude.ai Settings, then Account, and log out of all devices. That ends this session key.",
+        "replace_note": "Sign in again in the browser. Never copy the session key into files, tools or chats; use an API key or claude setup-token for scripts.",
+        "usage_url": "https://claude.ai/settings"
+      },
+      "unpriced": true
     }
   ],
   "verify": {
@@ -1033,6 +1101,28 @@
       "negative_examples": [
         "sk-abcdefghijklmnopqrst",
         "sk-0000000000000000000000000000000000000000000000000"
+      ]
+    },
+    {
+      "name": "none-key",
+      "regex": "\\bsk-None-[A-Za-z0-9_-]{20,200}T3BlbkFJ[A-Za-z0-9_-]{20,200}",
+      "confidence": "high",
+      "prefix": "sk-None-",
+      "keywords": [
+        "openai",
+        "sk-none"
+      ],
+      "entropy": {
+        "min": 3.5
+      },
+      "test_marker": {
+        "position": "end",
+        "encoding": "plain"
+      },
+      "negative_examples": [
+        "OPENAI_API_KEY=sk-None-your-key-here",
+        "sk-None-XXXXXXXXXXXXXXXXXXXX",
+        "sk-None-T3BlbkFJ"
       ]
     }
   ],

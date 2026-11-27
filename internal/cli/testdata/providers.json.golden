@@ -5,7 +5,9 @@
       "name": "Anthropic",
       "detectors": [
         "admin-key",
-        "api-key"
+        "api-key",
+        "oauth-token",
+        "session-key"
       ],
       "verify_host": "api.anthropic.com",
       "revoke_url": "https://console.anthropic.com/settings/keys"
@@ -164,6 +166,7 @@
       "name": "OpenAI",
       "detectors": [
         "admin-key",
+        "none-key",
         "project-key",
         "service-account-key",
         "user-key"

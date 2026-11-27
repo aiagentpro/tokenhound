@@ -321,9 +321,11 @@ func inClass(class []rune, b byte) bool {
 // isNearMissPrefix reports whether v is a truncated form of a prefixed registry
 // pattern: it starts with the pattern's own prefix, is shorter than the pattern's
 // minimum match, and every byte after the prefix is in the pattern's first body
-// character class. A value with other bytes after the prefix (Stripe sk_live_,
-// Anthropic sk-ant-oat01-, OpenAI sk-None-, proxy sk- keys) is a different
-// credential and stays a generic finding.
+// character class. A value with other bytes after the prefix (Stripe sk_live_ under
+// the ElevenLabs sk_ rule, proxy sk- keys with - or _ under the OpenAI sk- rule) is a
+// different credential and stays a generic finding. Claude Code sk-ant-oat01- OAuth
+// tokens, Claude sk-ant-sid01- session keys and OpenAI sk-None- keys have their own
+// patterns since Story 4.25, so only a value shorter than their minimum is dropped.
 func (p *Pattern) isNearMissPrefix(v []byte) bool {
 	for _, ps := range p.prefixes {
 		if !bytes.HasPrefix(v, []byte(ps.prefix)) || len(v) >= ps.minLen {

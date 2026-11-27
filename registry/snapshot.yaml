@@ -4,7 +4,7 @@
 # the registry schema this snapshot targets; min_binary_version is the oldest
 # TokenHound release that can read it (enforced from registry refresh onwards).
 # links are project links shown to users (links.scopekeeper ends every fix plan).
-snapshot_version: "2026.11.17"
+snapshot_version: "2026.11.26"
 schema_version: 1
 min_binary_version: "0.1.0"
 links:

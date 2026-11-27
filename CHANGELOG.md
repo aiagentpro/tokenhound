@@ -637,6 +637,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when any of them is missing. `docs/releasing.md` gains "Cutting v1.0.0" and
   "Rollback". The evidence reference resolver of `tools/threatmodelcheck` moved to
   `tools/internal/evidence`, shared with the checklist check.
+- Agent and account token patterns (Story 4.25), registry snapshot `2026.11.26`:
+  Anthropic `oauth-token` (Claude Code `sk-ant-oat01-` tokens from `claude setup-token`,
+  usually in `CLAUDE_CODE_OAUTH_TOKEN`) and `session-key` (claude.ai `sk-ant-sid01-`
+  session keys), and OpenAI `none-key` (`sk-None-` keys with the `T3BlbkFJ` marker).
+  All three are `high` confidence provider findings with a provider fix plan, so the
+  Claude Code hook blocks them with verification off; before, only the generic
+  detector found them. Their lengths are not documented, so the Anthropic patterns
+  take a wide length range and match a longer token whole. The OpenAI key is verified
+  and priced like every OpenAI key; the two Anthropic patterns are detect only (no
+  documented read-only endpoint accepts the OAuth token, and a session key is never
+  replayed) and unpriced (no metered API billing). Their fix plans point to claude.ai
+  Settings: revoke the OAuth token under Claude Code (or in the Claude Console
+  organization that created it), and log out of all devices under Account for a
+  session key. The hook message suggests `$CLAUDE_CODE_OAUTH_TOKEN` for an OAuth token
+  and no variable for a session key. The provider schema gains pattern `detect_only`
+  (which excludes a pattern `verify` block), `unpriced` and a pattern `fix` block
+  (`revoke_url`, `revoke_note`, `replace_note`, `usage_url`, `env_vars`); the Report
+  gains `detectors.<id>.revoke_url`, `env_var` and `no_env_var`, used by the SARIF
+  rule help. See `docs/detection.md` and `docs/spend.md`.
 
 ### Changed
 

@@ -1,6 +1,6 @@
 exit: 0
 --- stdout
-TokenHound 1.2.3  registry 2026.11.17  scanned fixture-repo (1 file) in 0.0s
+TokenHound 1.2.3  registry 2026.11.26  scanned fixture-repo (1 file) in 0.0s
   verification off  history not scanned: add --history
 
   No live keys confirmed. 1 key not verified, potential $28,800 a day at risk, grade C.
@@ -15,7 +15,7 @@ TokenHound 1.2.3  registry 2026.11.17  scanned fixture-repo (1 file) in 0.0s
   "meta": {
     "schema_version": 1,
     "tool_version": "1.2.3",
-    "registry_snapshot": "2026.11.17",
+    "registry_snapshot": "2026.11.26",
     "generated_at": "1970-01-01T00:00:00Z",
     "duration_ms": 0,
     "files_scanned": 1,

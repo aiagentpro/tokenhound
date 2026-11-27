@@ -464,6 +464,50 @@ type ProviderInfo struct {
 type DetectorInfo struct {
 	Provider string `json:"provider"`
 	Name     string `json:"name"`
+	// RevokeURL is where keys of this detector are revoked, when it differs from the
+	// provider's RevokeURL (the registry pattern fix.revoke_url).
+	RevokeURL string `json:"revoke_url,omitempty"`
+	// EnvVar is the environment variable keys of this detector belong in, when it
+	// differs from the provider's EnvVar (the registry pattern fix.env_vars[0]).
+	EnvVar string `json:"env_var,omitempty"`
+	// NoEnvVar is true when keys of this detector belong in no environment variable
+	// (a browser session key), so the provider's EnvVar does not apply.
+	NoEnvVar bool `json:"no_env_var,omitempty"`
+}
+
+// RevokeURLOf returns the revoke URL of keys of detector id: the detector's own,
+// else its provider's, else "".
+func (r *Report) RevokeURLOf(id string) string {
+	if r == nil {
+		return ""
+	}
+	d, ok := r.Detectors[id]
+	if !ok {
+		return ""
+	}
+	if d.RevokeURL != "" {
+		return d.RevokeURL
+	}
+	return r.Providers[d.Provider].RevokeURL
+}
+
+// EnvVarOf returns the environment variable keys of detector id belong in: the
+// detector's own, none when the detector says so, else the provider's (provider is
+// the finding's provider, used when the detector is not in the Report).
+func (r *Report) EnvVarOf(id, provider string) string {
+	if r == nil {
+		return ""
+	}
+	if d, ok := r.Detectors[id]; ok {
+		switch {
+		case d.EnvVar != "":
+			return d.EnvVar
+		case d.NoEnvVar:
+			return ""
+		}
+		provider = d.Provider
+	}
+	return r.Providers[provider].EnvVar
 }
 
 // Meta describes the run that produced a Report.

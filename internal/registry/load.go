@@ -309,6 +309,9 @@ func checkProvider(lp *loadedProvider, iss *issues) bool {
 	for i, pt := range lp.Patterns {
 		if pt.Verify != nil {
 			checkVerify(*pt.Verify, []string{"patterns", strconv.Itoa(i), "verify"}, partNames, add)
+			if pt.DetectOnly {
+				add([]string{"patterns", strconv.Itoa(i), "detect_only"}, "a detect_only pattern cannot have a verify block")
+			}
 		}
 	}
 	for i, a := range lp.Aliases {

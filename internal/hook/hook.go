@@ -382,22 +382,28 @@ func Message(d Decision, kind string, rep *tokenhound.Report) string {
 	case tokenhound.ClassDead:
 		status = "a dead"
 	}
-	provider, env := f.Provider, ""
+	provider, env, noEnv := f.Provider, "", false
 	if rep != nil {
-		if p, ok := rep.Providers[f.Provider]; ok {
-			if p.Name != "" {
-				provider = p.Name
-			}
-			env = p.EnvVar
+		if p, ok := rep.Providers[f.Provider]; ok && p.Name != "" {
+			provider = p.Name
 		}
-	}
-	use := "an environment variable"
-	if env != "" {
-		use = "$" + env
+		// The detector's own variable first (a Claude Code OAuth token belongs in
+		// CLAUDE_CODE_OAUTH_TOKEN, not ANTHROPIC_API_KEY), else the provider's.
+		env = rep.EnvVarOf(f.Detector, f.Provider)
+		noEnv = env == "" && rep.Detectors[f.Detector].NoEnvVar
 	}
 	more := ""
 	if d.More > 0 {
 		more = fmt.Sprintf(" (+%d more)", d.More)
+	}
+	if noEnv {
+		// A browser session key belongs in no environment variable.
+		return oneLine(fmt.Sprintf("%s this %s contains %s %s key (%s)%s. Remove it and keep the key out of commands, files and chats.",
+			prefix, kind, status, provider, f.Redacted, more))
+	}
+	use := "an environment variable"
+	if env != "" {
+		use = "$" + env
 	}
 	return oneLine(fmt.Sprintf("%s this %s contains %s %s key (%s)%s. Use %s instead and keep the key in your shell env or a secret manager.",
 		prefix, kind, status, provider, f.Redacted, more, use))

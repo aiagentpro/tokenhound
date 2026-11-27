@@ -523,3 +523,32 @@ func TestSARIFLeak(t *testing.T) {
 		}
 	}
 }
+
+// TestSARIFDetectorRevokeURL (Story 4.25): a detector with its own revoke URL (the
+// registry pattern fix.revoke_url) shows it in the rule help instead of the
+// provider's; other detectors of the provider keep the provider's.
+func TestSARIFDetectorRevokeURL(t *testing.T) {
+	rep := &tokenhound.Report{
+		Providers: map[string]tokenhound.ProviderInfo{
+			"anthropic": {Name: "Anthropic", RevokeURL: "https://console.anthropic.com/settings/keys"},
+		},
+		Detectors: map[string]tokenhound.DetectorInfo{
+			"anthropic.api-key":     {Provider: "anthropic", Name: "api-key"},
+			"anthropic.oauth-token": {Provider: "anthropic", Name: "oauth-token", RevokeURL: "https://claude.ai/settings"},
+		},
+	}
+	for id, want := range map[string]string{
+		"anthropic.api-key":     "Revoke: https://console.anthropic.com/settings/keys",
+		"anthropic.oauth-token": "Revoke: https://claude.ai/settings",
+	} {
+		if got := sarifRuleOf(rep, id).Help.Text; got != want {
+			t.Errorf("%s help = %q, want %q", id, got, want)
+		}
+	}
+	if got := rep.RevokeURLOf("anthropic.oauth-token"); got != "https://claude.ai/settings" {
+		t.Errorf("RevokeURLOf = %q", got)
+	}
+	if got := rep.RevokeURLOf("nope"); got != "" {
+		t.Errorf("RevokeURLOf(unknown) = %q", got)
+	}
+}

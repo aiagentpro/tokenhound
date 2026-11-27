@@ -308,3 +308,29 @@ func TestRunRealScan(t *testing.T) {
 		t.Fatalf("report %+v", rep)
 	}
 }
+
+// TestMessageDetectorEnvVar (Story 4.25): the suggested variable comes from the
+// detector when its registry pattern names one (a Claude Code OAuth token belongs in
+// CLAUDE_CODE_OAUTH_TOKEN, not ANTHROPIC_API_KEY); a session key gets no variable; an
+// Anthropic API key keeps the provider's.
+func TestMessageDetectorEnvVar(t *testing.T) {
+	rep := &tokenhound.Report{
+		Providers: map[string]tokenhound.ProviderInfo{"anthropic": {Name: "Anthropic", EnvVar: "ANTHROPIC_API_KEY"}},
+		Detectors: map[string]tokenhound.DetectorInfo{
+			"anthropic.api-key":     {Provider: "anthropic", Name: "api-key"},
+			"anthropic.oauth-token": {Provider: "anthropic", Name: "oauth-token", EnvVar: "CLAUDE_CODE_OAUTH_TOKEN"},
+			"anthropic.session-key": {Provider: "anthropic", Name: "session-key", NoEnvVar: true},
+		},
+	}
+	for det, want := range map[string]string{
+		"anthropic.api-key":     "Blocked: this file write contains an unverified Anthropic key (c). Use $ANTHROPIC_API_KEY instead and keep the key in your shell env or a secret manager.",
+		"anthropic.oauth-token": "Blocked: this file write contains an unverified Anthropic key (c). Use $CLAUDE_CODE_OAUTH_TOKEN instead and keep the key in your shell env or a secret manager.",
+		"anthropic.session-key": "Blocked: this file write contains an unverified Anthropic key (c). Remove it and keep the key out of commands, files and chats.",
+	} {
+		f := finding("anthropic", tokenhound.StatusNotVerified, tokenhound.ConfidenceHigh, "c")
+		f.Detector = det
+		if got := Message(Decision{Action: ActionBlock, Finding: &f}, KindFileWrite, rep); got != want {
+			t.Errorf("%s:\ngot  %q\nwant %q", det, got, want)
+		}
+	}
+}

@@ -116,12 +116,43 @@ Shapes deliberately still flagged, because real secrets use them:
 - values that share a registry prefix but have bytes outside that pattern's
   character class after it, or are long enough: Stripe `sk_live_` and `sk_test_`
   keys (the `_` after `live` is not hex, so the ElevenLabs `sk_` rule does not
-  apply), Claude Code `sk-ant-oat01-` OAuth tokens, OpenAI `sk-None-` keys, proxy
-  `sk-` keys with `-` or `_` in the body, and a `gsk_` value holding `-`;
+  apply), proxy `sk-` keys with `-` or `_` in the body, and a `gsk_` value holding
+  `-`;
 - values that contain a prefix later on.
 
 The rules are general shape rules; none is derived from a test or benchmark
 corpus.
+
+Claude Code `sk-ant-oat01-` OAuth tokens, Claude `sk-ant-sid01-` session keys and
+OpenAI `sk-None-` keys have their own registry patterns (see
+[Agent and account tokens](#agent-and-account-tokens)), so they are provider
+findings. Their lengths are not documented, so their ranges start well below the
+observed length: only a clearly cut-short value (fewer than 80 characters after
+`sk-ant-oat01-`, or 60 after `sk-ant-sid01-`) is a truncated key under the rule above,
+and each range ends past any plausible length, so a longer token is matched whole.
+
+## Agent and account tokens
+
+These patterns find credentials that coding-agent users leak most often and that are
+not API keys from a key page. All three are `high` confidence, because the prefix is
+distinctive, so the Claude Code hook blocks them even with verification off.
+
+| Detector | Shape | Verified | Fix plan |
+|---|---|---|---|
+| `anthropic.oauth-token` | `sk-ant-oat01-` and 80 to 160 URL-safe characters (95, 108 in all, as observed in public sources; the length is not documented), from `claude setup-token`, usually in `CLAUDE_CODE_OAUTH_TOKEN` | no (detect only): the token can only make model requests, and TokenHound never makes a generation call | revoke in the Claude account that created it (claude.ai Settings, Claude Code) or its Claude Console organization; create a new one with `claude setup-token`; store it in `CLAUDE_CODE_OAUTH_TOKEN` |
+| `anthropic.session-key` | `sk-ant-sid01-` and 60 to 200 URL-safe characters (the length is not documented), the claude.ai `sessionKey` browser cookie | never: it is a browser session credential | sign out of all sessions (claude.ai Settings, Account) |
+| `openai.none-key` | `sk-None-`, a URL-safe body with the `T3BlbkFJ` marker, like project keys | yes, like every OpenAI key (read-only GET `/v1/models`) | the OpenAI plan |
+
+A pattern is made detect only with `detect_only: true` in the registry (the schema
+then refuses a pattern `verify` block), `unpriced: true` keeps it out of dollar
+pricing, and a pattern `fix` block overrides the revoke link and wording, the replace
+wording, the usage link and the environment variables of its fix plan. The Report
+carries the override per detector (`detectors.<id>.revoke_url`, `env_var` and
+`no_env_var`), which the SARIF rule help and the Claude Code hook message use: the
+hook suggests `$CLAUDE_CODE_OAUTH_TOKEN` for an OAuth token and no variable for a
+session key. The revoke links are the claude.ai settings page with the section named
+in the wording, because Anthropic documents no deep link. No fix plan tells a user to
+call an endpoint with the key.
 
 ## Confidence rule table
 

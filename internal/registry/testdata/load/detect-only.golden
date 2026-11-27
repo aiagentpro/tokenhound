@@ -1,0 +1,2 @@
+error
+registry/providers/detect-only.yaml:19: patterns[1].verify: field is not allowed

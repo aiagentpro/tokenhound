@@ -34,6 +34,7 @@ const (
 	titleScopeKeeper = "Replace the raw key with a ScopeKeeper credential"
 
 	detailRevoke        = "Revoke the key now, before anything else. TokenHound never revokes keys itself."
+	detailNeverRevoke   = "TokenHound never revokes keys itself."
 	detailRevokeDead    = "The key was verified dead. Confirm it is revoked."
 	detailRevokeGeneric = "Revoke it at the service that issued it."
 	detailReplace       = "Create a new key and update every location below."
@@ -57,6 +58,9 @@ func Build(f model.Finding, reg *registry.Registry) *model.FixPlan {
 	b := builder{f: f, reg: reg}
 	if reg != nil && f.Provider != model.ProviderGeneric {
 		b.prov, b.known = reg.Provider(f.Provider)
+		if d, ok := reg.Detector(f.Detector); ok && b.known && d.Pattern.Fix != nil {
+			b.fix = *d.Pattern.Fix
+		}
 	}
 	steps := []model.FixStep{b.revoke(), b.replace()}
 	if s, ok := b.purge(); ok {
@@ -74,6 +78,8 @@ type builder struct {
 	reg   *registry.Registry
 	prov  registry.Provider
 	known bool
+	// fix holds the pattern's fix plan overrides; empty fields keep the provider's.
+	fix registry.PatternFix
 }
 
 func (b builder) revoke() model.FixStep {
@@ -87,17 +93,27 @@ func (b builder) revoke() model.FixStep {
 		return s
 	case b.f.Status == model.StatusDead:
 		s.Detail = detailRevokeDead
+	case b.fix.RevokeNote != "":
+		s.Detail = b.fix.RevokeNote + " " + detailNeverRevoke
 	default:
 		s.Detail = detailRevoke
 	}
-	s.URL = b.prov.RevokeURL
+	s.URL = cmp.Or(b.fix.RevokeURL, b.prov.RevokeURL)
 	return s
 }
 
 func (b builder) replace() model.FixStep {
-	detail := detailReplace
-	if b.known && len(b.prov.EnvVars) > 0 {
-		detail += "\nStore it in " + joinAnd(b.prov.EnvVars) + "."
+	// A pattern that rewrites the replace step names its own environment variables:
+	// the provider's belong to its API keys.
+	detail, envVars := detailReplace, b.prov.EnvVars
+	if b.fix.ReplaceNote != "" {
+		detail, envVars = b.fix.ReplaceNote, nil
+	}
+	if len(b.fix.EnvVars) > 0 {
+		envVars = b.fix.EnvVars
+	}
+	if b.known && len(envVars) > 0 {
+		detail += "\nStore it in " + joinAnd(envVars) + "."
 	}
 	return model.FixStep{
 		Kind: model.FixReplace, Title: titleReplace, Detail: detail,
@@ -112,7 +128,7 @@ func (b builder) checkUsage() model.FixStep {
 		return s
 	}
 	s.Detail = detailUsage
-	s.URL = cmp.Or(b.prov.UsageURL, b.prov.RevokeURL)
+	s.URL = cmp.Or(b.fix.UsageURL, b.prov.UsageURL, b.fix.RevokeURL, b.prov.RevokeURL)
 	return s
 }
 

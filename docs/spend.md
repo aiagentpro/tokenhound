@@ -75,6 +75,12 @@ Computed in integer cents and rounded half away from zero to two decimals.
   `potential_dollars_at_risk_per_day` from the default tier and no `dollars_at_risk_per_day`.
 - **Data-access** providers price at 0.00 for every status.
 - Suppressed findings and providers without a spend file are not priced.
+- **Account tokens are not priced.** A Claude Code OAuth token (`anthropic.oauth-token`) or a
+  Claude session key (`anthropic.session-key`) belongs to a Claude subscription or a browser
+  session, which have no metered API billing, so their registry patterns set `unpriced: true`.
+  They get no `dollars_at_risk_per_day`, no `potential_dollars_at_risk_per_day` and no
+  `dollars_method`, like a finding of a provider without a spend file, and add nothing to totals
+  or cards. OpenAI `sk-None-` keys are ordinary metered OpenAI keys and are priced.
 
 `dollars_method` lists `formula`, `tier`, `tier_source`, `assumed`, `limit_per_min`, `limit_source`,
 `limit_unit`, `unit_price_usd`, `price_unit_size`, `model`, `cap_usd_per_day` and `spend_as_of`.

@@ -22,9 +22,13 @@ var placeholderRE = regexp.MustCompile(`<([^<>]*)>`)
 var templateURL = regexp.MustCompile(`^https://<([a-z0-9]+(?:[_-][a-z0-9]+)*)>\.([a-z0-9-]+(?:\.[a-z0-9-]+)+)(/[^\s<>]*)?$`)
 
 // VerifyFor returns a copy of the verify block that applies to the named pattern: the
-// pattern's own block, else the provider's. It returns nil when neither exists.
+// pattern's own block, else the provider's. It returns nil when neither exists or the
+// pattern is detect_only.
 func (p Provider) VerifyFor(pattern string) *Verify {
 	for _, pt := range p.Patterns {
+		if pt.Name == pattern && pt.DetectOnly {
+			return nil
+		}
 		if pt.Name == pattern && pt.Verify != nil {
 			v := pt.Verify.clone()
 			return &v

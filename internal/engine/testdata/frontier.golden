@@ -2,6 +2,8 @@ finding replicate.api-token provider=replicate confidence=high also=generic.high
   at rest.env:12:21
 finding cohere.api-key provider=cohere confidence=high also=generic.high-entropy reason=verification_off parts=1 
   at bearer.env:4:16
+finding openai.none-key provider=openai confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at claude-code.env:6:16
 finding perplexity.api-key provider=perplexity confidence=high also=generic.high-entropy reason=verification_off parts=1 
   at bearer.env:14:20
 finding google-gemini.api-key provider=google-gemini confidence=high also=generic.high-entropy reason=verification_off parts=1 
@@ -56,6 +58,10 @@ finding langfuse.secret-key provider=langfuse confidence=high also= reason=verif
   at langfuse.env:3:21
 finding helicone.api-key provider=helicone confidence=high also=generic.high-entropy reason=verification_off parts=1 
   at rest.env:26:18
+finding anthropic.oauth-token provider=anthropic confidence=high also=generic.high-entropy reason=verification_off parts=1 
+  at claude-code.env:2:25
+finding anthropic.session-key provider=anthropic confidence=high also= reason=verification_off parts=1 
+  at claude-code.env:4:20
 finding google-gemini.api-key provider=google-gemini confidence=medium also= reason=verification_off parts=1 
   at google.env:6:14
 finding aws.access-key-id provider=aws confidence=low also= reason=unpaired parts=1 access_key_id

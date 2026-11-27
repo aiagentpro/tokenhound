@@ -39,7 +39,7 @@
   <b>Français</b>
 </p>
 
-Ceci est une traduction communautaire ; le [README en anglais](../../README.md) fait foi.
+Ceci est une traduction communautaire ; le [README en anglais](../../README.md) fait foi et peut être plus à jour, par exemple pour les résultats du benchmark et les commandes d'installation.
 
 Les agents de code copient des clés d'API dans des fichiers de configuration, des fichiers `.env`, des notebooks, l'historique du shell
 et les transcriptions de session. TokenHound est un scanner local conçu pour ce problème :

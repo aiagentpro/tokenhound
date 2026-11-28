@@ -682,6 +682,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The tap-publish job pushes the Homebrew cask and the Scoop manifest over SSH with
+  one write deploy key per repository (`HOMEBREW_TAP_DEPLOY_KEY`,
+  `SCOOP_BUCKET_DEPLOY_KEY` in the `tap-publish` environment) instead of fine-grained
+  personal access tokens (Story 4.28). `scripts/tap-publish.sh push` writes the key
+  with umask 077 to the job's temp directory, removes it on exit, masks it in git's
+  output, and runs ssh with only that key, no agent and strict host key checking
+  against GitHub's host keys pinned in `scripts/github-known-hosts`; a changed host
+  key fails with a message to update that file. The HTTPS token path stays as the
+  fallback when no deploy key is set. `tools/workflowcheck` confines the deploy key
+  names to the `tap-publish` job like the token names, and `docs/releasing.md`
+  explains creating the keys with `gh repo deploy-key add --allow-write` and
+  `gh secret set --env tap-publish`, and rotating them.
 - Each translated README says the English README may be more up to date, for
   example in the benchmark results and install commands.
 - The six npm platform packages move to the `@tokenhound` organization scope

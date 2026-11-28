@@ -81,8 +81,9 @@ build, tag or upload step. Nobody pushes tags by hand.
     Scoop manifest with `tools/scoopmanifest`, checks both again, and commits
     `Casks/tokenhound.rb` to `aiagentpro/homebrew-tap` and `bucket/tokenhound.json` to
     `aiagentpro/scoop-bucket` as `github-actions[bot]` with the message
-    `tokenhound X.Y.Z`. A push failure fails the job; the release assets are
-    unaffected.
+    `tokenhound X.Y.Z`, over SSH with each repository's own deploy key and GitHub's
+    pinned host keys (or HTTPS with the fallback token). A push failure fails the
+    job; the release assets are unaffected.
 14. After `tap-gate`, the `docker-publish` job (protected environment
     `docker-publish`, the only job with `packages: write`) downloads the two linux
     archives, `checksums.txt` and its bundle, verifies the bundle with the same
@@ -575,18 +576,55 @@ go install github.com/aiagentpro/tokenhound/cmd/tokenhound@vX.Y.Z
 1. Create the public repositories `aiagentpro/homebrew-tap` and
    `aiagentpro/scoop-bucket`, each with an initial commit (a README). The release
    writes `Casks/tokenhound.rb` and `bucket/tokenhound.json`.
-2. Create two fine-grained personal access tokens (or one GitHub App per repository),
-   each limited to one repository with only **Contents: Read and write**:
-   one for `aiagentpro/homebrew-tap`, one for `aiagentpro/scoop-bucket`. Give them an
-   expiry and a calendar reminder to rotate them.
+2. Give each repository its own SSH deploy key with write access. A deploy key
+   reaches one repository and no account, does not expire, and is created and stored
+   with `gh` (fine-grained tokens have no API and must be made and rotated by hand).
+   Run this once per repository, in an empty temporary directory, so the private key
+   never lands in a checkout:
+
+   ```sh
+   # homebrew-tap; repeat with scoop-bucket and SCOOP_BUCKET_DEPLOY_KEY
+   ssh-keygen -t ed25519 -N '' -C 'tokenhound tap-publish' -f homebrew-tap
+   gh repo deploy-key add homebrew-tap.pub --repo aiagentpro/homebrew-tap \
+     --allow-write --title 'tokenhound tap-publish'
+   gh secret set HOMEBREW_TAP_DEPLOY_KEY --repo aiagentpro/tokenhound \
+     --env tap-publish < homebrew-tap
+   rm homebrew-tap homebrew-tap.pub
+   ```
+
+   The environment `tap-publish` (step 3) must exist before `gh secret set --env`.
 3. In this repository's settings (Environments), create the environment
    `tap-publish` with deployment branches limited to `main` (optionally with required
-   reviewers). Store the tokens as that environment's secrets `HOMEBREW_TAP_TOKEN`
-   and `SCOOP_BUCKET_TOKEN`, not as repository secrets, so only jobs running in the
-   environment can read them. `tools/workflowcheck` fails if either name appears
-   anywhere except the `tap-publish` job of `release.yml`, if that job asks for
-   `id-token`, or if any workflow passes every secret (`toJSON(secrets)`,
-   `secrets: inherit`).
+   reviewers). Store the keys as that environment's secrets `HOMEBREW_TAP_DEPLOY_KEY`
+   and `SCOOP_BUCKET_DEPLOY_KEY`, not as repository secrets, so only jobs running in
+   the environment can read them. `tools/workflowcheck` fails if any tap or bucket
+   credential name (the deploy keys or the fallback tokens below) appears anywhere
+   except the `tap-publish` job of `release.yml`, if that job asks for `id-token`, or
+   if any workflow passes every secret (`toJSON(secrets)`, `secrets: inherit`).
+
+   `scripts/tap-publish.sh push` writes the key with umask 077 to a file in the
+   job's temp directory, removes it on exit, never prints it (git's output is masked),
+   and pushes to `git@github.com:<owner/repo>.git` with
+   `ssh -i <key> -o IdentitiesOnly=yes -o IdentityAgent=none
+   -o StrictHostKeyChecking=yes -o UserKnownHostsFile=scripts/github-known-hosts
+   -o GlobalKnownHostsFile=/dev/null`. `scripts/github-known-hosts` pins GitHub's
+   ed25519, ecdsa and rsa host keys from `https://api.github.com/meta` (`ssh_keys`),
+   checked against GitHub's documented fingerprints. If GitHub rotates a host key the
+   push fails with "Host key verification failed" and a line saying to update that
+   file: replace the keys from `api.github.com/meta`, compare
+   `ssh-keygen -lf scripts/github-known-hosts` with GitHub's fingerprint page, and
+   re-run the job.
+
+   **Fallback:** when a deploy key secret is not set, the push uses the fine-grained
+   token in `HOMEBREW_TAP_TOKEN` or `SCOOP_BUCKET_TOKEN` (same environment; contents
+   read and write on that one repository only) over HTTPS, as before. Once both
+   deploy keys work, delete the two token secrets and revoke the tokens.
+
+   **Rotation:** make a new key as in step 2 with a new title, `gh secret set` it
+   (this replaces the old value), then remove the old key with
+   `gh repo deploy-key list --repo aiagentpro/homebrew-tap` and
+   `gh repo deploy-key delete <id> --repo aiagentpro/homebrew-tap`. Rotate at once
+   if a key may have leaked, and otherwise when maintainers change.
 4. After the first release, check `brew install aiagentpro/tap/tokenhound` on macOS
    arm64 and amd64 and `scoop install tokenhound` on Windows amd64 and arm64; each
    `tokenhound version` must print `tokenhound X.Y.Z`.
@@ -788,9 +826,10 @@ CI never runs them.
   registry use the workflow's OIDC identity, and ghcr.io the job's `GITHUB_TOKEN`. The only npm token ever stored is the short-lived
   `NPM_BOOTSTRAP_TOKEN`, deleted after the one-time
   [bootstrap](#one-time-bootstrap). The only long-lived secrets are the two
-  repo-scoped tap tokens `HOMEBREW_TAP_TOKEN` and `SCOOP_BUCKET_TOKEN`
-  ([setup](#one-time-setup-tap-and-bucket)), stored as secrets of the protected
-  `tap-publish` environment and used only by the `tap-publish` job.
+  repo-scoped write deploy keys `HOMEBREW_TAP_DEPLOY_KEY` and
+  `SCOOP_BUCKET_DEPLOY_KEY` (or, as a fallback, the tokens `HOMEBREW_TAP_TOKEN` and
+  `SCOOP_BUCKET_TOKEN`; [setup](#one-time-setup-tap-and-bucket)), stored as secrets
+  of the protected `tap-publish` environment and used only by the `tap-publish` job.
 
 ## Verifying a release
 

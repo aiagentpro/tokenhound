@@ -16,6 +16,7 @@ import (
 // build's live verifier refuses to start without one, and these tests scan with
 // verification on. Tests that need answers set their own.
 func TestMain(m *testing.M) {
+	unsetHostEnv()
 	dir, err := os.MkdirTemp("", "tokenhound-bench-truth")
 	if err != nil {
 		panic("temp dir")

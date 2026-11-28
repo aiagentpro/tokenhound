@@ -220,3 +220,39 @@ func TestProviderCloneDeep(t *testing.T) {
 		t.Error("Detector returned shared verify state")
 	}
 }
+
+// TestDetectOnlyAndFix: a detect_only pattern has no verify block although its
+// provider has one, and its fix overrides load and are deep copies.
+func TestDetectOnlyAndFix(t *testing.T) {
+	r, _, err := Load(regdata.FS)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _ := r.Provider("anthropic")
+	for _, name := range []string{"oauth-token", "session-key"} {
+		if v := p.VerifyFor(name); v != nil {
+			t.Errorf("VerifyFor(%s) = %+v, want nil (detect_only)", name, v)
+		}
+	}
+	if p.VerifyFor("api-key") == nil {
+		t.Error("VerifyFor(api-key) is nil")
+	}
+	for _, pt := range p.Patterns {
+		want := pt.Name == "oauth-token" || pt.Name == "session-key"
+		if pt.Unpriced != want {
+			t.Errorf("%s: unpriced %v, want %v", pt.Name, pt.Unpriced, want)
+		}
+	}
+	o, _ := r.Provider("openai")
+	if o.VerifyFor("none-key") == nil {
+		t.Error("VerifyFor(none-key) is nil, want the provider block")
+	}
+	d, ok := r.Detector("anthropic.oauth-token")
+	if !ok || d.Pattern.Fix == nil || !slices.Equal(d.Pattern.Fix.EnvVars, []string{"CLAUDE_CODE_OAUTH_TOKEN"}) {
+		t.Fatalf("oauth-token fix = %+v", d.Pattern.Fix)
+	}
+	d.Pattern.Fix.EnvVars[0] = "CHANGED"
+	if again, _ := r.Detector("anthropic.oauth-token"); again.Pattern.Fix.EnvVars[0] != "CLAUDE_CODE_OAUTH_TOKEN" {
+		t.Error("Detector returned shared fix state")
+	}
+}

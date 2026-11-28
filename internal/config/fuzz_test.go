@@ -38,13 +38,18 @@ var ignoreVocab = []string{
 func checkIssueText(t *testing.T, data []byte, is yamlschema.Issue, vocab []string) {
 	t.Helper()
 	fixed := vocab
-	if strings.HasPrefix(is.Message, "unsupported ") && strings.Contains(is.Message, " version") {
-		fixed = append(numberRE.FindAllString(is.Message, -1), fixed...)
+	msg := is.Message
+	if strings.HasPrefix(msg, "unsupported ") && strings.Contains(msg, " version") {
+		// The version is a parsed integer of at most 20 digits, never file text, so
+		// numbers are taken out of the message whole. Listing them as fixed strings is
+		// not enough: a number under fuzzcheck.MinLeak bytes is not cut, and with the
+		// space before it ("version 1000000") it matched the input `": 1000000}`.
+		msg = numberRE.ReplaceAllString(msg, "#")
 	}
 	if strings.HasSuffix(is.Message, " cannot be read") {
 		fixed = append(quotedRE.FindAllString(is.Message, -1), fixed...)
 	}
-	fuzzcheck.NoInput(t, data, "issue message", is.Message, fixed...)
+	fuzzcheck.NoInput(t, data, "issue message", msg, fixed...)
 }
 
 // FuzzParse feeds arbitrary bytes to the config loader as the project file (and as

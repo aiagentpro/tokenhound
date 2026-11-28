@@ -39,7 +39,7 @@
   <a href="README.fr.md">Français</a>
 </p>
 
-Esta é uma tradução da comunidade; o [README em inglês](../../README.md) é a fonte de referência.
+Esta é uma tradução da comunidade; o [README em inglês](../../README.md) é a fonte de referência e pode estar mais atualizado, por exemplo nos resultados do benchmark e nos comandos de instalação.
 
 Agentes de programação copiam chaves de API para arquivos de configuração, arquivos `.env`, notebooks, o histórico do shell
 e transcrições de sessão. O TokenHound é um scanner local feito para isso:

@@ -1,6 +1,6 @@
 === scan (error: false)
 --- text
-No live keys. 1 dead key still in history, grade B.
+No live keys. 1 dead key in the working tree, grade B.
 1. DEAD Anthropic sk-ant...HvAA (108), $0 a day, old.env:1, id th_bb445d36cf148e74
 Next: call fix_plan with an id for the steps to contain a key.
 --- structured
@@ -23,7 +23,7 @@ Next: call fix_plan with an id for the steps to contain a key.
   "grade_reasons": [
     "other_finding: In repo repo: 1 finding, none live and none unverified with high confidence."
   ],
-  "headline": "No live keys. 1 dead key still in history, grade B.",
+  "headline": "No live keys. 1 dead key in the working tree, grade B.",
   "live": 0,
   "partial": false,
   "suppressed": 0,
@@ -32,7 +32,7 @@ Next: call fix_plan with an id for the steps to contain a key.
 }
 === verify_status (error: false)
 --- text
-No live keys. 1 dead key still in history, grade B.
+No live keys. 1 dead key in the working tree, grade B.
 1. th_bb445d36cf148e74 dead
 --- structured
 {
@@ -110,7 +110,7 @@ DEAD  Anthropic  sk-ant...HvAA (108)  $0
   "meta": {
     "schema_version": 1,
     "tool_version": "1.2.3",
-    "registry_snapshot": "2026.11.17",
+    "registry_snapshot": "2026.11.26",
     "generated_at": "1970-01-01T00:00:00Z",
     "duration_ms": 0,
     "files_scanned": 1,
@@ -331,10 +331,10 @@ DEAD  Anthropic  sk-ant...HvAA (108)  $0
 }
 === report badge (error: false)
 --- text
-<svg xmlns="http://www.w3.org/2000/svg" width="134" height="20" role="img" aria-label="tokenhound: B &#183; 0 live"><title>No live keys. 1 dead key still in history, grade B.</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="134" height="20" rx="4" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="75" height="20" fill="#555"/><rect x="75" width="59" height="20" fill="#1F9E8F"/><rect width="134" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110"><text aria-hidden="true" x="375" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="650">tokenhound</text><text x="375" y="140" transform="scale(.1)" fill="#fff" textLength="650">tokenhound</text><text aria-hidden="true" x="1045" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="490">B &#183; 0 live</text><text x="1045" y="140" transform="scale(.1)" fill="#fff" textLength="490">B &#183; 0 live</text></g></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="134" height="20" role="img" aria-label="tokenhound: B &#183; 0 live"><title>No live keys. 1 dead key in the working tree, grade B.</title><linearGradient id="s" x2="0" y2="100%"><stop offset="0" stop-color="#bbb" stop-opacity=".1"/><stop offset="1" stop-opacity=".1"/></linearGradient><clipPath id="r"><rect width="134" height="20" rx="4" fill="#fff"/></clipPath><g clip-path="url(#r)"><rect width="75" height="20" fill="#555"/><rect x="75" width="59" height="20" fill="#1F9E8F"/><rect width="134" height="20" fill="url(#s)"/></g><g fill="#fff" text-anchor="middle" font-family="Verdana,Geneva,DejaVu Sans,sans-serif" text-rendering="geometricPrecision" font-size="110"><text aria-hidden="true" x="375" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="650">tokenhound</text><text x="375" y="140" transform="scale(.1)" fill="#fff" textLength="650">tokenhound</text><text aria-hidden="true" x="1045" y="150" fill="#010101" fill-opacity=".3" transform="scale(.1)" textLength="490">B &#183; 0 live</text><text x="1045" y="140" transform="scale(.1)" fill="#fff" textLength="490">B &#183; 0 live</text></g></svg>
 --- structured
 {
-  "bytes": 1177,
+  "bytes": 1180,
   "format": "badge",
   "mime_type": "image/svg+xml"
 }

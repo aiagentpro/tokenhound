@@ -85,6 +85,21 @@ patterns:
     #   auth: {scheme: bearer}
     #   live_when: {status: [200]}
     #   dead_when: {status: [401]}
+    # Optional: true when keys of this pattern are never verified although the
+    # provider has a verify block (a browser session credential, or a token no
+    # documented read-only endpoint accepts). Not allowed with a pattern verify block.
+    # detect_only: false
+    # Optional: true when keys of this pattern have no metered API spend (a browser
+    # session, a subscription token), so they are never priced (docs/spend.md).
+    # unpriced: false
+    # Optional: fix plan overrides for a key revoked or replaced differently from the
+    # provider's API keys. Never tell the user to call an endpoint with the key.
+    # fix:
+    #   revoke_url: https://example.com/settings/sessions
+    #   revoke_note: "Sign out of all sessions now."
+    #   replace_note: "Sign in again in the browser."
+    #   usage_url: https://example.com/settings/usage
+    #   env_vars: [EXAMPLE_TOKEN]
 
 # Optional but strongly encouraged: a read-only request that tells live from dead.
 # Only GET or HEAD; POST only with read_only: true and a read_only_note explaining

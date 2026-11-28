@@ -343,7 +343,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   locally.
 - npm packages so `npx tokenhound` works (`packaging/npm/`): the main package
   `tokenhound` is a launcher with no install scripts that runs the native binary from
-  one of six exact-pinned optional platform packages `tokenhound-<os>-<arch>`,
+  one of six exact-pinned optional platform packages `@tokenhound/<os>-<arch>`,
   passing arguments, stdio, SIGINT, SIGTERM, SIGHUP and exit codes through. The
   packages are built from the release archives after their sha256 is checked
   against the signed `checksums.txt`, and a separate `npm-publish` release job
@@ -637,8 +637,103 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   when any of them is missing. `docs/releasing.md` gains "Cutting v1.0.0" and
   "Rollback". The evidence reference resolver of `tools/threatmodelcheck` moved to
   `tools/internal/evidence`, shared with the checklist check.
+- Agent and account token patterns (Story 4.25), registry snapshot `2026.11.26`:
+  Anthropic `oauth-token` (Claude Code `sk-ant-oat01-` tokens from `claude setup-token`,
+  usually in `CLAUDE_CODE_OAUTH_TOKEN`) and `session-key` (claude.ai `sk-ant-sid01-`
+  session keys), and OpenAI `none-key` (`sk-None-` keys with the `T3BlbkFJ` marker).
+  All three are `high` confidence provider findings with a provider fix plan, so the
+  Claude Code hook blocks them with verification off; before, only the generic
+  detector found them. Their lengths are not documented, so the Anthropic patterns
+  take a wide length range and match a longer token whole. The OpenAI key is verified
+  and priced like every OpenAI key; the two Anthropic patterns are detect only (no
+  documented read-only endpoint accepts the OAuth token, and a session key is never
+  replayed) and unpriced (no metered API billing). Their fix plans point to claude.ai
+  Settings: revoke the OAuth token under Claude Code (or in the Claude Console
+  organization that created it), and log out of all devices under Account for a
+  session key. The hook message suggests `$CLAUDE_CODE_OAUTH_TOKEN` for an OAuth token
+  and no variable for a session key. The provider schema gains pattern `detect_only`
+  (which excludes a pattern `verify` block), `unpriced` and a pattern `fix` block
+  (`revoke_url`, `revoke_note`, `replace_note`, `usage_url`, `env_vars`); the Report
+  gains `detectors.<id>.revoke_url`, `env_var` and `no_env_var`, used by the SARIF
+  rule help. See `docs/detection.md` and `docs/spend.md`.
+
+- `--verify` turns verification on for one run, over `verify: false` in a config file
+  and `TOKENHOUND_VERIFY=false` (Story 4.26). With `--no-verify` it is a usage error.
+- `TOKENHOUND_HOOK_MISSING=allow` lets a git hook whose `tokenhound` is not on `PATH`
+  through with a warning (see below).
+
+### Fixed
+
+- `CLAUDE_CONFIG_DIR` is honoured wherever TokenHound looks for Claude Code's user
+  configuration (Story 4.26), as Claude Code resolves it: `~/.claude/<rest>` becomes
+  `$CLAUDE_CONFIG_DIR/<rest>` and `~/.claude.json` becomes
+  `$CLAUDE_CONFIG_DIR/.claude.json`. `hook install --claude-code` and
+  `hook uninstall --claude-code` change `$CLAUDE_CONFIG_DIR/settings.json` and name
+  that path in their output; the session-end scan reads the moved settings,
+  `.claude.json` and transcripts; `tokenhound`, `scan`, `agents` and the other
+  machine scans read the moved files too, located as `$CLAUDE_CONFIG_DIR/...` when the
+  directory is outside home (`~/...` when it is inside). A relative
+  `CLAUDE_CONFIG_DIR`, or one that exists but is not a readable directory, makes
+  `hook install` and `hook uninstall` exit 2 naming it; scans read `~/.claude` then
+  and warn (`surface_parse_failed`, location `CLAUDE_CONFIG_DIR`, detail
+  `config_dir_relative`; the session-end scan prints and records
+  `config_dir_relative`). Before, the hook went to `~/.claude/settings.json`, which
+  Claude Code never read.
 
 ### Changed
+
+- The tap-publish job pushes the Homebrew cask and the Scoop manifest over SSH with
+  one write deploy key per repository (`HOMEBREW_TAP_DEPLOY_KEY`,
+  `SCOOP_BUCKET_DEPLOY_KEY` in the `tap-publish` environment) instead of fine-grained
+  personal access tokens (Story 4.28). `scripts/tap-publish.sh push` writes the key
+  with umask 077 to the job's temp directory, removes it on exit, masks it in git's
+  output, and runs ssh with only that key, no agent and strict host key checking
+  against GitHub's host keys pinned in `scripts/github-known-hosts`; a changed host
+  key fails with a message to update that file. The HTTPS token path stays as the
+  fallback when no deploy key is set. `tools/workflowcheck` confines the deploy key
+  names to the `tap-publish` job like the token names, and `docs/releasing.md`
+  explains creating the keys with `gh repo deploy-key add --allow-write` and
+  `gh secret set --env tap-publish`, and rotating them.
+- Each translated README says the English README may be more up to date, for
+  example in the benchmark results and install commands.
+- The six npm platform packages move to the `@tokenhound` organization scope
+  (Story 4.27): `@tokenhound/darwin-arm64`, `@tokenhound/darwin-x64`,
+  `@tokenhound/linux-arm64`, `@tokenhound/linux-x64`, `@tokenhound/win32-arm64` and
+  `@tokenhound/win32-x64`, the esbuild layout. Claiming six unscoped
+  `tokenhound-<os>-<arch>` names in a minute tripped npm's spam detection. The main
+  package is still `tokenhound` and the command is still `npx tokenhound`; the
+  launcher resolves only the scoped names, and `build.mjs`, `publish.mjs` (including
+  `bootstrap`, which publishes each missing name once with `--access public`), the
+  npm install e2e and `docs/releasing.md` use them. `docs/releasing.md` adds creating
+  the free npm organization `tokenhound` first, lists the seven packages to configure
+  for trusted publishing, and gives the `npm deprecate` commands for the four unscoped
+  `0.0.0` placeholders published before the stop.
+- The managed git pre-commit and pre-push hooks fail closed (Story 4.26). The script
+  runs `tokenhound` from `PATH`, else the binary that ran `hook install` (its absolute
+  path is recorded, so GUI git clients with a short `PATH` keep working); when neither
+  is found it blocks the commit or push with two lines naming the fix (install
+  TokenHound, or `git commit --no-verify` / `git push --no-verify` to skip once)
+  instead of printing "scan skipped" and letting it through.
+  `TOKENHOUND_HOOK_MISSING=allow` lets it through with a warning instead. The marker
+  is now `# tokenhound-managed v2`; a v1 hook from an earlier release is still
+  recognised, and `tokenhound hook install --pre-commit` (or `--pre-push`) replaces it
+  in place and says the earlier hook let commits through.
+- After a scan with verification off, the `Next:` line says why and ends with the
+  scan again with `--verify`, so the pasted command runs in any shell:
+  `Next:  verification was off; to check which keys are live run: tokenhound scan . --verify`.
+  `report --from` names `tokenhound scan --verify`.
+- The headline of a scan whose keys are all dead says where they are, by the source:
+  `still in history` (a commit), `staged` (only staged changes, as with
+  `scan --staged`), `in the working tree` (a repository's files), else `found`. It
+  said `still in history` for every dead key.
+
+- Dependabot opens one pull request a week for every ecosystem (Go modules, GitHub
+  Actions, npm, pip and the Docker base image) through a multi-ecosystem group,
+  instead of one per ecosystem.
+
+- `scripts/repo-settings.sh` also allows GitHub Actions to create pull requests (the
+  default token stays read): release-please needs it to open the release pull
+  request, and the first Release run on `main` failed without it.
 
 - The README is rewritten for a first-time visitor (Story 4.24), in the order: the
   one-line value, the demo, Quickstart, what you get (Find, Prove, Prevent, Fix), why

@@ -21,7 +21,7 @@ exit: 0
 {
   "schema_version": 1,
   "tool_version": "1.2.3",
-  "registry_snapshot": "2026.11.17",
+  "registry_snapshot": "2026.11.26",
   "findings": [
     {
       "id": "th_4788e140301a8613",

@@ -276,11 +276,30 @@ func TestCheckTapTokens(t *testing.T) {
 `
 	inBuild := strings.Replace(goodWorkflow, "      - run: echo hi\n",
 		"      - run: echo ${{ secrets.HOMEBREW_TAP_TOKEN }}\n", 1)
+	// Story 4.28: each push step gets its repo's deploy key and the fallback token.
+	tapDK := strings.Replace(strings.Replace(tap,
+		"          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}\n",
+		"          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}\n          TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}\n", 1),
+		"          TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}\n",
+		"          DEPLOY_KEY: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY }}\n          TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}\n", 1)
+	keyInBuild := strings.Replace(goodWorkflow, "      - run: echo hi\n",
+		"      - run: echo ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}\n", 1)
 	cases := []struct {
 		name, file, yml string
 		want            []string
 	}{
 		{"tap-publish in release.yml", ".github/workflows/release.yml", tap, nil},
+		{"deploy keys and tokens in tap-publish", ".github/workflows/release.yml", tapDK, nil},
+		{"deploy key in another job of release.yml", "release.yml", keyInBuild,
+			[]string{"release.yml:15: HOMEBREW_TAP_DEPLOY_KEY is referenced outside the tap-publish job of release.yml"}},
+		{"deploy keys in another workflow", "ci.yml", tapDK,
+			[]string{"ci.yml:25: HOMEBREW_TAP_DEPLOY_KEY is referenced", "ci.yml:26: HOMEBREW_TAP_TOKEN is referenced",
+				"ci.yml:29: SCOOP_BUCKET_DEPLOY_KEY is referenced", "ci.yml:30: SCOOP_BUCKET_TOKEN is referenced"}},
+		{"deploy key in top-level env after a final tap-publish job", "release.yml",
+			tapDK + "env:\n  K: ${{ secrets.scoop_bucket_deploy_key }}\n",
+			[]string{"release.yml:32: scoop_bucket_deploy_key is referenced outside the tap-publish job"}},
+		{"near miss: DEPLOY_KEY of another repo", "ci.yml",
+			strings.Replace(goodWorkflow, "      - run: echo hi\n", "      - run: echo ${{ secrets.DOCS_DEPLOY_KEY }}\n", 1), nil},
 		{"token in another job of release.yml", "release.yml", inBuild,
 			[]string{"release.yml:15: HOMEBREW_TAP_TOKEN is referenced outside the tap-publish job of release.yml"}},
 		{"token in a job after tap-publish", "release.yml", afterTap,
@@ -292,7 +311,7 @@ func TestCheckTapTokens(t *testing.T) {
 		{"tap-publish with id-token", "release.yml",
 			strings.Replace(tap, "    permissions:\n      contents: read\n    steps:\n      - run: git push",
 				"    permissions:\n      contents: read\n      id-token: write\n    steps:\n      - run: git push", 1),
-			[]string{"release.yml:21: job \"tap-publish\": holds the tap and bucket tokens and must not ask for id-token"}},
+			[]string{"release.yml:21: job \"tap-publish\": holds the tap and bucket credentials and must not ask for id-token"}},
 		{"top-level env after a final tap-publish job", "release.yml",
 			tap + "env:\n  T: ${{ secrets.SCOOP_BUCKET_TOKEN }}\n",
 			[]string{"release.yml:30: SCOOP_BUCKET_TOKEN is referenced outside the tap-publish job"}},
@@ -667,5 +686,63 @@ func TestCheckBenchmark(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// TestDependabotOneWeeklyPullRequest: every ecosystem joins the one multi-ecosystem
+// group "weekly" with every dependency, into dev, so Dependabot opens a single pull
+// request a week instead of one per ecosystem.
+func TestDependabotOneWeeklyPullRequest(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "dependabot.yml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := parser.ParseBytes(data, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body := f.Docs[0].Body
+	groups, ok := lookup(body, "multi-ecosystem-groups")
+	if !ok {
+		t.Fatal("no multi-ecosystem-groups")
+	}
+	weekly, ok := lookup(groups, "weekly")
+	if !ok {
+		t.Fatal("no multi-ecosystem group weekly")
+	}
+	sched, _ := lookup(weekly, "schedule")
+	iv, _ := lookup(sched, "interval")
+	if s, _ := scalar(iv); s != "weekly" {
+		t.Fatalf("weekly group interval = %q", s)
+	}
+	updates, _ := lookup(body, "updates")
+	n := 0
+	for _, u := range items(updates) {
+		n++
+		eco, _ := lookup(u, "package-ecosystem")
+		e, _ := scalar(eco)
+		g, _ := lookup(u, "multi-ecosystem-group")
+		if s, _ := scalar(g); s != "weekly" {
+			t.Errorf("%s: multi-ecosystem-group = %q, want weekly", e, s)
+		}
+		tb, _ := lookup(u, "target-branch")
+		if s, _ := scalar(tb); s != "dev" {
+			t.Errorf("%s: target-branch = %q, want dev", e, s)
+		}
+		p, _ := lookup(u, "patterns")
+		var pats []string
+		for _, it := range items(p) {
+			s, _ := scalar(it)
+			pats = append(pats, s)
+		}
+		if len(pats) != 1 || pats[0] != "*" {
+			t.Errorf("%s: patterns = %v, want [*]", e, pats)
+		}
+		if _, ok := lookup(u, "groups"); ok {
+			t.Errorf("%s: a per-ecosystem group would open its own pull request", e)
+		}
+	}
+	if n != 5 {
+		t.Fatalf("%d update entries, want 5 (gomod, github-actions, npm, pip, docker)", n)
 	}
 }

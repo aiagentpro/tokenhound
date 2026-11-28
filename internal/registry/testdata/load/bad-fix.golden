@@ -1,0 +1,5 @@
+error
+registry/providers/bad-fix.yaml:12: patterns[0].fix.revoke_url: value must match ^https://[^\s]+$
+registry/providers/bad-fix.yaml:13: patterns[0].fix.env_vars[0]: value must match ^[A-Z][A-Z0-9_]*$
+registry/providers/bad-fix.yaml:14: patterns[0].fix.unknown: unknown field
+registry/providers/bad-fix.yaml:18: patterns[1].fix: must have at least 1 field(s)

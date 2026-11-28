@@ -230,7 +230,7 @@ func termOptions(name string) TerminalOptions {
 	case "rate-limited-plain":
 		return TerminalOptions{Plain: true}
 	case "offline":
-		return TerminalOptions{Rerun: "tokenhound scan ."}
+		return TerminalOptions{Rerun: "tokenhound scan .", RerunVerify: "tokenhound scan . --verify"}
 	}
 	return TerminalOptions{}
 }
@@ -396,7 +396,7 @@ func TestTerminalShape(t *testing.T) {
 	has("all-suppressed", "\n  No AI keys found in 40 files and 2 commits. Grade A.\n\n  3 suppressed (see --format json)\n\n  Next:  tokenhound hook install\n")
 	has("only-dead", "\n  No live keys. 3 dead keys still in history, grade B.\n", "  $0  old/key.txt:4", "Next:  tokenhound fix th_0000000000000002")
 	has("offline", "verification off", "  UNVER  OpenAI     gsk_ab...cdef (56)        potential $95/day  a.env:1\n", "potential $1,200.50/day",
-		"Next:  tokenhound scan .", "history not scanned: add --history")
+		"Next:  verification was off; to check which keys are live run: tokenhound scan . --verify\n", "history not scanned: add --history")
 	has("rate-limited", "RATE-LTD", "\n  2 keys rate-limited by Groq; rerun later.\n", "\n  Next:  tokenhound scan\n")
 	if out := renderOpts(t, st["rate-limited"], TerminalOptions{Plain: true}); !strings.Contains(out, "status: RATE-LTD\n") ||
 		!strings.Contains(out, "location: b.env:2\n\n2 keys rate-limited by Groq; rerun later.\n") || !strings.HasSuffix(out, "\nNext: tokenhound scan\n") {
@@ -529,8 +529,8 @@ func TestNextRules(t *testing.T) {
 	for name, want := range map[string]string{
 		"live":             "tokenhound fix th_0000000000000001", // rule 1, over the unknown row
 		"findings":         "tokenhound fix th_0000000000000001",
-		"offline":          "tokenhound scan .", // rule 2 with Rerun
-		"rate-limited":     "tokenhound scan",   // rule 2, Rerun empty
+		"offline":          verifyOffReason + "tokenhound scan . --verify", // rule 2, verification off
+		"rate-limited":     "tokenhound scan",                              // rule 2, Rerun empty
 		"only-dead":        "tokenhound fix th_0000000000000002",
 		"clean":            "tokenhound hook install",
 		"clean-no-history": "tokenhound hook install",
@@ -571,8 +571,52 @@ func TestNextRules(t *testing.T) {
 			t.Errorf("%s: %q, want %q", c.name, got, c.want)
 		}
 	}
+	// Verification off: --verify with the reason, RerunVerify when given.
+	off := termReport(1, 0, tokenhound.GradeC, nil, unver)
+	off.Meta.Verification = tokenhound.VerificationOff
+	if got := last(renderOpts(t, off, TerminalOptions{Rerun: "tokenhound scan ./repo"})); got != "  Next:  "+verifyOffReason+"tokenhound scan --verify\n" {
+		t.Errorf("verification off without RerunVerify: %q", got)
+	}
+	if got := last(renderOpts(t, off, TerminalOptions{RerunVerify: "tokenhound scan ./repo --verify"})); got != "  Next:  "+verifyOffReason+"tokenhound scan ./repo --verify\n" {
+		t.Errorf("verification off: %q", got)
+	}
+	// The command ends the line: nothing after it, so a pasted line runs in any shell.
+	if strings.Contains(verifyOffReason, "#") || !strings.HasSuffix(verifyOffReason, "run: ") {
+		t.Errorf("the reason must come before the command: %q", verifyOffReason)
+	}
 	if len(nextRules) != 4 {
 		t.Errorf("nextRules has %d rules, want 4", len(nextRules))
+	}
+}
+
+// TestDeadHeadline: the dead-only headline says where the keys are, by the source
+// that found them.
+func TestDeadHeadline(t *testing.T) {
+	staged := func(id string) tokenhound.Finding {
+		f := deadF(id)
+		f.Locations = []tokenhound.Location{{Target: repo, Kind: tokenhound.LocationStaged, Path: "app.env", Line: 1}}
+		return f
+	}
+	inCommit := deadF("th_c")
+	inCommit.Locations = append(inCommit.Locations, commitLoc("old/key.txt", 4))
+	machine := deadF("th_m")
+	machine.Locations = []tokenhound.Location{{Target: tokenhound.Target{Kind: tokenhound.TargetMachine, ID: "local"},
+		Kind: tokenhound.LocationSurface, Path: "~/.claude.json"}}
+	for _, c := range []struct {
+		name string
+		fs   []tokenhound.Finding
+		want string
+	}{
+		{"staged", []tokenhound.Finding{staged("th_1")}, "No live keys. 1 dead key staged, grade B."},
+		{"working tree", []tokenhound.Finding{deadF("th_1"), deadF("th_2")}, "No live keys. 2 dead keys in the working tree, grade B."},
+		{"history wins", []tokenhound.Finding{staged("th_1"), inCommit}, "No live keys. 2 dead keys still in history, grade B."},
+		{"mixed staged and tree", []tokenhound.Finding{staged("th_1"), deadF("th_2")}, "No live keys. 2 dead keys found, grade B."},
+		{"machine", []tokenhound.Finding{machine}, "No live keys. 1 dead key found, grade B."},
+	} {
+		r := termReport(1, 0, tokenhound.GradeB, nil, c.fs...)
+		if got := renderOpts(t, r, TerminalOptions{Quiet: true}); got != c.want+"\n" {
+			t.Errorf("%s: %q, want %q", c.name, got, c.want)
+		}
 	}
 }
 

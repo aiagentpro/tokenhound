@@ -39,8 +39,11 @@ const (
 	// CodeStateInvalid: a state file cannot be parsed, read or written.
 	CodeStateInvalid = "state_invalid"
 	// CodeTranscriptOutside: the payload's transcript_path is not a .jsonl file under
-	// ~/.claude/projects/, so it was not read.
+	// ~/.claude/projects/ (or $CLAUDE_CONFIG_DIR/projects/), so it was not read.
 	CodeTranscriptOutside = "transcript_outside_surface"
+	// CodeConfigDirRelative: CLAUDE_CONFIG_DIR is set but not an absolute path, so the
+	// ~/.claude files were read instead (Claude Code expects an absolute path).
+	CodeConfigDirRelative = "config_dir_relative"
 )
 
 // Timing and limits of one session-end run. The whole run returns within 5 seconds.
@@ -61,6 +64,8 @@ var printedCodes = map[string]bool{
 	CodeScanFailed:     true,
 	CodeInternalPanic:  true,
 	CodeStateInvalid:   true,
+	// A relative CLAUDE_CONFIG_DIR means the scan may have read the wrong files.
+	CodeConfigDirRelative: true,
 }
 
 // SessionPayload is the part of a Claude Code SessionEnd payload the scan reads.
@@ -109,8 +114,9 @@ type SessionPlan struct {
 // of the claude-code surface), <cwd>/.claude/settings.local.json and
 // <cwd>/.claude/settings.json when cwd is an absolute directory, and the transcript
 // when it is an absolute .jsonl path that, symlinks resolved, lies under
-// <home>/.claude/projects/. Nothing else is read.
-func PlanSessionFiles(home string, homeFiles []string, p SessionPayload) SessionPlan {
+// <claudeDir>/projects/ (claudeDir is ~/.claude or CLAUDE_CONFIG_DIR). Nothing else
+// is read.
+func PlanSessionFiles(claudeDir string, homeFiles []string, p SessionPayload) SessionPlan {
 	var plan SessionPlan
 	seen := map[string]bool{}
 	add := func(f string) {
@@ -132,7 +138,7 @@ func PlanSessionFiles(home string, homeFiles []string, p SessionPayload) Session
 	if p.TranscriptPath == "" {
 		return plan
 	}
-	t, outside := transcriptFile(home, p.TranscriptPath)
+	t, outside := transcriptFile(claudeDir, p.TranscriptPath)
 	if outside {
 		plan.Warnings = append(plan.Warnings, CodeTranscriptOutside)
 	}
@@ -143,12 +149,12 @@ func PlanSessionFiles(home string, homeFiles []string, p SessionPayload) Session
 // transcriptFile resolves the payload transcript path. It returns "" with outside
 // false for a transcript that does not exist (skipped silently), and "" with outside
 // true for one that is not read because it is not a .jsonl file under
-// <home>/.claude/projects/.
-func transcriptFile(home, path string) (file string, outside bool) {
-	if home == "" || !filepath.IsAbs(path) || !strings.HasSuffix(path, ".jsonl") {
+// <claudeDir>/projects/.
+func transcriptFile(claudeDir, path string) (file string, outside bool) {
+	if claudeDir == "" || !filepath.IsAbs(path) || !strings.HasSuffix(path, ".jsonl") {
 		return "", true
 	}
-	projects := filepath.Join(home, ".claude", "projects")
+	projects := filepath.Join(claudeDir, "projects")
 	realProjects := projects
 	if r, err := filepath.EvalSymlinks(projects); err == nil {
 		realProjects = r
@@ -187,6 +193,13 @@ type SessionConfig struct {
 	Scan ScanFunc
 	// Home is the user's home directory.
 	Home string
+	// ClaudeDir is Claude Code's configuration directory (<home>/.claude, or the one
+	// CLAUDE_CONFIG_DIR names); the transcript must lie under its projects/. Empty
+	// means <Home>/.claude.
+	ClaudeDir string
+	// ConfigDirRelative: CLAUDE_CONFIG_DIR is set but not an absolute path, so
+	// ClaudeDir is <Home>/.claude; the run records CodeConfigDirRelative.
+	ConfigDirRelative bool
 	// HomeFiles are the literal machine paths of the claude-code surface.
 	HomeFiles []string
 	// StateDir is the state directory (StateDir of the user config directory); empty
@@ -245,7 +258,14 @@ func RunSessionEnd(ctx context.Context, stderr io.Writer, in io.Reader, cfg Sess
 
 // scanAndReport scans the planned files and prints the notice of new findings.
 func (r *sessionRun) scanAndReport(ctx context.Context) {
-	plan := PlanSessionFiles(r.cfg.Home, r.cfg.HomeFiles, r.payload)
+	claudeDir := r.cfg.ClaudeDir
+	if claudeDir == "" && r.cfg.Home != "" {
+		claudeDir = filepath.Join(r.cfg.Home, ".claude")
+	}
+	plan := PlanSessionFiles(claudeDir, r.cfg.HomeFiles, r.payload)
+	if r.cfg.ConfigDirRelative {
+		r.warn(CodeConfigDirRelative)
+	}
 	for _, w := range plan.Warnings {
 		r.warn(w)
 	}

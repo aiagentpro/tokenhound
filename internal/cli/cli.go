@@ -209,14 +209,15 @@ func terminalWidth(w io.Writer) (int, bool) {
 	return cols, true
 }
 
-// globals holds the persistent flags every verb accepts. --config and --no-verify
-// feed config resolution; --deterministic is used by scan; --no-color, --plain
+// globals holds the persistent flags every verb accepts. --config, --no-verify and
+// --verify feed config resolution; --deterministic is used by scan; --no-color, --plain
 // and --quiet shape the terminal summary.
 type globals struct {
 	format        string
 	config        string
 	projectConfig string
 	noVerify      bool
+	verify        bool
 	deterministic bool
 	noColor       bool
 	plain         bool
@@ -304,6 +305,7 @@ func (a *app) root() *cobra.Command {
 	pf.StringVar(&a.flags.config, flagConfig, "", "path to a tokenhound.yaml config file")
 	pf.StringVar(&a.flags.projectConfig, flagProjectConfig, "", "same as --config: the project config file, for example a copy from the base branch in CI")
 	pf.BoolVar(&a.flags.noVerify, "no-verify", false, "do not verify keys (offline)")
+	pf.BoolVar(&a.flags.verify, flagVerify, false, "verify keys even when the config file or TOKENHOUND_VERIFY turns verification off")
 	pf.BoolVar(&a.flags.deterministic, "deterministic", false, "zero durations and pin timestamps for byte-stable output")
 	pf.BoolVar(&a.flags.noColor, "no-color", false, "disable colour output")
 	pf.BoolVar(&a.flags.plain, "plain", false, "plain output: stacked key: value rows, no colour")

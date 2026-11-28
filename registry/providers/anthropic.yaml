@@ -44,6 +44,71 @@ patterns:
       dead_when: {status: [401]}
       rate: {per_second: 2, burst: 2}
 
+  # Claude Code OAuth tokens: sk-ant-oat01-, printed by `claude setup-token` and set as
+  # CLAUDE_CODE_OAUTH_TOKEN in CI (https://code.claude.com/docs/en/authentication).
+  # Shape observed in public sources: 108 characters in all, so 95 URL-safe characters
+  # after the prefix, the same length as an sk-ant-api03- key. The length is not
+  # documented, so the body is a range: its minimum (80) sits well below 95, so the
+  # truncated-key rule of the generic detector only drops clearly cut-short values,
+  # and its maximum (160) is past any plausible length, so the greedy repeat takes a
+  # longer token whole. No trailing \b: the body may end in - or _, like project keys.
+  # No fixed suffix is required, since none is documented. Detection only: the docs say the token "can
+  # only make model requests", and a model request is a generation call, so no
+  # documented read-only endpoint accepts it. It bills the Claude subscription it was
+  # created from, so it is revoked in the Claude account (or the Claude Console
+  # organization) that created it, not on the API keys page.
+  - name: oauth-token
+    regex: '\bsk-ant-oat01-[A-Za-z0-9_-]{80,160}'
+    confidence: high
+    prefix: sk-ant-oat01-
+    keywords: [anthropic, claude, oauth, sk-ant-oat01]
+    entropy: {min: 3.5}
+    test_marker: {position: start, encoding: plain}
+    negative_examples:
+      - "CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-your-token-here"
+      - "export CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-..."
+      - "sk-ant-oat01-REDACTED"
+    # No metered API billing: a subscription token and a browser session are not
+    # priced from registry/spend/anthropic.yaml (docs/spend.md).
+    unpriced: true
+    detect_only: true
+    # The links are the claude.ai settings root, a page known to exist: Anthropic does
+    # not document a deep link for these tokens, so the note says where to look.
+    fix:
+      revoke_url: https://claude.ai/settings
+      revoke_note: "Revoke the token now in the Claude account that created it: open claude.ai Settings, then Claude Code, and revoke it among the authorization tokens. A token created from a Claude Console login is revoked in that Console organization."
+      replace_note: "Run claude setup-token to create a new token and update every location below."
+      usage_url: https://claude.ai/settings
+      env_vars: [CLAUDE_CODE_OAUTH_TOKEN]
+
+  # Claude session keys: sk-ant-sid01-, the claude.ai browser session credential
+  # (the sessionKey cookie), seen pasted into transcripts and unofficial clients. The
+  # length is not documented, so the range is wide: the minimum (60) sits well below
+  # the 95 characters of its sibling sk-ant- formats, and the maximum (200) is past
+  # any plausible length, so a longer key is matched whole. Detection only, never verified: it is a browser session
+  # credential, and TokenHound never replays one. It is revoked by signing out of every
+  # session of the account.
+  - name: session-key
+    regex: '\bsk-ant-sid01-[A-Za-z0-9_-]{60,200}'
+    confidence: high
+    prefix: sk-ant-sid01-
+    keywords: [anthropic, claude, session, sessionkey, sk-ant-sid01]
+    entropy: {min: 3.5}
+    test_marker: {position: start, encoding: plain}
+    negative_examples:
+      - "sessionKey=sk-ant-sid01-your-session-key"
+      - "sk-ant-sid01-REDACTED"
+      - "Cookie: sessionKey=sk-ant-sid01-..."
+    # No metered API billing: a subscription token and a browser session are not
+    # priced from registry/spend/anthropic.yaml (docs/spend.md).
+    unpriced: true
+    detect_only: true
+    fix:
+      revoke_url: https://claude.ai/settings
+      revoke_note: "Sign out of all sessions now: open claude.ai Settings, then Account, and log out of all devices. That ends this session key."
+      replace_note: "Sign in again in the browser. Never copy the session key into files, tools or chats; use an API key or claude setup-token for scripts."
+      usage_url: https://claude.ai/settings
+
 # Read-only: lists the models the key can use. Never a generation call.
 verify:
   method: GET

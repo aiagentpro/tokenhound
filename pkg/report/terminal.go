@@ -42,6 +42,13 @@ type TerminalOptions struct {
 	// "tokenhound scan ./repo". The Next line names it when unverified findings are
 	// shown; when empty it names "tokenhound scan".
 	Rerun string
+	// RerunVerify is Rerun with --verify, for example "tokenhound scan ./repo
+	// --verify". After a scan with verification off the Next line names it with the
+	// reason; when empty it names "tokenhound scan --verify".
+	RerunVerify string
+
+	// verificationOff is set by nextCommand from the Report.
+	verificationOff bool
 }
 
 // Terminal defaults.
@@ -292,13 +299,48 @@ func headline(r *tokenhound.Report, t tally, c palette) string {
 	case t.live > 0:
 		return plural(t.live, "live key", "live keys") + ", " + usd(t.liveCents) + " a day at risk, grade " + g
 	case t.unverified == 0:
-		return "No live keys. " + plural(t.dead, "dead key", "dead keys") + " still in history, grade " + g + "."
+		return "No live keys. " + plural(t.dead, "dead key", "dead keys") + " " + deadWhere(r) + ", grade " + g + "."
 	}
 	s := "No live keys confirmed. " + plural(t.unverified, "key", "keys") + " not verified"
 	if t.potentialCents > 0 {
 		s += ", potential " + usd(t.potentialCents) + " a day at risk"
 	}
 	return s + ", grade " + g + "."
+}
+
+// deadWhere says where the dead keys of r are, by the source that found them: "still
+// in history" when one is in a commit, "staged" when every one is only staged, "in
+// the working tree" when every one is in a repository's files, else "found".
+func deadWhere(r *tokenhound.Report) string {
+	staged, tree, other := 0, 0, 0
+	for _, f := range r.Findings {
+		if f.Suppressed || f.Status.Class() != tokenhound.ClassDead {
+			continue
+		}
+		for _, l := range f.Locations {
+			switch l.Kind {
+			case tokenhound.LocationCommit:
+				return "still in history"
+			case tokenhound.LocationStaged:
+				staged++
+			case tokenhound.LocationFile, tokenhound.LocationNotebook, tokenhound.LocationArchive:
+				if l.Target.Kind == tokenhound.TargetRepo || l.Target.Kind == tokenhound.TargetOrgRepo {
+					tree++
+				} else {
+					other++
+				}
+			default:
+				other++
+			}
+		}
+	}
+	switch {
+	case staged > 0 && tree == 0 && other == 0:
+		return "staged"
+	case tree > 0 && staged == 0 && other == 0:
+		return "in the working tree"
+	}
+	return "found"
 }
 
 // usd formats cents as $3,100 or, when there are cents, $3,100.50.
@@ -352,15 +394,25 @@ var nextRules = []nextRule{
 		return "", false
 	},
 	// An unverified key (not verified, unknown or rate-limited): rerun the scan with
-	// verification on.
+	// verification on. When verification was off the command adds --verify and says
+	// why first, so the command ends the line with nothing after it (a pasted "#"
+	// comment is not a comment in zsh without interactivecomments, nor in cmd.exe).
 	func(fs []tokenhound.Finding, o TerminalOptions) (string, bool) {
 		for _, f := range fs {
-			if f.Status.Class() == tokenhound.ClassUnverified {
-				if o.Rerun == "" {
-					return "tokenhound scan", true
-				}
-				return ascii(o.Rerun), true
+			if f.Status.Class() != tokenhound.ClassUnverified {
+				continue
 			}
+			if o.verificationOff {
+				cmd := "tokenhound scan --verify"
+				if o.RerunVerify != "" {
+					cmd = ascii(o.RerunVerify)
+				}
+				return verifyOffReason + cmd, true
+			}
+			if o.Rerun == "" {
+				return "tokenhound scan", true
+			}
+			return ascii(o.Rerun), true
 		}
 		return "", false
 	},
@@ -391,8 +443,13 @@ var nextRules = []nextRule{
 
 func fixCommand(f tokenhound.Finding) string { return "tokenhound fix " + ascii(f.ID) }
 
+// verifyOffReason opens the Next line after a scan with verification off; the
+// command follows it and ends the line.
+const verifyOffReason = "verification was off; to check which keys are live run: "
+
 // nextCommand is the command of the first matching rule over the visible findings.
 func nextCommand(r *tokenhound.Report, o TerminalOptions) string {
+	o.verificationOff = r.Meta.Verification == tokenhound.VerificationOff
 	fs := visibleFindings(r)
 	for _, rule := range nextRules {
 		if cmd, ok := rule(fs, o); ok {

@@ -25,16 +25,18 @@ export function tmpdir(t, prefix = 'th-npm-test-') {
 }
 
 // makeInstall writes root/node_modules/tokenhound (the launcher) and, for each key
-// ("<platform>-<arch>"), root/node_modules/tokenhound-<key> holding a fake binary.
-export function makeInstall(root, keys) {
+// ("<platform>-<arch>"), root/node_modules/@tokenhound/<key> holding a fake binary.
+// With legacy, the packages go to the old unscoped root/node_modules/tokenhound-<key>.
+export function makeInstall(root, keys, { legacy = false } = {}) {
   const nm = path.join(root, 'node_modules');
   fs.mkdirSync(path.join(nm, 'tokenhound', 'bin'), { recursive: true });
   fs.copyFileSync(launcherSrc, path.join(nm, 'tokenhound', 'bin', 'tokenhound.js'));
   fs.writeFileSync(path.join(nm, 'tokenhound', 'package.json'), JSON.stringify({ name: 'tokenhound', version: '0.0.0' }));
   for (const key of keys) {
-    const pkg = path.join(nm, `tokenhound-${key}`);
+    const name = legacy ? `tokenhound-${key}` : `@tokenhound/${key}`;
+    const pkg = path.join(nm, ...name.split('/'));
     fs.mkdirSync(path.join(pkg, 'bin'), { recursive: true });
-    fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name: `tokenhound-${key}`, version: '0.0.0' }));
+    fs.writeFileSync(path.join(pkg, 'package.json'), JSON.stringify({ name, version: '0.0.0' }));
     const exe = path.join(pkg, 'bin', key.startsWith('win32-') ? 'tokenhound.exe' : 'tokenhound');
     if (fakeMode === 'node-copy') {
       fs.copyFileSync(process.execPath, exe);

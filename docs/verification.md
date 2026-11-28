@@ -5,7 +5,8 @@ labels the finding `live`, `dead`, `unknown` or `rate-limited`. It never calls a
 generation endpoint, never revokes a key and never writes anything about verification
 to disk. `--no-verify`, `verify: false` or `TOKENHOUND_VERIFY=false` turns it off: the
 run makes no network call and every finding is `not-verified` (`status_reason`
-`suppressed` or `unpaired` where those apply, otherwise `verification_off`).
+`suppressed` or `unpaired` where those apply, otherwise `verification_off`). `--verify`
+turns it back on for one run, over `verify: false` and `TOKENHOUND_VERIFY=false`.
 
 ## How a call is made
 
@@ -77,6 +78,7 @@ differently (for example 403 instead of 401 for a revoked key), which shows up a
 |--------------------|------|------|------|------|
 | anthropic | GET `https://api.anthropic.com/v1/models`, header `anthropic-version` | header `x-api-key` | 200 | 401 |
 | anthropic (admin-key) | GET `https://api.anthropic.com/v1/organizations/me`, header `anthropic-version` | header `x-api-key` | 200 | 401 |
+| anthropic (oauth-token, session-key) | none: `detect_only`, findings are `not-verified` / `no_verify_spec` | - | - | - |
 | aws (access key pair) | GET `https://bedrock.us-east-1.amazonaws.com/foundation-models` | `aws-sigv4` | 200 | 403 |
 | aws (bedrock-api-key) | GET `https://bedrock.us-east-1.amazonaws.com/foundation-models` | `bearer` | 200 | 401, 403 |
 | azure-openai | GET `https://<resource>.openai.azure.com/openai/models?api-version=2024-10-21` | `azure-key` | 200 | 401, 403 |
@@ -87,7 +89,7 @@ differently (for example 403 instead of 401 for a revoked key), which shows up a
 | groq | GET `https://api.groq.com/openai/v1/models` | `bearer` | 200 | 401 |
 | huggingface | GET `https://huggingface.co/api/whoami-v2` | `bearer` | 200 | 401 |
 | mistral | GET `https://api.mistral.ai/v1/models` | `bearer` | 200 | 401 |
-| openai | GET `https://api.openai.com/v1/models`; evidence: org from header `openai-organization` | `bearer` | 200 | 401 |
+| openai (every pattern, including none-key) | GET `https://api.openai.com/v1/models`; evidence: org from header `openai-organization` | `bearer` | 200 | 401 |
 | openrouter | GET `https://openrouter.ai/api/v1/key` | `bearer` | 200 | 401 |
 | perplexity | GET `https://api.perplexity.ai/models` | `bearer` | 200 | 401 |
 | xai | GET `https://api.x.ai/v1/models` | `bearer` | 200 | 400, 401, 403 |

@@ -40,10 +40,13 @@ type spendEnricher struct {
 
 // Enrich sets Tier, Scopes and Org from verify evidence plus the spend registry
 // default, and the dollar fields from the spend registry. A suppressed finding, a
-// provider without a spend entry or a missing registry leaves the finding as it is.
-// It never writes a field another stage owns.
+// provider without a spend entry, a detector whose pattern is unpriced or a missing
+// registry leaves the finding as it is. It never writes a field another stage owns.
 func (e spendEnricher) Enrich(_ context.Context, f *model.Finding) {
 	if e.reg == nil || f.Suppressed {
+		return
+	}
+	if d, ok := e.reg.Detector(f.Detector); ok && d.Pattern.Unpriced {
 		return
 	}
 	sp, ok := e.reg.Spend(f.Provider)

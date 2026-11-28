@@ -87,6 +87,13 @@ binary has never heard of skips that entry with a `registry_entry_skipped` warni
 - Machine locations are reported `~/`-prefixed with forward slashes on every OS, relative to the
   home directory (a resolved file outside home is skipped). Project locations are relative to
   the scan root.
+- `CLAUDE_CONFIG_DIR` moves Claude Code's machine files the way Claude Code reads them: when it
+  is set to an absolute path, a machine path `~/.claude/<rest>` becomes
+  `$CLAUDE_CONFIG_DIR/<rest>` and `~/.claude.json` becomes `$CLAUDE_CONFIG_DIR/.claude.json`
+  (a relative value is ignored, with a `surface_parse_failed` warning, location
+  `CLAUDE_CONFIG_DIR`, detail `config_dir_relative`). Files there are read even outside home and are located as
+  `$CLAUDE_CONFIG_DIR/<rest>` (as `~/...` when the directory is inside home). See
+  [hooks/claude-code.md](hooks/claude-code.md#claude_config_dir).
 - Project-tier files are listed and opened through `os.OpenRoot(scanRoot)`, so a symlink or `..`
   cannot leave the root; the walk skips `.git`, `node_modules` and symlinks, and walks the tree
   once for all surfaces. All walks of a run (the project tree and every machine `**` pattern, of

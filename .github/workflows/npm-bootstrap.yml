@@ -1,6 +1,8 @@
 name: npm bootstrap
 
-# One-time job that claims the npm package names (Story 4.5). npm trusted publishing
+# One-time job that claims the npm package names (Story 4.5): the six scoped platform
+# packages @tokenhound/<os>-<arch> (Story 4.27; the npm organization tokenhound must
+# exist first), then tokenhound. npm trusted publishing
 # can only be configured for a package that exists, so this publishes a 0.0.0
 # placeholder (README only: no binary, no scripts) of each package that is missing.
 # It refuses when every package already exists. Steps, including deleting the

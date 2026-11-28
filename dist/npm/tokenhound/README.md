@@ -11,9 +11,9 @@ echo "$TEXT" | npx tokenhound scan -
 
 This package is a thin launcher for the native TokenHound binary. npm installs the
 binary for your platform from one of six optional dependencies
-(`tokenhound-darwin-arm64`, `tokenhound-darwin-x64`, `tokenhound-linux-arm64`,
-`tokenhound-linux-x64`, `tokenhound-win32-arm64`, `tokenhound-win32-x64`), all pinned
-to this exact version. There are no install scripts. The launcher only runs that
+(`@tokenhound/darwin-arm64`, `@tokenhound/darwin-x64`, `@tokenhound/linux-arm64`,
+`@tokenhound/linux-x64`, `@tokenhound/win32-arm64`, `@tokenhound/win32-x64`), all
+pinned to this exact version. There are no install scripts. The launcher only runs that
 binary with your arguments, stdin, stdout and stderr, forwards SIGINT, SIGTERM and
 SIGHUP (on Windows, Ctrl+C reaches the binary directly), and exits with the binary's exit code (0 clean, 1 findings, 2 error).
 

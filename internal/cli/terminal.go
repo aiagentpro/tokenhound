@@ -25,6 +25,7 @@ func (a *app) termOpts(w io.Writer) report.TerminalOptions {
 	}
 	if !a.fromSaved {
 		o.Rerun = rerunCommand(a.args)
+		o.RerunVerify = rerunVerifyCommand(a.args)
 	}
 	if w == nil || a.deps.isTTY == nil || !a.deps.isTTY(w) {
 		return o
@@ -56,14 +57,38 @@ func (a *app) termWidth(w io.Writer) int {
 // name the same scan with verification on. An argument with a space or a shell
 // metacharacter is single-quoted; the result is ASCII.
 func rerunCommand(args []string) string {
+	return strings.Join(rerunParts(args, false), " ")
+}
+
+// rerunVerifyCommand is rerunCommand with --verify added (before a "--" that ends
+// the flags), the command the Next line names after a scan with verification off:
+// --verify turns it on even when the config file or TOKENHOUND_VERIFY turned it off.
+func rerunVerifyCommand(args []string) string {
+	return strings.Join(rerunParts(args, true), " ")
+}
+
+// isFlagArg reports whether arg is --name or --name=value.
+func isFlagArg(arg, name string) bool {
+	return arg == "--"+name || strings.HasPrefix(arg, "--"+name+"=")
+}
+
+// rerunParts are the words of rerunCommand (verify false) or rerunVerifyCommand.
+func rerunParts(args []string, verify bool) []string {
 	parts := []string{"tokenhound"}
+	added := false
 	for _, arg := range args {
-		if arg == "--no-verify" || strings.HasPrefix(arg, "--no-verify=") {
+		if arg == "--" && verify && !added {
+			parts, added = append(parts, "--"+flagVerify), true
+		}
+		if !added && (isFlagArg(arg, flagNoVerify) || verify && isFlagArg(arg, flagVerify)) {
 			continue
 		}
 		parts = append(parts, shellQuote(asciiText(arg)))
 	}
-	return strings.Join(parts, " ")
+	if verify && !added {
+		parts = append(parts, "--"+flagVerify)
+	}
+	return parts
 }
 
 // shellMeta are the characters that make an argument need quotes in a POSIX shell.

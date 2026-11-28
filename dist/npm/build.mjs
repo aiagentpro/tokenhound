@@ -6,7 +6,7 @@
 // <dir> from --dist holds the GoReleaser archives tokenhound_<version>_<os>_<arch>
 // (.tar.gz, .zip on Windows) and checksums.txt. Every archive's sha256 is checked
 // against checksums.txt before anything is written; the binary inside the verified
-// archive is copied unchanged into tokenhound-<os>-<cpu>/bin/. The main package
+// archive is copied unchanged into @tokenhound/<os>-<cpu>/bin/. The main package
 // tokenhound gets the launcher and exact-pinned optionalDependencies on all six.
 // Verifying the cosign bundle over checksums.txt is the caller's job (release.yml).
 //
@@ -145,7 +145,7 @@ export function build({ dist, version, out, log = () => {} }) {
     const staged = [];
     for (const { target: t, archive } of verified) {
       const dir = path.join(work, t.name);
-      fs.mkdirSync(dir);
+      fs.mkdirSync(dir, { recursive: true });
       extract(archive, dir);
       for (const f of [t.exe, 'LICENSE', 'NOTICE']) {
         if (!fs.statSync(path.join(dir, f), { throwIfNoEntry: false })?.isFile()) {

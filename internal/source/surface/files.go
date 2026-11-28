@@ -62,14 +62,32 @@ type listing struct {
 	limited bool
 }
 
+// underAllowed reports whether abs (forward slashes, symlinks resolved) lies below the
+// home directory or below p.Base, each also with its own symlinks resolved.
+func (s *Source) underAllowed(abs string, p Pattern, windows bool) bool {
+	for _, dir := range []string{s.env.Home, p.Base} {
+		if dir == "" {
+			continue
+		}
+		d := filepath.FromSlash(dir)
+		if real, err := filepath.EvalSymlinks(d); err == nil {
+			d = real
+		}
+		if _, in := DisplayPath(abs, filepath.ToSlash(d), windows); in {
+			return true
+		}
+	}
+	return false
+}
+
 // machineFiles lists the files of one resolved machine pattern, in lexical order.
-// Files outside home are dropped. Entries that cannot be read are returned in errs
+// Files outside home (and outside the config directory that moved p) are dropped. Entries that cannot be read are returned in errs
 // with their display path.
 func (s *Source) machineFiles(ctx context.Context, p Pattern) (lst listing) {
 	files, errs := &lst.files, &lst.errs
 	windows := s.env.GOOS == "windows"
 	add := func(abs string) {
-		disp, ok := DisplayPath(abs, s.env.Home, windows)
+		disp, ok := displayPath(abs, p, s.env.Home, windows)
 		if !ok {
 			return
 		}
@@ -78,7 +96,7 @@ func (s *Source) machineFiles(ctx context.Context, p Pattern) (lst listing) {
 	if !p.Glob() {
 		ok, err := regularLstat(filepath.FromSlash(p.Prefix))
 		if err != nil {
-			if disp, in := DisplayPath(p.Prefix, s.env.Home, windows); in {
+			if disp, in := displayPath(p.Prefix, p, s.env.Home, windows); in {
 				*errs = append(*errs, file{display: disp, err: err})
 			}
 			return lst
@@ -90,12 +108,9 @@ func (s *Source) machineFiles(ctx context.Context, p Pattern) (lst listing) {
 	}
 	root := filepath.FromSlash(p.Prefix)
 	if real, err := filepath.EvalSymlinks(root); err == nil {
-		// A prefix that is a symlink must still lead to a place under home.
-		home := filepath.FromSlash(s.env.Home)
-		if realHome, herr := filepath.EvalSymlinks(home); herr == nil {
-			home = realHome
-		}
-		if _, in := DisplayPath(filepath.ToSlash(real+string(filepath.Separator)+"x"), filepath.ToSlash(home), windows); !in {
+		// A prefix that is a symlink must still lead to a place under home (or under
+		// the config directory that moved the pattern).
+		if !s.underAllowed(filepath.ToSlash(real+string(filepath.Separator)+"x"), p, windows) {
 			return lst
 		}
 		root = real

@@ -24,7 +24,7 @@ TokenHound: 1 new unverified OpenAI key in ~/.claude.json:5 (sk-pro...TEST (56))
 {
   "schema_version": 1,
   "tool_version": "1.2.3",
-  "registry_snapshot": "2026.11.17",
+  "registry_snapshot": "2026.11.26",
   "findings": [
     {
       "id": "th_4788e140301a8613",

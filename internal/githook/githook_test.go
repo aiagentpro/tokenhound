@@ -132,6 +132,20 @@ func TestInstallOutputs(t *testing.T) {
 				t.Error("stale hook not rewritten")
 			}
 
+			// The fail-open hook of earlier releases (same marker): rewritten to the
+			// fail-closed script.
+			write(t, hook, string(read(t, filepath.Join("testdata", "fail-open-v1-"+string(tg)+".sh"))), 0o755)
+			res, err = Install(r, tg)
+			if err != nil || len(res.Changes) != 1 || res.Changes[0].Kind != Updated || !res.Changes[0].Outdated {
+				t.Fatalf("fail-open hook: %+v %v", res, err)
+			}
+			if l := InstallLines(res); len(l) != 3 || !strings.HasPrefix(l[1], "The earlier hook let the "+tg.event()+" through") {
+				t.Errorf("outdated install lines %q", l)
+			}
+			if !bytes.Equal(read(t, hook), Script(tg)) {
+				t.Error("fail-open hook not rewritten")
+			}
+
 			// Uninstall, then uninstall again.
 			res, err = Uninstall(r, tg)
 			if err != nil {
@@ -395,9 +409,11 @@ func TestManifest(t *testing.T) {
 	}
 }
 
-// TestScriptBehavior runs the generated scripts under sh: the chained hook runs
+// TestScriptBehavior runs the generated scripts under sh (also with a recorded
+// program): the chained hook runs
 // first with the same arguments and stdin, its failure fails the hook, and a missing
-// tokenhound prints one line and exits 0.
+// tokenhound blocks with two lines (exit 1) unless TOKENHOUND_HOOK_MISSING=allow,
+// which warns and exits 0.
 func TestScriptBehavior(t *testing.T) {
 	sh, err := exec.LookPath("sh")
 	if err != nil {
@@ -443,17 +459,82 @@ func TestScriptBehavior(t *testing.T) {
 				t.Errorf("chained ok: exit %d log %q", r.Code, read(t, log))
 			}
 
-			// No tokenhound on PATH: one line, exit 0.
+			// No tokenhound on PATH: blocked (exit 1) with two lines naming the fix.
 			empty := filepath.Join(dir, "empty")
 			if err := os.MkdirAll(empty, 0o755); err != nil {
 				t.Fatal(err)
 			}
 			_ = os.Remove(hook + ChainedSuffix)
-			r = gitxtest.Exec(t, dir, []string{"PATH=" + empty + string(os.PathListSeparator) + filepath.Dir(sh)}, input, sh, hook)
-			want := "tokenhound not found on PATH: " + string(tg) + " scan skipped\n"
+			noBin := []string{"PATH=" + empty + string(os.PathListSeparator) + filepath.Dir(sh)}
+			r = gitxtest.Exec(t, dir, noBin, input, sh, hook)
+			want := "tokenhound not found on PATH: " + tg.event() + " blocked, no " + string(tg) + " scan ran.\n" +
+				"Install TokenHound (https://github.com/aiagentpro/tokenhound#install), or skip the hook once with git " +
+				tg.event() + " --no-verify.\n"
+			if r.Code != 1 || r.Stderr != want || r.Stdout != "" {
+				t.Errorf("missing binary: exit %d stdout %q stderr %q", r.Code, r.Stdout, r.Stderr)
+			}
+			// Any other TOKENHOUND_HOOK_MISSING value still blocks.
+			r = gitxtest.Exec(t, dir, append(noBin, "TOKENHOUND_HOOK_MISSING=yes"), input, sh, hook)
+			if r.Code != 1 || r.Stderr != want {
+				t.Errorf("missing binary, other opt-out value: exit %d stderr %q", r.Code, r.Stderr)
+			}
+			// TOKENHOUND_HOOK_MISSING=allow: one warning line, exit 0.
+			r = gitxtest.Exec(t, dir, append(noBin, "TOKENHOUND_HOOK_MISSING=allow"), input, sh, hook)
+			want = "Warning: tokenhound not found on PATH: " + string(tg) + " scan skipped (TOKENHOUND_HOOK_MISSING=allow).\n"
 			if r.Code != 0 || r.Stderr != want || r.Stdout != "" {
 				t.Errorf("missing binary: exit %d stdout %q stderr %q", r.Code, r.Stdout, r.Stderr)
 			}
+
+			// A recorded program (the tokenhound that ran hook install) runs when PATH
+			// lacks tokenhound, as from a GUI git client.
+			recorded := filepath.Join(dir, "installed dir", "it's", "tokenhound")
+			write(t, recorded, "#!/bin/sh\necho \"recorded $*\" >>\""+log+"\"\ncat >>\""+log+"\"\nexit 4\n", 0o755)
+			write(t, hook, string(ScriptFor(tg, recorded)), 0o755)
+			_ = os.Remove(log)
+			r = gitxtest.Exec(t, dir, noBin, input, sh, hook)
+			wantRecorded := "recorded " + strings.TrimPrefix(tg.Command(), "tokenhound ") + "\n" + input
+			if r.Code != 4 || string(read(t, log)) != wantRecorded {
+				t.Errorf("recorded program: exit %d log %q stderr %q", r.Code, read(t, log), r.Stderr)
+			}
+			// tokenhound on PATH still wins over the recorded program.
+			_ = os.Remove(log)
+			r = gitxtest.Exec(t, dir, env, input, sh, hook)
+			if r.Code != 3 || string(read(t, log)) != wantLog {
+				t.Errorf("PATH over recorded: exit %d log %q", r.Code, read(t, log))
+			}
+			// Neither on PATH nor at the recorded path: blocked.
+			if err := os.Remove(recorded); err != nil {
+				t.Fatal(err)
+			}
+			r = gitxtest.Exec(t, dir, noBin, input, sh, hook)
+			blockedWant := "tokenhound not found on PATH: " + tg.event() + " blocked, no " + string(tg) + " scan ran.\n" +
+				"Install TokenHound (https://github.com/aiagentpro/tokenhound#install), or skip the hook once with git " +
+				tg.event() + " --no-verify.\n"
+			if r.Code != 1 || r.Stderr != blockedWant {
+				t.Errorf("recorded program gone: exit %d stderr %q", r.Code, r.Stderr)
+			}
 		})
+	}
+}
+
+// TestLegacyHook: a v1 hook of an earlier release is TokenHound's (uninstall removes
+// it) but outdated; the current script carries the v2 marker and records Program.
+func TestLegacyHook(t *testing.T) {
+	r := newRepo(t)
+	hook := filepath.Join(r.CommonDir, "hooks", "pre-commit")
+	write(t, hook, string(read(t, filepath.Join("testdata", "fail-open-v1-pre-commit.sh"))), 0o755)
+	res, err := Uninstall(r, PreCommit)
+	if err != nil || len(res.Changes) != 1 || res.Changes[0].Kind != Removed {
+		t.Fatalf("uninstall v1: %+v %v", res, err)
+	}
+	if !strings.Contains(string(Script(PreCommit)), "\n# tokenhound-managed v2\n") {
+		t.Error("the script is not v2")
+	}
+	r.Program = "/opt/homebrew/bin/tokenhound"
+	if _, err := Install(r, PreCommit); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(read(t, hook)); !strings.Contains(got, "\ttokenhound='/opt/homebrew/bin/tokenhound'\n") {
+		t.Errorf("program not recorded:\n%s", got)
 	}
 }

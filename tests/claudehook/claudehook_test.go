@@ -72,7 +72,7 @@ func homeEnv(home string) []string {
 	for _, kv := range os.Environ() {
 		name, _, _ := strings.Cut(kv, "=")
 		switch strings.ToUpper(name) {
-		case "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "APPDATA", "LOCALAPPDATA", "TOKENHOUND_VERIFY":
+		case "HOME", "USERPROFILE", "XDG_CONFIG_HOME", "APPDATA", "LOCALAPPDATA", "TOKENHOUND_VERIFY", "CLAUDE_CONFIG_DIR":
 			continue
 		}
 		env = append(env, kv)
@@ -164,6 +164,14 @@ func TestClaudeHookEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	oauth, err := keygen.Key(reg, "anthropic.oauth-token", 62)
+	if err != nil {
+		t.Fatal(err)
+	}
+	session, err := keygen.Key(reg, "anthropic.session-key", 63)
+	if err != nil {
+		t.Fatal(err)
+	}
 	home := t.TempDir()
 	env := homeEnv(home)
 	path := filepath.Join(home, ".claude", "settings.json")
@@ -221,6 +229,24 @@ func TestClaudeHookEndToEnd(t *testing.T) {
 	if r.Code != 0 || !strings.Contains(r.Stdout, `"permissionDecision":"deny"`) || !strings.Contains(r.Stdout, leakcheck.Redacted(key)) {
 		t.Errorf("hook block: code %d stdout %q stderr %q", r.Code, r.Stdout, r.Stderr)
 	}
+	// Story 4.25: a Claude Code OAuth token is a high-confidence Anthropic finding, so
+	// the hook denies it with verification off (detect only, never verified).
+	r = runHook(t, command, env, payload(`CLAUDE_CODE_OAUTH_TOKEN=`+oauth+` claude -p "summarise the diff"`))
+	record("hook block oauth", r)
+	if r.Code != 0 || !strings.Contains(r.Stdout, `"permissionDecision":"deny"`) || !strings.Contains(r.Stdout, leakcheck.Redacted(oauth)) ||
+		!strings.Contains(r.Stdout, "contains an unverified Anthropic key") ||
+		!strings.Contains(r.Stdout, "Use $CLAUDE_CODE_OAUTH_TOKEN instead") || strings.Contains(r.Stdout, "ANTHROPIC_API_KEY") {
+		t.Errorf("hook block oauth: code %d stdout %q stderr %q", r.Code, r.Stdout, r.Stderr)
+	}
+	// A Claude session key is denied too, and the message suggests no variable: a
+	// browser session key belongs in none.
+	r = runHook(t, command, env, payload(`curl -H "Cookie: sessionKey=`+session+`" https://claude.ai/`))
+	record("hook block session", r)
+	if r.Code != 0 || !strings.Contains(r.Stdout, `"permissionDecision":"deny"`) || !strings.Contains(r.Stdout, leakcheck.Redacted(session)) ||
+		!strings.Contains(r.Stdout, "Remove it and keep the key out of commands, files and chats.") ||
+		strings.Contains(r.Stdout, "Use $") || strings.Contains(r.Stdout, "environment variable") {
+		t.Errorf("hook block session: code %d stdout %q stderr %q", r.Code, r.Stdout, r.Stderr)
+	}
 	r = runHook(t, command, env, payload("ls -la"))
 	record("hook clean", r)
 	if r.Code != 0 || r.Stdout != "" {
@@ -251,7 +277,7 @@ func TestClaudeHookEndToEnd(t *testing.T) {
 		t.Error("not found created ~/.claude")
 	}
 
-	keys := leakcheck.Keys(key)
+	keys := leakcheck.Keys(key, oauth, session)
 	for label, out := range outputs {
 		for _, h := range leakcheck.CheckOutput("claudehook", label, []byte(out), keys) {
 			t.Errorf("%s", h)

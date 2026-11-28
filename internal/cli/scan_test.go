@@ -240,7 +240,7 @@ func TestScanDeterministicGoldens(t *testing.T) {
 		t.Fatalf("terminal: code=%d stderr=%q", term.code, term.stderr)
 	}
 	// The Next line reruns the scan of the temporary fixture directory.
-	if !strings.Contains(term.stdout, "\n  Next:  tokenhound scan "+shellQuote(asciiText(dir))+" --include-test-keys --deterministic\n") {
+	if !strings.Contains(term.stdout, "\n  Next:  verification was off; to check which keys are live run: tokenhound scan "+shellQuote(asciiText(dir))+" --include-test-keys --deterministic --verify\n") {
 		t.Errorf("Next does not rerun the scan:\n%s", term.stdout)
 	}
 	golden(t, "scan-fixture.txt.golden", strings.ReplaceAll(term.stdout, shellQuote(asciiText(dir)), "<dir>"))

@@ -81,8 +81,9 @@ build, tag or upload step. Nobody pushes tags by hand.
     Scoop manifest with `tools/scoopmanifest`, checks both again, and commits
     `Casks/tokenhound.rb` to `aiagentpro/homebrew-tap` and `bucket/tokenhound.json` to
     `aiagentpro/scoop-bucket` as `github-actions[bot]` with the message
-    `tokenhound X.Y.Z`. A push failure fails the job; the release assets are
-    unaffected.
+    `tokenhound X.Y.Z`, over SSH with each repository's own deploy key and GitHub's
+    pinned host keys (or HTTPS with the fallback token). A push failure fails the
+    job; the release assets are unaffected.
 14. After `tap-gate`, the `docker-publish` job (protected environment
     `docker-publish`, the only job with `packages: write`) downloads the two linux
     archives, `checksums.txt` and its bundle, verifies the bundle with the same
@@ -297,7 +298,7 @@ force-pushed, and no version number is ever reused.
 2. Pull the broken version, once `1.0.1` is out (or right away when the broken
    version is dangerous to install):
    - **npm:** `npm deprecate tokenhound@1.0.0 "<reason>; use 1.0.1"`, and the same for
-     each `tokenhound-<os>-<arch>@1.0.0` platform package. Never `npm unpublish`.
+     each `@tokenhound/<os>-<arch>@1.0.0` platform package. Never `npm unpublish`.
    - **PyPI:** yank `1.0.0` on pypi.org (Manage project, Releases, Options, Yank) with
      the reason. Never delete the release or its files.
    - **Homebrew and Scoop:** if `1.0.1` cannot ship soon, `git revert` the
@@ -327,11 +328,15 @@ force-pushed, and no version number is ever reused.
 ## npm
 
 `npx tokenhound` runs the main package `tokenhound`, a launcher with no install
-scripts and no dependencies beyond six optional platform packages
-`tokenhound-darwin-arm64`, `tokenhound-darwin-x64`, `tokenhound-linux-arm64`,
-`tokenhound-linux-x64`, `tokenhound-win32-arm64` and `tokenhound-win32-x64`, each
+scripts and no dependencies beyond six optional platform packages in the
+`@tokenhound` npm organization scope: `@tokenhound/darwin-arm64`,
+`@tokenhound/darwin-x64`, `@tokenhound/linux-arm64`, `@tokenhound/linux-x64`,
+`@tokenhound/win32-arm64` and `@tokenhound/win32-x64` (the esbuild layout), each
 pinned to the exact release version and carrying the binary from that release's
-archive. The `@tokenhound` scope stays reserved for plugins. The `npm-publish` job
+archive. The launcher resolves only these scoped names. The main package stays
+unscoped, so users still run `npx tokenhound`. Plugins, when they come, use
+`@tokenhound/plugin-*` names in the same scope. Scoped packages are always published
+with `--access public`. The `npm-publish` job
 in `release.yml` runs in the protected environment `npm-publish` and authenticates
 with OIDC trusted publishing (npm 11.5.1 or later, `id-token: write`); no npm token
 is stored for it, and `tools/workflowcheck` fails if any workflow except
@@ -354,32 +359,69 @@ is stored for it, and `tools/workflowcheck` fails if any workflow except
 Trusted publishing can only be configured for a package that already exists, so the
 names are claimed once before the first release:
 
-1. On npmjs.com, create a granular access token with read and write access to
-   packages, a short expiry (one day) and no organization scope.
-2. Store it as the repository secret `NPM_BOOTSTRAP_TOKEN` (Settings, Secrets and
+1. On npmjs.com, create the free npm organization `tokenhound` first (Add
+   Organization, the free plan for public packages), owned by the maintainer account.
+   The `@tokenhound` scope exists only once the organization does; without it the
+   scoped placeholders cannot be published.
+2. Create a granular access token with read and write access to packages and scopes
+   (all packages, or the `tokenhound` package plus the `@tokenhound` scope), a short
+   expiry (one day) and no organization permissions.
+3. Store it as the repository secret `NPM_BOOTSTRAP_TOKEN` (Settings, Secrets and
    variables, Actions).
-3. Run the `npm bootstrap` workflow (`.github/workflows/npm-bootstrap.yml`, Actions
-   tab, Run workflow, from `main`; it does nothing on other branches). It publishes version `0.0.0` of each of the seven packages
-   that does not exist yet: a README pointing to this repository, no binary, no
-   scripts. It fails, publishing nothing, if every package already exists.
-4. In the repository settings (Environments), create the environment
+4. Run the `npm bootstrap` workflow (`.github/workflows/npm-bootstrap.yml`, Actions
+   tab, Run workflow, from `main`; it does nothing on other branches). It publishes
+   version `0.0.0` of each of the seven packages that does not exist yet (the six
+   `@tokenhound/<os>-<arch>` names, then `tokenhound`), each with `--access public`:
+   a README pointing to this repository, no binary, no scripts. Each name is tried
+   once; the first failure stops the run, and a re-run publishes only the names
+   still missing. It fails, publishing nothing, if every package already exists.
+   `node dist/npm/publish.mjs bootstrap --work bin/npm-bootstrap --dry-run` prints
+   the seven `npm publish` commands without publishing.
+5. In the repository settings (Environments), create the environment
    `npm-publish` with required reviewers, or a deployment branch rule that allows
    only `main`. The `npm-publish` job runs in it.
-5. For each of the seven packages on npmjs.com (package Settings, Trusted
+6. For each of the seven packages on npmjs.com (package Settings, Trusted
    publishing), add a GitHub Actions trusted publisher: organization or user
    `aiagentpro`, repository `tokenhound`, workflow filename `release.yml`,
-   environment `npm-publish`.
-6. Delete the `NPM_BOOTSTRAP_TOKEN` secret and revoke the token on npmjs.com. Then,
+   environment `npm-publish`. The seven packages are `tokenhound`,
+   `@tokenhound/darwin-arm64`, `@tokenhound/darwin-x64`, `@tokenhound/linux-arm64`,
+   `@tokenhound/linux-x64`, `@tokenhound/win32-arm64` and `@tokenhound/win32-x64`.
+7. Delete the `NPM_BOOTSTRAP_TOKEN` secret and revoke the token on npmjs.com. Then,
    in each package's settings, set publishing access to require two-factor
    authentication and disallow tokens.
-7. After the first real release is published, deprecate the placeholders so nobody
-   installs them by version:
+8. After the first real release is published, deprecate the placeholders so nobody
+   installs them by version (`<1.0.0` covers both `0.0.0` and the `0.0.0-stage`
+   version npm adds while a new package is staged; the pause keeps the calls apart):
 
    ```sh
-   for p in tokenhound tokenhound-darwin-arm64 tokenhound-darwin-x64 tokenhound-linux-arm64 tokenhound-linux-x64 tokenhound-win32-arm64 tokenhound-win32-x64; do
-     npm deprecate "$p@0.0.0" "placeholder"
+   for p in tokenhound @tokenhound/darwin-arm64 @tokenhound/darwin-x64 @tokenhound/linux-arm64 @tokenhound/linux-x64 @tokenhound/win32-arm64 @tokenhound/win32-x64; do
+     npm deprecate "$p@<1.0.0" "placeholder"
+     sleep 5
    done
    ```
+
+#### The old unscoped placeholders
+
+The first bootstrap attempt on 27 Nov 2026 claimed unscoped platform names and npm's
+spam detection stopped it at `tokenhound-win32-arm64` ("Package name triggered spam
+detection"): seven near-identical new top-level names in a minute look like name
+squatting. Four unscoped `0.0.0` placeholders were published before the stop:
+`tokenhound-darwin-arm64`, `tokenhound-darwin-x64`, `tokenhound-linux-arm64` and
+`tokenhound-linux-x64`. Nothing installs or resolves them; the launcher only uses
+the scoped names.
+
+After `1.0.0` is published, deprecate all four (the whole package, every version)
+with a message pointing to `tokenhound`, one command at a time:
+
+```sh
+npm deprecate tokenhound-darwin-arm64 "Not used by TokenHound. Install tokenhound: npx tokenhound"
+npm deprecate tokenhound-darwin-x64 "Not used by TokenHound. Install tokenhound: npx tokenhound"
+npm deprecate tokenhound-linux-arm64 "Not used by TokenHound. Install tokenhound: npx tokenhound"
+npm deprecate tokenhound-linux-x64 "Not used by TokenHound. Install tokenhound: npx tokenhound"
+```
+
+Never unpublish them, and never unpublish several names in a burst: deprecation keeps
+the names held and tells anyone who finds them where to go.
 
 ### Verifying an npm release
 
@@ -534,18 +576,55 @@ go install github.com/aiagentpro/tokenhound/cmd/tokenhound@vX.Y.Z
 1. Create the public repositories `aiagentpro/homebrew-tap` and
    `aiagentpro/scoop-bucket`, each with an initial commit (a README). The release
    writes `Casks/tokenhound.rb` and `bucket/tokenhound.json`.
-2. Create two fine-grained personal access tokens (or one GitHub App per repository),
-   each limited to one repository with only **Contents: Read and write**:
-   one for `aiagentpro/homebrew-tap`, one for `aiagentpro/scoop-bucket`. Give them an
-   expiry and a calendar reminder to rotate them.
+2. Give each repository its own SSH deploy key with write access. A deploy key
+   reaches one repository and no account, does not expire, and is created and stored
+   with `gh` (fine-grained tokens have no API and must be made and rotated by hand).
+   Run this once per repository, in an empty temporary directory, so the private key
+   never lands in a checkout:
+
+   ```sh
+   # homebrew-tap; repeat with scoop-bucket and SCOOP_BUCKET_DEPLOY_KEY
+   ssh-keygen -t ed25519 -N '' -C 'tokenhound tap-publish' -f homebrew-tap
+   gh repo deploy-key add homebrew-tap.pub --repo aiagentpro/homebrew-tap \
+     --allow-write --title 'tokenhound tap-publish'
+   gh secret set HOMEBREW_TAP_DEPLOY_KEY --repo aiagentpro/tokenhound \
+     --env tap-publish < homebrew-tap
+   rm homebrew-tap homebrew-tap.pub
+   ```
+
+   The environment `tap-publish` (step 3) must exist before `gh secret set --env`.
 3. In this repository's settings (Environments), create the environment
    `tap-publish` with deployment branches limited to `main` (optionally with required
-   reviewers). Store the tokens as that environment's secrets `HOMEBREW_TAP_TOKEN`
-   and `SCOOP_BUCKET_TOKEN`, not as repository secrets, so only jobs running in the
-   environment can read them. `tools/workflowcheck` fails if either name appears
-   anywhere except the `tap-publish` job of `release.yml`, if that job asks for
-   `id-token`, or if any workflow passes every secret (`toJSON(secrets)`,
-   `secrets: inherit`).
+   reviewers). Store the keys as that environment's secrets `HOMEBREW_TAP_DEPLOY_KEY`
+   and `SCOOP_BUCKET_DEPLOY_KEY`, not as repository secrets, so only jobs running in
+   the environment can read them. `tools/workflowcheck` fails if any tap or bucket
+   credential name (the deploy keys or the fallback tokens below) appears anywhere
+   except the `tap-publish` job of `release.yml`, if that job asks for `id-token`, or
+   if any workflow passes every secret (`toJSON(secrets)`, `secrets: inherit`).
+
+   `scripts/tap-publish.sh push` writes the key with umask 077 to a file in the
+   job's temp directory, removes it on exit, never prints it (git's output is masked),
+   and pushes to `git@github.com:<owner/repo>.git` with
+   `ssh -i <key> -o IdentitiesOnly=yes -o IdentityAgent=none
+   -o StrictHostKeyChecking=yes -o UserKnownHostsFile=scripts/github-known-hosts
+   -o GlobalKnownHostsFile=/dev/null`. `scripts/github-known-hosts` pins GitHub's
+   ed25519, ecdsa and rsa host keys from `https://api.github.com/meta` (`ssh_keys`),
+   checked against GitHub's documented fingerprints. If GitHub rotates a host key the
+   push fails with "Host key verification failed" and a line saying to update that
+   file: replace the keys from `api.github.com/meta`, compare
+   `ssh-keygen -lf scripts/github-known-hosts` with GitHub's fingerprint page, and
+   re-run the job.
+
+   **Fallback:** when a deploy key secret is not set, the push uses the fine-grained
+   token in `HOMEBREW_TAP_TOKEN` or `SCOOP_BUCKET_TOKEN` (same environment; contents
+   read and write on that one repository only) over HTTPS, as before. Once both
+   deploy keys work, delete the two token secrets and revoke the tokens.
+
+   **Rotation:** make a new key as in step 2 with a new title, `gh secret set` it
+   (this replaces the old value), then remove the old key with
+   `gh repo deploy-key list --repo aiagentpro/homebrew-tap` and
+   `gh repo deploy-key delete <id> --repo aiagentpro/homebrew-tap`. Rotate at once
+   if a key may have leaked, and otherwise when maintainers change.
 4. After the first release, check `brew install aiagentpro/tap/tokenhound` on macOS
    arm64 and amd64 and `scoop install tokenhound` on Windows amd64 and arm64; each
    `tokenhound version` must print `tokenhound X.Y.Z`.
@@ -739,14 +818,18 @@ CI never runs them.
   trigger workflows, so CI on the release PR must be started by hand
   (`workflow_dispatch`, or close and reopen the PR).
 - Allow GitHub Actions to create pull requests (Settings, Actions, General, Workflow
-  permissions).
+  permissions), with the default token left at read. `scripts/repo-settings.sh` sets
+  it. Without it the Release workflow's release-please job pushes the release branch
+  and then fails with "GitHub Actions is not permitted to create or approve pull
+  requests"; once it is allowed, re-run the failed job.
 - No signing key or registry token is stored: cosign, npm, PyPI and the MCP
   registry use the workflow's OIDC identity, and ghcr.io the job's `GITHUB_TOKEN`. The only npm token ever stored is the short-lived
   `NPM_BOOTSTRAP_TOKEN`, deleted after the one-time
   [bootstrap](#one-time-bootstrap). The only long-lived secrets are the two
-  repo-scoped tap tokens `HOMEBREW_TAP_TOKEN` and `SCOOP_BUCKET_TOKEN`
-  ([setup](#one-time-setup-tap-and-bucket)), stored as secrets of the protected
-  `tap-publish` environment and used only by the `tap-publish` job.
+  repo-scoped write deploy keys `HOMEBREW_TAP_DEPLOY_KEY` and
+  `SCOOP_BUCKET_DEPLOY_KEY` (or, as a fallback, the tokens `HOMEBREW_TAP_TOKEN` and
+  `SCOOP_BUCKET_TOKEN`; [setup](#one-time-setup-tap-and-bucket)), stored as secrets
+  of the protected `tap-publish` environment and used only by the `tap-publish` job.
 
 ## Verifying a release
 

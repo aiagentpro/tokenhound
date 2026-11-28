@@ -629,10 +629,12 @@ func TestProgress(t *testing.T) {
 	}
 	var mu sync.Mutex
 	var msgs []string
+	var tokens []any
 	got := make(chan struct{}, 1)
 	cs := connect(t, New(e.config()), clientOpts{roots: []string{dir}, progress: func(p *mcp.ProgressNotificationParams) {
 		mu.Lock()
 		msgs = append(msgs, p.Message)
+		tokens = append(tokens, p.ProgressToken)
 		mu.Unlock()
 		select {
 		case got <- struct{}{}:
@@ -660,14 +662,19 @@ func TestProgress(t *testing.T) {
 		}
 	}
 
-	// Without a progress token no notification is sent.
-	n := len(msgs)
+	// Without a progress token no notification is sent. Every notification names
+	// the request's token, so one for the call below would carry no token or another
+	// one. The client SDK runs notification handlers asynchronously: a late "p1"
+	// notification of the scan above can still be handled after its result, so
+	// counting notifications before and after this call is racy (seen on macOS CI).
 	mu.Unlock()
 	e.wrap = nil
 	call(t, cs, toolScan, map[string]any{"verify": false})
 	mu.Lock()
-	if len(msgs) != n {
-		t.Errorf("notifications without a token: %v", msgs[n:])
+	for i, tok := range tokens {
+		if tok != "p1" {
+			t.Errorf("notification %q with token %v, want only the first call's p1", msgs[i], tok)
+		}
 	}
 }
 

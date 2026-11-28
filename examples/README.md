@@ -1,7 +1,7 @@
 # Examples
 
-Copy-paste starting points. Each one is checked in CI (the `examples` job of
-`.github/workflows/ci.yml`, `make examples-test` locally).
+Copy-paste starting points. Each one is checked nightly (the `examples` job of
+`.github/workflows/nightly.yml`, `make examples-test` locally).
 
 | Example | What it does |
 | --- | --- |

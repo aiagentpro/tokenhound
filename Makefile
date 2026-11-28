@@ -32,7 +32,7 @@ help: ## List the available targets
 	@echo
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed 's/:.*## /|/' | awk -F'|' '{ printf "  %-18s %s\n", $$1, $$2 }'
 
-ci: ## Run every CI gate locally (use before merging into dev; GitHub CI runs only for main)
+ci: ## Run every CI gate locally, fast and nightly tiers (use before merging into dev; GitHub CI runs only for main)
 	$(MAKE) build lint lint-selftest fuzz-selftest dash-lint cross test test-benchmark e2e-adoption no-benchmark-tag-selftest registry-test registry-ids leak-test skill-lint self-scan threat-model-check checklist-check bench-check bench-test cover-core cover-library workflow-check community-check examples-test go-install-check npm-test pypi-test readme-check link-check demo-env-selftest launch-check
 	@if command -v $(GORELEASER) >/dev/null 2>&1; then $(MAKE) release-check; else echo "release-check skipped: goreleaser not found (make release-tools)"; fi
 	@if command -v $(GORELEASER) >/dev/null 2>&1 && command -v $(NODE) >/dev/null 2>&1; then $(MAKE) npm-install-test; else echo "npm-install-test skipped: needs goreleaser and node (release-check leaves bin/release/ for it)"; fi
@@ -173,7 +173,7 @@ snapshot: ## Build snapshot archives and SBOMs for 6 targets into bin/release/ (
 	@command -v $(GORELEASER) >/dev/null 2>&1 || { echo "goreleaser not found; run 'make release-tools'"; exit 2; }
 	$(GORELEASER) release --snapshot --clean --skip=publish,sign
 
-workflow-check: ## Lint workflows: actions pinned by SHA, least-privilege permissions, release and post-publish script self-tests (plus actionlint if installed)
+workflow-check: ## Lint workflows: actions pinned by SHA, least-privilege permissions, release, post-publish and CI tier script self-tests (plus actionlint if installed)
 	$(GO) run ./tools/workflowcheck
 	sh scripts/reproducible-build-selftest.sh
 	sh scripts/tap-publish-selftest.sh
@@ -182,6 +182,8 @@ workflow-check: ## Lint workflows: actions pinned by SHA, least-privilege permis
 	sh scripts/tool-pins-selftest.sh
 	sh scripts/docker-smoke-selftest.sh
 	GO=$(GO) sh scripts/post-publish-install-selftest.sh
+	sh scripts/ci-changes-selftest.sh
+	sh scripts/nightly-issue-selftest.sh
 	@if command -v $(ACTIONLINT) >/dev/null 2>&1; then $(ACTIONLINT); else echo "actionlint skipped: not found (make release-tools)"; fi
 
 release-check: ## goreleaser check, build the 6 binaries twice (digests must match), no-benchmark-tag, then channel-check

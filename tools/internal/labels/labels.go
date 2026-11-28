@@ -21,10 +21,10 @@ const Path = ".github/labels.yml"
 const BackportPrefix = "backport "
 
 // Required are the labels the story and the workflows rely on: issue forms,
-// issue-guard (possible-secret) and triage.
+// issue-guard (possible-secret), triage and the nightly CI issue (ci-nightly).
 var Required = []string{
 	"good first issue", "registry", "false-positive", "provider", "surface", "security",
-	"fuzz", "possible-secret", "release-blocker",
+	"fuzz", "possible-secret", "release-blocker", "ci-nightly",
 }
 
 // Label is one repository label.

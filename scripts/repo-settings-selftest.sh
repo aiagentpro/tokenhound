@@ -100,7 +100,7 @@ expect "usage: three arguments" 2 "usage:" --dry-run o/r extra
 expect "usage: bad repository" 2 "usage:" "not a repo"
 expect "usage: two arguments without --dry-run" 2 "usage:" o/r o/r
 
-expect "dry run" 0 "would add: ai-security anthropic api-keys" --dry-run o/r
+expect "dry run" 0 "would add: ai-agents ai-security anthropic api-keys" --dry-run o/r
 grep -q "would remove: go old-topic$" "$tmp/out" || { echo "repo-settings-selftest: dry run does not list the topics to remove" >&2; fail=1; }
 grep -qF "discussions: would enable" "$tmp/out" || { echo "repo-settings-selftest: dry run does not report discussions" >&2; fail=1; }
 grep -qF "actions: would allow creating pull requests" "$tmp/out" || { echo "repo-settings-selftest: dry run does not report the Actions setting" >&2; fail=1; }
@@ -112,10 +112,13 @@ expect "first run, Registry category missing" 1 "discussion category 'Registry':
 [ "$(cat "$state/has_discussions")" = true ] || { echo "repo-settings-selftest: discussions not enabled" >&2; fail=1; }
 n=$(wc -l <"$state/topics" | tr -d ' ')
 [ "$n" -eq 20 ] || { echo "repo-settings-selftest: $n topics set, want exactly 20" >&2; fail=1; }
-for t in security golang llmjacking claude-code pre-commit; do
+for t in security golang ai-agents codex cursor leaked-secrets mcp-server claude-code pre-commit; do
 	grep -qxF "$t" "$state/topics" || { echo "repo-settings-selftest: topic $t not set" >&2; fail=1; }
 done
 if grep -qxF old-topic "$state/topics"; then echo "repo-settings-selftest: old-topic kept" >&2; fail=1; fi
+for t in llmjacking llm sast cli secrets; do
+	if grep -qxF "$t" "$state/topics"; then echo "repo-settings-selftest: dropped topic $t set" >&2; fail=1; fi
+done
 
 echo Registry >>"$state/categories"
 expect "after the category is created" 0 "done: 0 change(s)" o/r

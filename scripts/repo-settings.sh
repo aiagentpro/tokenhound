@@ -24,7 +24,7 @@
 # POSIX sh, so it runs on macOS, Linux and Windows (Git Bash).
 set -eu
 
-TOPICS='security secrets secret-scanning secrets-detection api-keys llm llm-security ai-security llmjacking openai anthropic claude-code coding-agents mcp devsecops sast github-actions pre-commit cli golang'
+TOPICS='ai-agents ai-security anthropic api-keys claude-code codex coding-agents cursor devsecops github-actions golang leaked-secrets llm-security mcp mcp-server openai pre-commit secret-scanning secrets-detection security'
 CATEGORIES='Q&A|Ideas|Show and tell|Registry'
 
 gh=${REPO_SETTINGS_GH:-gh}

@@ -13,8 +13,9 @@ name: Release
 # publishes the npm packages with provenance through OIDC trusted publishing, and the
 # pypi-publish job does the same for the PyPI wheels (PEP 740 attestations, no token),
 # and the tap-publish job commits the Homebrew cask and the Scoop manifest to
-# aiagentpro/homebrew-tap and aiagentpro/scoop-bucket, each with its own token scoped
-# to that one repo in the protected tap-publish environment; the tap-gate job skips
+# aiagentpro/homebrew-tap and aiagentpro/scoop-bucket over SSH, each with its own write
+# deploy key for that one repo (a fine-grained token is the fallback) in the protected
+# tap-publish environment; the tap-gate job skips
 # backports and pre-releases so those channels never move backward. The docker-publish
 # job builds ghcr.io/aiagentpro/tokenhound for linux/amd64 and linux/arm64 from the same
 # verified archives, pushes it by digest, smoke-tests and signs that digest with
@@ -400,9 +401,10 @@ jobs:
     if: ${{ needs.tap-gate.outputs.latest == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    # Protected environment holding HOMEBREW_TAP_TOKEN and SCOOP_BUCKET_TOKEN (docs/releasing.md).
+    # Protected environment holding HOMEBREW_TAP_DEPLOY_KEY and SCOOP_BUCKET_DEPLOY_KEY
+    # (or the fallback tokens HOMEBREW_TAP_TOKEN and SCOOP_BUCKET_TOKEN; docs/releasing.md).
     environment: tap-publish
-    # No id-token: this job holds the two tap tokens and signs nothing.
+    # No id-token: this job holds the tap and bucket credentials and signs nothing.
     permissions:
       contents: read # download the release assets
     env:
@@ -445,14 +447,18 @@ jobs:
           go run ./tools/channelcheck -version "${TAG#v}" -scoop bin/tokenhound.json bin/release
       - name: Commit the cask to aiagentpro/homebrew-tap
         env:
-          # Fine-grained token with contents write on aiagentpro/homebrew-tap only.
+          # Write deploy key of aiagentpro/homebrew-tap only; SSH with pinned host keys.
+          DEPLOY_KEY: ${{ secrets.HOMEBREW_TAP_DEPLOY_KEY }}
+          # Fallback when the deploy key is not set: fine-grained token for that repo only.
           TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: >-
           sh scripts/tap-publish.sh push aiagentpro/homebrew-tap Casks/tokenhound.rb
           bin/release/homebrew/Casks/tokenhound.rb "${TAG#v}"
       - name: Commit the manifest to aiagentpro/scoop-bucket
         env:
-          # Fine-grained token with contents write on aiagentpro/scoop-bucket only.
+          # Write deploy key of aiagentpro/scoop-bucket only; SSH with pinned host keys.
+          DEPLOY_KEY: ${{ secrets.SCOOP_BUCKET_DEPLOY_KEY }}
+          # Fallback when the deploy key is not set: fine-grained token for that repo only.
           TOKEN: ${{ secrets.SCOOP_BUCKET_TOKEN }}
         run: >-
           sh scripts/tap-publish.sh push aiagentpro/scoop-bucket bucket/tokenhound.json

@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-11-28
+
 ### Added
 
 - Repository skeleton: Go module, package layout, `tokenhound --help`.
@@ -1034,4 +1036,5 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PNG output needs -o <dir> or a redirect`. Every JSON golden in the repository is validated
   against `report.v1.json` or `baseline.v1.json` (`tests/schema`).
 
-[Unreleased]: https://github.com/aiagentpro/tokenhound/commits/main
+[Unreleased]: https://github.com/aiagentpro/tokenhound/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/aiagentpro/tokenhound/releases/tag/v1.0.0

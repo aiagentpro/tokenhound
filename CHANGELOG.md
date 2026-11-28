@@ -682,6 +682,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- CI is split into tiers (Story 4.29). Pull requests into `main` and pushes to
+  `main` run a fast set of twelve jobs in `.github/workflows/ci.yml`: `go test -race`
+  on ubuntu, macOS and Windows, one lint job (golangci-lint, gofmt, vet including
+  `GOOS=windows`), the leak test, the self-scan, workflow lint, community files, npm
+  packages and PyPI wheels on ubuntu, and the Action self-test on ubuntu and
+  Windows. Everything else (arm64 legs, macOS and Windows packaging legs, fuzz
+  targets, the benchmark jobs, reproducible builds, the goreleaser snapshot and
+  container image, the docs walkthrough, the adoption suite, examples, registry id
+  stability, supply chain and coverage) moves to the new
+  `.github/workflows/nightly.yml`, which runs daily on `main` and opens or updates one
+  issue labelled `ci-nightly` when a job fails, closing it on the next passing run.
+  Docs-only changes run the tools tests instead of the whole race suite
+  (`scripts/ci-changes.sh`); lint, the leak test and the self-scan always run. The
+  release gates are unchanged. `tools/workflowcheck` allows `nightly.yml` no write
+  scope but `issues` and `id-token`.
 - The tap-publish job pushes the Homebrew cask and the Scoop manifest over SSH with
   one write deploy key per repository (`HOMEBREW_TAP_DEPLOY_KEY`,
   `SCOOP_BUCKET_DEPLOY_KEY` in the `tap-publish` environment) instead of fine-grained

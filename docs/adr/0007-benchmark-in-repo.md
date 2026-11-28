@@ -31,7 +31,8 @@ public and keeping their links in step.
   at commit `feecd1927feb`). Benchmarking a newer TokenHound is an explicit, committed
   pin change followed by `make publish`.
 - Its CI jobs (`benchmark-*`) live in `.github/workflows/ci.yml` under the same
-  triggers as the rest of CI, and check out the full history (enforced by
+  triggers as the rest of CI (since Story 4.29 they run in
+  `.github/workflows/nightly.yml`, daily on `main`), and check out the full history (enforced by
   `tools/workflowcheck`), since a shallow clone does not hold the pinned commit.
 
 ## Consequences

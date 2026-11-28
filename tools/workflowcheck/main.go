@@ -28,7 +28,9 @@
 //   - release-gates.yml asks for no write scope, and post-publish.yml for none but
 //     `issues: write` (the release-blocker issue): the gate and install checks run
 //     release-PR and published code, so they never get a token that can push,
-//     publish, sign or comment on pull requests (Story 4.18).
+//     publish, sign or comment on pull requests (Story 4.18); nightly.yml (the heavy
+//     CI tier) asks for none but `issues: write` (the ci-nightly issue) and
+//     `id-token: write` (keyless signing in the Action self-test) (Story 4.29).
 //   - no workflow references TOKENHOUND_READ_TOKEN or GOPRIVATE (the benchmark lives
 //     in benchmark/ and builds TokenHound from the same checkout, so no private-module
 //     token or setup is needed) or a model provider credential (ANTHROPIC_API_KEY,
@@ -97,11 +99,12 @@ const (
 // Only this job of release.yml may ask for packages: write (push to ghcr.io).
 const dockerJob = "docker-publish"
 
-// gateWorkflows are the release gate and post-publish workflows, with the only write
-// scopes their jobs may ask for (Story 4.18).
+// gateWorkflows are the release gate, post-publish and nightly workflows, with the
+// only write scopes their jobs may ask for (Stories 4.18 and 4.29).
 var gateWorkflows = map[string]map[string]bool{
 	"release-gates.yml": {},
 	"post-publish.yml":  {"issues": true},
+	"nightly.yml":       {"issues": true, "id-token": true},
 }
 
 // benchmarkDir is the benchmark's directory; jobs that run there need full history.

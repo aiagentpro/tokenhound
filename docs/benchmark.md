@@ -28,9 +28,11 @@ make -C benchmark test        # unit tests (make bench-test: gofmt, vet, tests a
 make -C benchmark reproduce   # rerun at the published seed; every number must match (make bench-reproduce, needs Docker)
 ```
 
-The CI `benchmark-*` jobs (unit tests and self-scan, the small-seed bench, the
-fake-agent baseline pipeline, `make reproduce` and the corpus hash on every OS) run
-with the rest of CI: for pull requests into main, pushes to main and manual runs.
+The `benchmark-*` jobs (unit tests and self-scan, the small-seed bench, the
+fake-agent baseline pipeline, `make reproduce` and the corpus hash on every OS) run in
+the nightly workflow (`.github/workflows/nightly.yml`): daily on `main` and on manual
+runs. Release-please pull requests also run `make -C benchmark reproduce` as a release
+gate.
 
 ## Published results
 

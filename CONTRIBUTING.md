@@ -32,7 +32,14 @@ Run every CI gate locally (this includes a Linux and Windows vet and compile che
 make ci
 ```
 
-GitHub CI runs only for pull requests into `main`, pushes to `main` and manual runs.
+`make ci` covers both GitHub tiers, so run it before you push. GitHub CI runs only for
+pull requests into `main`, pushes to `main` and manual runs, and runs the fast tier
+(`.github/workflows/ci.yml`, about ten minutes): `go test -race` on ubuntu, macOS and
+Windows, lint, the leak test, the self-scan, workflow lint, community files, npm and
+PyPI packaging on ubuntu and the Action self-test on ubuntu and Windows. Everything
+else, such as the arm64 legs, fuzzing, the benchmark, the adoption suite, coverage and
+the reproducible build, runs nightly on `main` (`.github/workflows/nightly.yml`), and a
+failure there opens or updates one issue labelled `ci-nightly`.
 
 - **Tests ship with the change.** Bug fixes start with a failing test. Features cover
   the happy path and at least one edge case. Parsers and decoders get fuzz targets
@@ -85,7 +92,7 @@ data is CC0, so by contributing it you dedicate it to the public domain. Open a
 
 You need the tools from [Getting started](#getting-started). Run every command from
 the repository root, in a POSIX shell (on Windows, Git Bash). The commands below
-are checked: CI's `docs-walkthrough` job (`sh scripts/docs-walkthrough.sh`) runs them
+are checked: the nightly `docs-walkthrough` job (`sh scripts/docs-walkthrough.sh`) runs them
 in a copy of the repository, exactly as written with only `ID=` changed to a
 throwaway provider id, and fails if they stop working or take longer than 10 minutes.
 

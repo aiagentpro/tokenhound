@@ -239,8 +239,10 @@ hand.
 Preconditions, all on `main`:
 
 1. Every `v1.0` row of [the v1.0 release checklist](release/v1-checklist.md) is green:
-   CI passed for the latest merge into `main`, including the `e2e-adoption` job on
-   every OS of its matrix, and `make checklist-check` passes. A `v1.x` row is not a
+   CI passed for the latest merge into `main`, the latest nightly run on `main`
+   passed, including its `e2e-adoption` job on every OS of its matrix (run
+   `.github/workflows/nightly.yml` by hand after the merge rather than wait for the
+   schedule), and `make checklist-check` passes. A `v1.x` row is not a
    blocker: it is tracked to its Epic 5 story.
 2. The published benchmark is current: `docs/benchmark/results.json` comes from the
    newest run under `benchmark/results/` (`make bench-sync`, `make bench-check`), and
@@ -444,8 +446,8 @@ built it.
 or later; skipped when node is missing). `make snapshot` followed by
 `make npm-install-test` builds the seven packages from `bin/release/`, packs them, installs
 this machine's platform tarball plus the main tarball into a temporary project and
-runs `npx --no-install tokenhound version` and a stdin scan. CI runs both on every
-OS. Nothing is ever published from a pull request or a local machine.
+runs `npx --no-install tokenhound version` and a stdin scan. CI runs both on
+ubuntu on every pull request and the nightly workflow on every other OS. Nothing is ever published from a pull request or a local machine.
 
 ## PyPI
 
@@ -522,8 +524,9 @@ installs this machine's wheel into a fresh venv and runs `tokenhound version`,
 `python -m tokenhound version`, a stdin scan, `uvx --from <wheel> tokenhound version`
 and, when pipx exists, `pipx run --spec <wheel> tokenhound version`. A snapshot
 version such as `0.0.1-snapshot+abc1234` is not PEP 440, so those wheels are
-versioned `0.0.1.dev0+abc1234`. CI runs both on every OS, the unit tests on Python
-3.9 and on the default Python. Nothing is ever uploaded from a pull request or a
+versioned `0.0.1.dev0+abc1234`. CI runs both on ubuntu on every pull request and the
+nightly workflow on every other OS, the unit tests on Python 3.9 and on the default
+Python. Nothing is ever uploaded from a pull request or a
 local machine.
 
 ## Homebrew, Scoop and go install
@@ -546,7 +549,7 @@ go install github.com/aiagentpro/tokenhound/cmd/tokenhound@vX.Y.Z
   tokenhound.exe`. A windows archive missing from `checksums.txt` fails it by name.
 - **Checks**: `go run ./tools/channelcheck dist` asserts the cask's version, URLs,
   sha256s, binary name and hook, and the rendered manifest's version, URLs, hashes
-  and binary, for every target. It runs in the CI `snapshot` job, in
+  and binary, for every target. It runs in the nightly `snapshot` job, in
   `make release-check` (`make channel-check` alone after `make snapshot`) and in the
   release jobs before anything is pushed.
 - **Backports and pre-releases**: a release whose tag is not the highest `v*` tag
@@ -557,8 +560,8 @@ go install github.com/aiagentpro/tokenhound/cmd/tokenhound@vX.Y.Z
 - **go install**: a `go install` build has no ldflags, so `tokenhound version` reads
   `debug.ReadBuildInfo`: the module version without the leading `v` (`X.Y.Z`, or a
   pseudo-version such as `0.0.0-20261117120000-abcdef123456` as-is), the VCS commit
-  and time, and the embedded registry snapshot. The CI `go-install` job (and
-  `make go-install-check`) installs `./cmd/tokenhound` from the PR commit on every OS
+  and time, and the embedded registry snapshot. The nightly `go-install` job (and
+  `make go-install-check`) installs `./cmd/tokenhound` from `main` on every OS
   and fails on `dev`, `none` or `unknown`. Installing `@vX.Y.Z` needs the tag on the
   module proxy, so it is a post-release check:
 
@@ -717,8 +720,8 @@ with `GIT_CONFIG_GLOBAL=/dev/null` must fail, which proves the dubious-ownership
 was in play and the image's global config satisfied it. Docker
 Desktop shows bind mounts as owned by the container user, so there the script repeats
 the scan on a root-owned volume. `make docker-smoke` is skipped when Docker is not
-running; `make ci` runs it after `release-check`. The CI `docker` job runs it on
-linux/amd64 (and linux/arm64 once the repository is public), and
+running; `make ci` runs it after `release-check`. The nightly `docker` job runs it on
+linux/amd64 and linux/arm64, and
 `scripts/docker-smoke-selftest.sh` (in `make workflow-check`) proves each check fails
 against a fake docker.
 
@@ -846,7 +849,11 @@ SPDX JSON SBOM named `<archive>.spdx.json`, also listed in `checksums.txt`.
 
 ## Checks before a release
 
-Pull request CI and `make ci` run these on every change:
+`make ci` runs all of these on every change. Pull request CI (`ci.yml`, the fast
+tier) runs `workflow lint`, `community files` and `self-scan` on every pull request
+into `main`; the nightly workflow (`nightly.yml`) runs the docs walkthrough, examples,
+snapshot and reproducible build jobs on `main` every day, and opens or updates one
+issue labelled `ci-nightly` when a job fails:
 
 - `workflow lint`: pinned `actionlint` plus `go run ./tools/workflowcheck`, which
   requires every third-party action pinned by full commit SHA, top-level

@@ -27,6 +27,9 @@ labels:
   - name: release-blocker
     color: "d93f0b"
     description: Must be fixed before the next release
+  - name: ci-nightly
+    color: "e4e669"
+    description: The nightly CI run failed (opened and closed by .github/workflows/nightly.yml)
   - name: registry
     color: "f2a93b"
     description: Provider, surface or spend data under registry/

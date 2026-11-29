@@ -202,7 +202,7 @@ func TestDraftRules(t *testing.T) {
 		"re:Invent":   {post, "Thanks for reading,", "See you at AWS re:Invent.\n\nThanks for reading,", "names re:Invent"},
 		"fixed date":  {post, "Thanks for reading,", "We launch on Dec 1.\n\nThanks for reading,", "a literal date"},
 		"em dash":     {post, "Thanks for reading,", "Thanks \u2014 for reading,", "non-ASCII"},
-		"title":       {templateDir + "/posts/show-hn.md.tmpl", "in the files your coding agents write", "in agent files", "the title line must be exactly"},
+		"title":       {templateDir + "/posts/show-hn.md.tmpl", "your coding agents left behind", "in agent files", "the title line must be exactly"},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {

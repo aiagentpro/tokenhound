@@ -17,7 +17,7 @@
 
 TokenHound is an open source scanner for leaked AI keys in repositories, git history and the files coding agents write. It verifies which keys are live with one read-only call per provider and shows only redacted keys.
 
-TokenHound's precision is 96.41%, below TruffleHog's 98.21%: it raises more false alarms (39 against 8). Method: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md. Raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-19/summary.json.
+TokenHound's precision is 96.41%, below TruffleHog's 98.21%: it raises more false alarms (39 against 8). Method: https://github.com/aiagentpro/tokenhound/blob/main/benchmark/METHOD.md. Raw results: https://github.com/aiagentpro/tokenhound/blob/main/benchmark/results/2026-11-19/summary.json.
 
 The Claude Code hook blocks live and high-confidence keys in Bash commands, file writes, edits and MCP calls before they run, and keeps a blocked command out of the "don't ask again" allowlist. It does not see keys pasted into a prompt or keys the agent reads into its context.
 

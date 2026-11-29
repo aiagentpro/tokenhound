@@ -13,7 +13,7 @@ import (
 const BiasStatement = "The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall"
 
 // ShowHNTitle is the exact Show HN title.
-const ShowHNTitle = "TokenHound: find leaked AI keys in your repos and in the files your coding agents write"
+const ShowHNTitle = "Show HN: TokenHound, find the AI API keys your coding agents left behind"
 
 // Drafts are the post drafts under docs/launch/posts/ (without .md); each has a
 // template docs/launch/templates/posts/<name>.md.tmpl.

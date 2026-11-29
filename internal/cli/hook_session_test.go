@@ -3,7 +3,6 @@ package cli
 import (
 	"context"
 	"encoding/json"
-	"net/http"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -349,12 +348,7 @@ func TestSessionEndDeadline(t *testing.T) {
 	release := make(chan struct{})
 	t.Cleanup(func() { close(release) })
 	ca := netxtest.NewCA(t)
-	srv := netxtest.NewTLSServer(t, ca, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		select {
-		case <-release:
-		case <-r.Context().Done():
-		}
-	}), "api.openai.com")
+	srv := netxtest.NewTLSServer(t, ca, netxtest.Hang(release), "api.openai.com")
 	proxy := netxtest.NewProxy(t, map[string]string{"api.openai.com:443": srv.Listener.Addr().String()}, "")
 	key := cliKey(t, "openai", 74)
 	var rep *tokenhound.Report

@@ -53,12 +53,10 @@ func TestVerifyDeadline(t *testing.T) {
 	defer close(release)
 	var calls atomic.Int32
 	ca := netxtest.NewCA(t)
-	srv := netxtest.NewTLSServer(t, ca, http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+	hang := netxtest.Hang(release)
+	srv := netxtest.NewTLSServer(t, ca, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		calls.Add(1)
-		select {
-		case <-release:
-		case <-r.Context().Done():
-		}
+		hang(w, r)
 	}), "api.openai.com")
 	cfg := Config{
 		IncludeTestKeys: true, Deterministic: true, VerifyEnabled: true,

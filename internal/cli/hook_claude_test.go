@@ -183,6 +183,28 @@ func claudeCases() []claudeCase {
 			d.executable = func() (string, error) { return "/home/u/.cache/uv/archive-v0/x/bin/tokenhound", nil }
 			return nil
 		}},
+		{name: "npx-not-on-path", setup: func(t *testing.T, home string, d *deps) []string {
+			withClaudeDir(t, home, d)
+			d.executable = func() (string, error) { return "/home/u/.npm/_npx/9f/node_modules/.bin/tokenhound", nil }
+			return nil
+		}},
+		{name: "npx-windows-not-on-path", setup: func(t *testing.T, home string, d *deps) []string {
+			withClaudeDir(t, home, d)
+			d.executable = func() (string, error) {
+				return `C:\Users\u\AppData\Local\npm-cache\_npx\9f\node_modules\@tokenhound\win32-x64\bin\tokenhound.exe`, nil
+			}
+			return nil
+		}},
+		{name: "npx-command-flag-wins", setup: func(t *testing.T, home string, d *deps) []string {
+			withClaudeDir(t, home, d)
+			d.executable = func() (string, error) { return "/home/u/.npm/_npx/9f/node_modules/.bin/tokenhound", nil }
+			return args("--command", "/opt/tokenhound/bin/tokenhound")
+		}},
+		{name: "go-run-not-on-path", setup: func(t *testing.T, home string, d *deps) []string {
+			withClaudeDir(t, home, d)
+			d.executable = func() (string, error) { return "/tmp/go-build123/b001/exe/tokenhound", nil }
+			return nil
+		}},
 		{name: "quoted-path", setup: func(t *testing.T, home string, d *deps) []string {
 			withClaudeDir(t, home, d)
 			d.executable = func() (string, error) { return "/Users/a b/bin/tokenhound", nil }

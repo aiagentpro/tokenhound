@@ -37,6 +37,24 @@ func TestEphemeral(t *testing.T) {
 	}
 }
 
+func TestRunnerCommand(t *testing.T) {
+	for p, want := range map[string]string{
+		"/home/u/.npm/_npx/9f/node_modules/.bin/tokenhound":                                    "npx tokenhound",
+		"/Users/a/.npm/_npx/9f/node_modules/@tokenhound/darwin-arm64/bin/tokenhound":           "npx tokenhound",
+		`C:\Users\a\AppData\Local\npm-cache\_npx\9f\node_modules\@tokenhound\win32-x64\th.exe`: "npx tokenhound",
+		"/home/u/.cache/uv/archive-v0/x/bin/tokenhound":                                        "uvx tokenhound",
+		`C:\Users\a\AppData\Local\uv\cache\archive-v0\x\Scripts\tokenhound.exe`:                "uvx tokenhound",
+		"/tmp/go-build123/b001/exe/tokenhound":                                                 "",
+		"/usr/local/bin/tokenhound":                                                            "",
+		"/home/u/.local/share/uv/tools/tokenhound/bin/tokenhound":                              "",
+		"": "",
+	} {
+		if got := RunnerCommand(p); got != want {
+			t.Errorf("RunnerCommand(%q) = %q, want %q", p, got, want)
+		}
+	}
+}
+
 func TestQuote(t *testing.T) {
 	for in, want := range map[string]string{
 		"/usr/local/bin/tokenhound":                  "/usr/local/bin/tokenhound",

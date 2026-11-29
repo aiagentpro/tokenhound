@@ -39,6 +39,29 @@ func Ephemeral(p string) bool {
 	return false
 }
 
+// runners map the package runner caches a hook can be run through again to the
+// command that does it: npx keeps its packages under _npx, uvx under uv's cache.
+var runners = []struct {
+	marker  *regexp.Regexp
+	command string
+}{
+	{regexp.MustCompile(`/_npx/`), "npx tokenhound"},
+	{regexp.MustCompile(`/\.cache/uv/|/uv/cache/|/uv/archive-v`), "uvx tokenhound"},
+}
+
+// RunnerCommand returns the command that runs tokenhound through the package
+// runner whose cache holds exe ("npx tokenhound" for an npx cache, "uvx tokenhound"
+// for a uv cache), or "" when exe is in no such cache. Windows paths work too.
+func RunnerCommand(exe string) string {
+	norm := strings.ToLower(strings.ReplaceAll(exe, `\`, "/"))
+	for _, r := range runners {
+		if r.marker.MatchString(norm) {
+			return r.command
+		}
+	}
+	return ""
+}
+
 // ResolveCommand chooses the program a hook runs: exe (the running binary, symlinks
 // resolved) unless it is in a package runner cache, else the first of onPath (the
 // absolute tokenhound paths found on PATH, in order) outside a cache, else the bare

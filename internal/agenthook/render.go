@@ -14,6 +14,9 @@ const (
 	// NotOnPathLine: the running binary is in a package runner cache and no other
 	// tokenhound is on PATH, so the hook runs the bare name (stderr, exit 0).
 	NotOnPathLine = "Warning: tokenhound is not on PATH; install it so the hook keeps working"
+	// RunnerLinePrefix starts the line naming the package runner command the hook runs
+	// when tokenhound itself is not on PATH (stdout, exit 0).
+	RunnerLinePrefix = "The hook runs tokenhound through its package runner: "
 )
 
 // Target names a settings file in output.

@@ -36,6 +36,7 @@ labels:
   - {name: fuzz, color: "5319e7", description: d}
   - {name: possible-secret, color: "b60205", description: d}
   - {name: release-blocker, color: "d93f0b", description: d}
+  - {name: ci-nightly, color: "e4e669", description: d}
   - {name: backport release/v1.0, color: "c5def5", description: d}
 `
 

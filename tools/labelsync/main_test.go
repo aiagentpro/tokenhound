@@ -41,8 +41,8 @@ func TestSyncCallsGHPerLabel(t *testing.T) {
 	if code := run([]string{"-file", file}, &out, &errb, gh); code != 0 {
 		t.Fatalf("exit %d: %s", code, errb.String())
 	}
-	if len(calls) != 10 {
-		t.Fatalf("gh called %d times, want 10", len(calls))
+	if len(calls) != 11 {
+		t.Fatalf("gh called %d times, want 11", len(calls))
 	}
 	want := "label create --color 7057ff --description It's small --force -- good first issue"
 	if got := strings.Join(calls[0], " "); got != want {
@@ -95,6 +95,7 @@ labels:
   - {name: fuzz, color: "5319e7", description: d}
   - {name: possible-secret, color: "b60205", description: d}
   - {name: release-blocker, color: "d93f0b", description: d}
+  - {name: ci-nightly, color: "e4e669", description: d}
   - {name: backport release/v1.0, color: "c5def5", description: d}
 `
 

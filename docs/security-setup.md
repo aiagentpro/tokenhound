@@ -37,11 +37,20 @@ with Story 5.16; the rule protects them from the first one):
       (Scorecard's Code-Review check stays low until a second maintainer reviews;
       the 8.0 threshold is Story 5.16).
 - [ ] Require status checks to pass, with the branch up to date: every job of the
-      `CI` workflow, each matrix leg as listed on a pull request (`test`,
-      `go-install`, `leak test`, `coverage (core packages)`, `self-scan`, `supply chain`, `registry id stability`, `workflow lint`,
-      `goreleaser snapshot`, `npm packages`, `PyPI wheels`, `container image`,
-      `reproducible build (compare)`) and the CodeQL jobs `analyze (go)`,
-      `analyze (javascript-typescript)` and `analyze (python)`.
+      `CI` workflow (the fast tier, `.github/workflows/ci.yml`), each matrix leg as
+      listed on a pull request: `test (ubuntu-latest)`, `test (macos-latest)`,
+      `test (windows-latest)`, `lint`, `leak test (ubuntu-latest)`, `self-scan`,
+      `workflow lint`, `community files`, `npm packages (ubuntu-latest)`,
+      `PyPI wheels (ubuntu-latest)`, `action selftest (ubuntu-latest)` and
+      `action selftest (windows-latest)`; and the CodeQL jobs `analyze (go)`,
+      `analyze (javascript-typescript)` and `analyze (python)`. Remove any required
+      check the fast tier no longer runs on pull requests (`go install (...)`,
+      `coverage (core packages)`, `supply chain`, `registry id stability`,
+      `goreleaser snapshot`, `container image (...)`, `reproducible build (compare)`,
+      the arm64 and other OS legs): those jobs moved to the `Nightly` workflow
+      (`.github/workflows/nightly.yml`), which never runs on a pull request, so a
+      required check on one would stay pending forever. A nightly failure opens or
+      updates one issue labelled `ci-nightly` instead.
 - [ ] On `main` only, also require the `release-gates` check (workflow
       `Release gates`, `.github/workflows/release-gates.yml`). It runs every v1.0
       gate on release-please pull requests and fails naming the gate, the measured
@@ -69,7 +78,7 @@ merge, or the release fails that check.
 - [ ] Answer every "passing" criterion. Point to: `SECURITY.md` (reporting, 72-hour
       acknowledgement, 90-day disclosure), `docs/threat-model.md`, `CONTRIBUTING.md`,
       `LICENSE`, `CHANGELOG.md`, `docs/releasing.md` (signed releases and how to verify
-      them), the `CI` workflow (tests, linters, `make ci`), `codeql.yml` and
+      them), the `CI` and `Nightly` workflows (tests, linters, `make ci`), `codeql.yml` and
       `dependabot.yml`.
 - [ ] When the entry shows the "passing" level, edit the `openssf-best-practices`
       entry in `docs/data/badges.yaml`: set `project_id` to the numeric id from the

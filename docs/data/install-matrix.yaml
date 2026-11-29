@@ -62,7 +62,7 @@ channels:
   - id: github-action
     name: GitHub Action
     commands:
-      - "uses: aiagentpro/tokenhound/dist/github-action@v1.0.0"
+      - "uses: aiagentpro/tokenhound/dist/github-action@v1.0.1"
     os: [macos, linux, windows]
     arch: [amd64, arm64]
     scope: v1.0

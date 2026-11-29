@@ -666,6 +666,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- The GitHub Action runs on Windows ARM runners (`windows-11-arm`) (Story 4.30).
+  `sigstore/cosign-installer` stops there with `unsupported architecture ARM64`, so
+  the Action failed before it downloaded TokenHound. On Windows ARM64 the Action now
+  downloads cosign v3.1.4's `cosign-windows-amd64.exe` from the sigstore/cosign GitHub
+  release (it has no Windows ARM64 build; Windows 11 on ARM runs it under x64
+  emulation), checks it against a sha256 pinned from that release's
+  `cosign_checksums.txt` and fails closed on a mismatch; every other runner keeps
+  `cosign-installer`. The post-publish install check's Windows ARM64 binaries row
+  installs cosign the same way, and the Action self-test gains a nightly
+  `windows-11-arm` leg. How the TokenHound binary is verified is unchanged.
+- The post-publish install check's Homebrew rows run `brew update` before
+  `brew install` (analytics off), as a user's auto-updating Homebrew does. With
+  `HOMEBREW_NO_AUTO_UPDATE=1` and no update, the `macos-15-intel` image's Homebrew
+  6.0.18 rejected the published cask (`invalid 'zap' stanza: wrong number of
+  arguments`) and failed the v1.0.0 `homebrew brew (macos amd64)` row, though the
+  cask installs with an updated brew. The cask is unchanged.
 - `CLAUDE_CONFIG_DIR` is honoured wherever TokenHound looks for Claude Code's user
   configuration (Story 4.26), as Claude Code resolves it: `~/.claude/<rest>` becomes
   `$CLAUDE_CONFIG_DIR/<rest>` and `~/.claude.json` becomes
@@ -684,6 +700,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- CI is split into tiers (Story 4.29). Pull requests into `main` and pushes to
+  `main` run a fast set of twelve jobs in `.github/workflows/ci.yml`: `go test -race`
+  on ubuntu, macOS and Windows, one lint job (golangci-lint, gofmt, vet including
+  `GOOS=windows`), the leak test, the self-scan, workflow lint, community files, npm
+  packages and PyPI wheels on ubuntu, and the Action self-test on ubuntu and
+  Windows. Everything else (arm64 legs, macOS and Windows packaging legs, fuzz
+  targets, the benchmark jobs, reproducible builds, the goreleaser snapshot and
+  container image, the docs walkthrough, the adoption suite, examples, registry id
+  stability, supply chain and coverage) moves to the new
+  `.github/workflows/nightly.yml`, which runs daily on `main` and opens or updates one
+  issue labelled `ci-nightly` when a job fails, closing it on the next passing run.
+  Docs-only changes run the tools tests instead of the whole race suite
+  (`scripts/ci-changes.sh`); lint, the leak test and the self-scan always run. The
+  release gates are unchanged. `tools/workflowcheck` allows `nightly.yml` no write
+  scope but `issues` and `id-token`.
 - The tap-publish job pushes the Homebrew cask and the Scoop manifest over SSH with
   one write deploy key per repository (`HOMEBREW_TAP_DEPLOY_KEY`,
   `SCOOP_BUCKET_DEPLOY_KEY` in the `tap-publish` environment) instead of fine-grained

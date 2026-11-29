@@ -390,8 +390,9 @@ func TestCheckPackagesWrite(t *testing.T) {
 	}
 }
 
-// TestCheckGateWorkflowScopes: release-gates.yml gets no write scope and
-// post-publish.yml only issues: write (Story 4.18).
+// TestCheckGateWorkflowScopes: release-gates.yml gets no write scope,
+// post-publish.yml only issues: write (Story 4.18) and nightly.yml only issues: write
+// and id-token: write (Story 4.29).
 func TestCheckGateWorkflowScopes(t *testing.T) {
 	issues := strings.Replace(goodWorkflow, "      contents: write\n      id-token: write\n", "      issues: write\n", 1)
 	cases := []struct {
@@ -407,6 +408,14 @@ func TestCheckGateWorkflowScopes(t *testing.T) {
 			`release-gates.yml:9: job "build": release-gates.yml may not ask for issues: write`,
 		}},
 		{"release-gates read only", "release-gates.yml", strings.Replace(issues, "issues: write", "issues: read", 1), nil},
+		{"nightly issues write", "nightly.yml", issues, nil},
+		{"nightly id-token write", "nightly.yml", strings.Replace(goodWorkflow, "      contents: write\n", "", 1), nil},
+		{"nightly contents write", ".github/workflows/nightly.yml", goodWorkflow, []string{
+			`nightly.yml:9: job "build": nightly.yml may not ask for contents: write`,
+		}},
+		{"nightly pull-requests write", "nightly.yml", strings.Replace(issues, "issues: write", "pull-requests: write", 1), []string{
+			`nightly.yml:9: job "build": nightly.yml may not ask for pull-requests: write`,
+		}},
 		{"other workflows unchanged", "ci.yml", issues, nil},
 	}
 	for _, tc := range cases {

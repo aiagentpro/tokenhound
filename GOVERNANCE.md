@@ -40,7 +40,7 @@ registry reviewer has checked that:
 
 - **Ids are permanent.** A provider `id` or pattern `name` that appeared in a release
   is never removed or renamed. A rename keeps the old id in `aliases`; a retirement
-  sets `deprecated: true` and the id stays reserved. `make registry-ids` and the CI
+  sets `deprecated: true` and the id stays reserved. `make registry-ids` and the nightly CI
   job `registry id stability` enforce this against the latest `v*` tag, and a
   reviewer never approves a change that works around them.
 - **Verification is read-only.** The `verify` call is a documented `GET` or `HEAD`, or

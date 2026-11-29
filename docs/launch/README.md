@@ -41,3 +41,13 @@ The share card is rendered from the demo fixture scan: the README demo sandbox
 whose verification answers come from a ground truth (OpenAI and Groq live, Anthropic
 dead), with the label "Demo scan, generated test keys" on the image. No real key is
 involved.
+
+## Demo GIF for the posts
+
+`media/demo-generated-keys.gif` (a short clip recorded with VHS from
+[`media/demo-generated-keys.tape`](media/demo-generated-keys.tape)) shows `npx tokenhound`
+finding the keys an agent left in Claude Code's allowlist, a `.env` file and shell
+history, then `hook install --claude-code`. The keys are randomly generated in the
+real shapes and verification is off, so the first frame says so and nothing is shown
+as live. Use it in the X, LinkedIn and dev.to posts. The README demo is a separate
+recording with disposable real keys ([docs/media/README-recording.md](../media/README-recording.md)).

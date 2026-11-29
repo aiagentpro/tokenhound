@@ -119,6 +119,26 @@ func NewTLSServerConfig(t testing.TB, ca *CA, handler http.Handler, tweak func(*
 	return s
 }
 
+// Hang returns a handler that never answers: it blocks until release is closed (a
+// nil release never is) or the client goes away, then aborts the connection without
+// writing a response.
+//
+// A blocking test handler must not simply return when its request context ends.
+// Returning sends an empty 200, and when a client times out, its TLS close_notify
+// reaches the server before the socket closes: the server cancels the handler and
+// writes that 200, the client's read loop can still receive it, and net/http prefers
+// a response that raced the close. A request that should have timed out then
+// succeeds (issue #79).
+func Hang(release <-chan struct{}) http.HandlerFunc {
+	return func(_ http.ResponseWriter, r *http.Request) {
+		select {
+		case <-release:
+		case <-r.Context().Done():
+		}
+		panic(http.ErrAbortHandler)
+	}
+}
+
 // BasicAuth returns the Proxy-Authorization value for user and password.
 func BasicAuth(user, password string) string {
 	return "Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+password))

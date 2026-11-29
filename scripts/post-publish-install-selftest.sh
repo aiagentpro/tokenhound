@@ -40,6 +40,12 @@ mkdir -p "$fakes"
 cat >"$tmp/tokenhound" <<'EOF'
 #!/bin/sh
 echo "$*" >>"$FAKE_TH_LOG"
+# FAKE_TH_FLAKY=<file>: the first run fails as a not-yet-propagated registry would.
+if [ -n "${FAKE_TH_FLAKY:-}" ] && [ ! -f "$FAKE_TH_FLAKY" ]; then
+	: >"$FAKE_TH_FLAKY"
+	echo "npm error 404 Not Found - GET https://registry.npmjs.org/tokenhound - not yet propagated" >&2
+	exit 1
+fi
 case $1 in
 version)
 	printf '{"version":"%s","commit":"c","date":"d","registry_snapshot":"%s"}\n' "$FAKE_TH_VERSION" "$FAKE_TH_SNAPSHOT"
@@ -122,6 +128,8 @@ base_env() {
 	export POST_PUBLISH_ACTION_BIN="$tmp/action-bin/tokenhound"
 	export POST_PUBLISH_RELEASE_URL="file://$release"
 	export FAKE_TH_VERSION=$version FAKE_TH_SNAPSHOT=$snapshot
+	export POST_PUBLISH_PROPAGATION_SECONDS=0 POST_PUBLISH_RETRY_FIRST_SECONDS=1
+	unset GITHUB_RUN_ATTEMPT
 }
 
 # check <name> <want exit> <want status> <want step> <reason substring> <channel> <method> <os> <arch> [VAR=value ...]
@@ -129,7 +137,7 @@ check() {
 	name=$1 want_code=$2 want_status=$3 want_step=$4 want_reason=$5 ch=$6 me=$7 o=$8 a=$9
 	shift 9
 	out="$tmp/result-$ch-$me.json"
-	rm -f "$out"
+	rm -f "$out" "$tmp/output.log"
 	: >"$FAKE_TH_LOG"
 	set +e
 	(base_env && for kv in "$@"; do export "${kv?}"; done && sh "$script" "$ch" "$me" "$o" "$a" "$version" "$out") >"$tmp/out.log" 2>&1
@@ -178,6 +186,31 @@ grep -q -- "--certificate-identity https://github.com/aiagentpro/tokenhound/.git
 check "download cosign rejects" 1 fail verify "cosign verify-blob rejected checksums.txt" binaries download linux amd64 FAKE_COSIGN_EXIT=1
 [ -s "$FAKE_TH_LOG" ] && bad "download cosign rejects: the binary ran before its signature was verified"
 check "download archive missing" 1 fail install "cannot download tokenhound_${version}_darwin_arm64.tar.gz" binaries download macos arm64
+
+# Registry propagation (issue #72): probes and npx, uvx and pipx runs are retried
+# within POST_PUBLISH_PROPAGATION_SECONDS; without a window nothing is retried.
+mkdir -p "$tmp/npm-late"
+(sleep 2 && mkdir -p "$tmp/npm-late/tokenhound" && echo '{}' >"$tmp/npm-late/tokenhound/$version") &
+check "npm probe catches up within the window" 0 pass "" "" npm npx linux amd64 POST_PUBLISH_NPM_REGISTRY="file://$tmp/npm-late" POST_PUBLISH_PROPAGATION_SECONDS=30
+wait
+grep -q "the npm probe failed (exit [0-9]*); retrying in 1s" "$tmp/out.log" || bad "npm probe catches up: no retry logged"
+check "PyPI still missing after the window" 0 pending probe "PyPI has no tokenhound $version yet" pypi uvx linux amd64 POST_PUBLISH_PYPI_URL="file://$tmp/none" POST_PUBLISH_PROPAGATION_SECONDS=2
+grep -q "the PyPI probe failed" "$tmp/out.log" || bad "PyPI still missing: no retry logged"
+check "npx version fails once, then resolves" 0 pass "" "" npm npx macos amd64 FAKE_TH_FLAKY="$tmp/flaky1" POST_PUBLISH_PROPAGATION_SECONDS=30
+grep -q "tokenhound version failed (exit 1); retrying" "$tmp/out.log" || bad "npx version flaky: no retry logged"
+check "npx version fails, no window" 1 fail version "tokenhound version exited 1" npm npx macos amd64 FAKE_TH_FLAKY="$tmp/flaky2"
+grep -q "  | npm error 404 Not Found" "$tmp/out.log" || bad "npx version fails: the failing output is not printed"
+grep -q "npm error 404 Not Found" "$tmp/output.log" || bad "npx version fails: no output.log next to the result"
+check "download version fails: not retried" 1 fail version "tokenhound version exited 1" binaries download linux amd64 FAKE_TH_FLAKY="$tmp/flaky3" POST_PUBLISH_PROPAGATION_SECONDS=30
+grep -q "retrying" "$tmp/out.log" && bad "download version fails: a non-registry method was retried"
+check "scan exits 2 keeps its output" 1 fail history-scan "the history scan exited 2" npm npx linux amd64 FAKE_TH_SCAN=exit2
+grep -q "^scan failed" "$tmp/output.log" || bad "scan exits 2: output.log lacks the scan's stderr"
+check "scan leak redacted in output.log" 1 fail history-scan "key material leaked" npm npx linux amd64 FAKE_TH_SCAN=leak
+if grep -Eq '[A-Za-z0-9_+=-]{20,}' "$tmp/output.log" 2>/dev/null; then bad "scan leak: output.log holds an unredacted long token"; fi
+check "pass keeps no output.log" 0 pass "" "" npm npx linux amd64
+[ -f "$tmp/output.log" ] && bad "pass: output.log written"
+check "the run attempt is recorded" 0 pass "" "" npm npx linux amd64 GITHUB_RUN_ATTEMPT=3
+grep -q '"attempt": 3' "$tmp/result-npm-npx.json" || bad "attempt: GITHUB_RUN_ATTEMPT=3 not in the result"
 
 # Pending stays pending even when everything after the probe would pass, and a tap or
 # bucket at another version is pending, not pass.

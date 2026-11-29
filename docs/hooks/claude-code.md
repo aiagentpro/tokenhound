@@ -93,8 +93,12 @@ are never touched.
    characters is double-quoted.
 3. When that binary sits in a package runner cache (`npx`, `pnpm dlx`, `bunx`, `uvx`,
    `pipx run`, `go run`), which can be deleted at any time, the hook runs the first `tokenhound` on
-   your PATH outside those caches instead. If there is none, the hook runs the bare
-   name `tokenhound` and install prints
+   your PATH outside those caches instead.
+4. If there is none and the binary came from an `npx` or `uvx` cache, the hook runs
+   `npx tokenhound` or `uvx tokenhound`, so `npx tokenhound hook install --claude-code`
+   works without `--command`, and install prints
+   `The hook runs tokenhound through its package runner: npx tokenhound (pass --command to change it)`.
+5. Otherwise the hook runs the bare name `tokenhound` and install prints
    `Warning: tokenhound is not on PATH; install it so the hook keeps working`.
 
 The cache paths recognised are those containing `/_npx/`, `/pnpm/dlx/`, `/bunx-`,

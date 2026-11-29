@@ -66,9 +66,9 @@ func (a *app) runClaudeHook(ctx context.Context, install bool, fl claudeHookFlag
 	if !fl.project && !fl.force && !a.claudeCodeFound(home, filepath.Dir(path)) {
 		return a.hookExit(agenthook.NotFoundLine)
 	}
-	command, missing := fl.command, false
+	command, missing, runner := fl.command, false, false
 	if !fl.commandSet {
-		command, missing = a.hookProgram()
+		command, missing, runner = a.hookProgram()
 	}
 	if fl.project {
 		if err := os.MkdirAll(filepath.Dir(path), claudeProjectDirMode); err != nil {
@@ -79,7 +79,15 @@ func (a *app) runClaudeHook(ctx context.Context, install bool, fl claudeHookFlag
 	if err != nil {
 		return a.claudeHookError(target, err)
 	}
+	if runner || fl.commandSet {
+		// Undo through the same command the hook runs: an npx or uvx user has no
+		// bare tokenhound to run.
+		target.Undo = command + strings.TrimPrefix(target.Undo, agenthook.Program)
+	}
 	writeLines(a.stdout, agenthook.InstallLines(target, res))
+	if runner && res.Wrote {
+		writeLine(a.stdout, agenthook.RunnerLinePrefix+command+" (pass --command to change it)")
+	}
 	if missing && res.Wrote {
 		writeLine(a.stderr, agenthook.NotOnPathLine)
 	}
@@ -226,29 +234,39 @@ func (a *app) claudeCodeFound(home, claudeDir string) bool {
 	return agenthook.ClaudeCodeFound(claudeDir, paths)
 }
 
-// hookProgram is the program the installed hook runs (see agenthook.ResolveCommand);
-// missing reports that no lasting tokenhound was found.
-func (a *app) hookProgram() (string, bool) {
-	p := a.hookProgramPath()
-	if p == "" {
-		return agenthook.Program, true
+// hookProgram is the program the installed hook runs (see agenthook.ResolveCommand).
+// With no lasting tokenhound, a binary run from an npx or uvx cache is run through
+// that runner again (runner is true); otherwise the bare name, and missing reports
+// that no lasting tokenhound was found.
+func (a *app) hookProgram() (command string, missing, runner bool) {
+	if p := a.hookProgramPath(); p != "" {
+		return agenthook.Quote(p), false, false
 	}
-	return agenthook.Quote(p), false
+	if r := agenthook.RunnerCommand(a.executable()); r != "" {
+		return r, false, true
+	}
+	return agenthook.Program, true, false
+}
+
+// executable is the running binary's path, or "" when it cannot be found.
+func (a *app) executable() string {
+	exe := a.deps.executable
+	if exe == nil {
+		exe = executablePath
+	}
+	p, err := exe()
+	if err != nil {
+		return ""
+	}
+	return p
 }
 
 // hookProgramPath is the unquoted absolute path hookProgram quotes, or "" when no
 // lasting tokenhound was found (see agenthook.ResolveProgram).
 func (a *app) hookProgramPath() string {
-	exe, lookPath := a.deps.executable, a.deps.lookPath
-	if exe == nil {
-		exe = executablePath
-	}
+	lookPath := a.deps.lookPath
 	if lookPath == nil {
 		lookPath = pathPrograms
 	}
-	path, err := exe()
-	if err != nil {
-		path = ""
-	}
-	return agenthook.ResolveProgram(path, lookPath(agenthook.Program))
+	return agenthook.ResolveProgram(a.executable(), lookPath(agenthook.Program))
 }

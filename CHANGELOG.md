@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-11-29
+
 ### Changed
 
 - The README shows the PyPI version badge instead of PyPI downloads: the downloads
@@ -1076,5 +1078,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `PNG output needs -o <dir> or a redirect`. Every JSON golden in the repository is validated
   against `report.v1.json` or `baseline.v1.json` (`tests/schema`).
 
-[Unreleased]: https://github.com/aiagentpro/tokenhound/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/aiagentpro/tokenhound/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/aiagentpro/tokenhound/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/aiagentpro/tokenhound/releases/tag/v1.0.0

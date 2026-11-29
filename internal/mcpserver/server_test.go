@@ -81,7 +81,9 @@ type goldenCase struct {
 	name  string
 	files map[string]string
 	scan  map[string]any
-	// partial adds a source that never ends and a 100 ms timeout.
+	// partial adds a source that never ends and a timeout. The source never ends, so the
+	// timeout always fires; it is long enough that a slow runner (Windows CI) still
+	// finishes the real files first, which the golden expects.
 	partial bool
 	// realTransport marks a case whose golden needs answers from the TLS test server.
 	realTransport bool
@@ -111,7 +113,7 @@ func TestToolGoldens(t *testing.T) {
 				t.Cleanup(blk.Close)
 				e.wrap = func(ctx context.Context, opts tokenhound.Options, next func(context.Context, tokenhound.Options) (*tokenhound.Results, error)) (*tokenhound.Results, error) {
 					opts.Sources = append(opts.Sources, tokenhound.Reader("pipe", blk))
-					opts.Timeout = 100 * time.Millisecond
+					opts.Timeout = 2 * time.Second
 					return next(ctx, opts)
 				}
 			}

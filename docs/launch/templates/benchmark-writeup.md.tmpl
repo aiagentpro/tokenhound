@@ -8,7 +8,7 @@ TruffleHog detector (see "Why the result favours TokenHound" below).
 
 ## What was measured
 
-The open [agent leak benchmark](https://github.com/aiagentpro/agent-leak-benchmark)
+The open [agent leak benchmark](https://github.com/aiagentpro/tokenhound/tree/main/benchmark)
 generates a corpus from a published seed, plants AI keys and decoys in it and scores
 every tool against the ground truth. This run:
 
@@ -73,9 +73,9 @@ From a clean clone of the benchmark repository, the published seed rebuilds the 
 corpus byte for byte (the corpus hash above) and the same scores. The method, the
 tuned configs and the commands are in METHOD.md.
 
-- Method: [METHOD.md](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md)
-- Per-category results: [RESULTS.md](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/{{bench.run_date}}/RESULTS.md)
-- Raw results: [summary.json](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/{{bench.run_date}}/summary.json) and this repository's copy, [`docs/benchmark/results.json`](../benchmark/results.json)
+- Method: [METHOD.md](https://github.com/aiagentpro/tokenhound/blob/main/benchmark/METHOD.md)
+- Per-category results: [RESULTS.md](https://github.com/aiagentpro/tokenhound/blob/main/benchmark/results/{{bench.run_date}}/RESULTS.md)
+- Raw results: [summary.json](https://github.com/aiagentpro/tokenhound/blob/main/benchmark/results/{{bench.run_date}}/summary.json) and this repository's copy, [`docs/benchmark/results.json`](../benchmark/results.json)
 
 This write-up is rendered from `docs/benchmark/results.json` by `make launch-render`;
 when the benchmark is republished, `make bench-sync` and `make launch-render` update

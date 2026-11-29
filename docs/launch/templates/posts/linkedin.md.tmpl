@@ -11,7 +11,7 @@ shell history. It checks which keys are live and shows what each live key could 
 per day.
 
 The caveat matters: TokenHound's precision is {{bench.results.tokenhound.default.overall.precision|pct}}, below TruffleHog's {{bench.results.trufflehog.default.overall.precision|pct}}: it raises more false alarms ({{bench.results.tokenhound.default.overall.fp}} against {{bench.results.trufflehog.default.overall.fp}}). The method and the raw results are public, so you
-can check the numbers: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md
+can check the numbers: https://github.com/aiagentpro/tokenhound/blob/main/benchmark/METHOD.md
 
 The Claude Code hook blocks live and high-confidence keys in Bash commands, file writes, edits and MCP calls before they run, and keeps a blocked command out of the "don't ask again" allowlist. It does not see keys pasted into a prompt or keys the agent reads into its context.
 

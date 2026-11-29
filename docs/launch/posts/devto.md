@@ -10,7 +10,7 @@ tags: security, ai, opensource, devtools
 
 100.00% recall on 1,047 planted AI keys, against 87.01% for gitleaks and TruffleHog combined, and 416 of 416 keys found in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall.
 
-TokenHound's precision is 96.41%, below TruffleHog's 98.21%: it raises more false alarms (39 against 8). Read the [method](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md) and the [raw results](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-19/summary.json) before
+TokenHound's precision is 96.41%, below TruffleHog's 98.21%: it raises more false alarms (39 against 8). Read the [method](https://github.com/aiagentpro/tokenhound/blob/main/benchmark/METHOD.md) and the [raw results](https://github.com/aiagentpro/tokenhound/blob/main/benchmark/results/2026-11-19/summary.json) before
 comparing; the full [benchmark write-up](https://github.com/aiagentpro/tokenhound/blob/main/docs/launch/benchmark-writeup.md) has every category, including the ones where TokenHound
 scores lower.
 

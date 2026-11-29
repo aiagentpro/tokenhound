@@ -8,7 +8,7 @@ tags: security, ai, opensource, devtools
 
 {{bench.results.tokenhound.default.overall.recall|pct}} recall on {{bench.counts.keys}} planted AI keys, against {{bench.union_recall.value|pct}} for gitleaks and TruffleHog combined, and {{bench.results.tokenhound.default.categories.agent-surface.tp}} of {{bench.counts.categories.agent-surface}} keys found in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall.
 
-TokenHound's precision is {{bench.results.tokenhound.default.overall.precision|pct}}, below TruffleHog's {{bench.results.trufflehog.default.overall.precision|pct}}: it raises more false alarms ({{bench.results.tokenhound.default.overall.fp}} against {{bench.results.trufflehog.default.overall.fp}}). Read the [method](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md) and the [raw results](https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/{{bench.run_date}}/summary.json) before
+TokenHound's precision is {{bench.results.tokenhound.default.overall.precision|pct}}, below TruffleHog's {{bench.results.trufflehog.default.overall.precision|pct}}: it raises more false alarms ({{bench.results.tokenhound.default.overall.fp}} against {{bench.results.trufflehog.default.overall.fp}}). Read the [method](https://github.com/aiagentpro/tokenhound/blob/main/benchmark/METHOD.md) and the [raw results](https://github.com/aiagentpro/tokenhound/blob/main/benchmark/results/{{bench.run_date}}/summary.json) before
 comparing; the full [benchmark write-up](https://github.com/aiagentpro/tokenhound/blob/main/docs/launch/benchmark-writeup.md) has every category, including the ones where TokenHound
 scores lower.
 

@@ -11,6 +11,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- The README shows the PyPI version badge instead of PyPI downloads: the downloads
+  badge reads pypistats.org, which has no data for a new package for a day or two
+  and showed "package not found".
 - CI is split into tiers (Story 4.29). Pull requests into `main` and pushes to
   `main` run a fast set of twelve jobs in `.github/workflows/ci.yml`: `go test -race`
   on ubuntu, macOS and Windows, one lint job (golangci-lint, gofmt, vet including

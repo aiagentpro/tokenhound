@@ -27,8 +27,20 @@
 # Any other problem is `fail`, naming the step:
 # probe, install, verify, version or history-scan.
 #
+# Right after a release, npm, PyPI and the Go module proxy can answer some runners
+# before others. The registry probes, and for npx, uvx and pipx the version and scan
+# runs (each resolves the package again), are retried with backoff (first delay
+# POST_PUBLISH_RETRY_FIRST_SECONDS, default 15, doubling up to 120) until
+# POST_PUBLISH_PROPAGATION_SECONDS have passed since the script started (default 0: no
+# retry; post-publish.yml sets it). Only then is a missing version `pending` and a
+# failing run `fail` (issue #72).
+#
 # The result is written with `gates result` to <result.json> (channel, method, os,
-# arch, version, status, step, reason; never key material) and printed as one line.
+# arch, version, status, step, reason, and the run attempt from GITHUB_RUN_ATTEMPT, so
+# the report keeps each leg's latest attempt; never key material) and printed as one
+# line. On a failure the failing step's output, with every run of 20 or more key-like
+# characters redacted, is kept in output.log next to <result.json> and its last lines
+# are printed to stderr.
 # Exit codes: 0 pass or pending, 1 fail, 2 usage error or the gates tool could not be
 # built (no result written).
 #
@@ -78,6 +90,18 @@ image=${POST_PUBLISH_IMAGE:-ghcr.io/aiagentpro/tokenhound}
 identity="https://github.com/$repo/.github/workflows/release.yml@refs/heads/main"
 issuer=https://token.actions.githubusercontent.com
 module=github.com/aiagentpro/tokenhound
+propagation=${POST_PUBLISH_PROPAGATION_SECONDS:-0}
+first_delay=${POST_PUBLISH_RETRY_FIRST_SECONDS:-15}
+max_delay=120
+attempt=${GITHUB_RUN_ATTEMPT:-0}
+for n in "$propagation" "$first_delay" "$attempt"; do
+	case $n in '' | *[!0-9]*)
+		echo "post-publish-install: POST_PUBLISH_PROPAGATION_SECONDS, POST_PUBLISH_RETRY_FIRST_SECONDS and GITHUB_RUN_ATTEMPT must be whole numbers" >&2
+		usage
+		;;
+	esac
+done
+start=$(date +%s)
 
 root=$(cd "$(dirname "$0")/.." && pwd)
 exe=
@@ -100,12 +124,43 @@ fi
 # finish <status> <step> <reason>: write the result and print it.
 finish() {
 	"$GATES" result -o "$result" -channel "$channel" -method "$method" -os "$os" -arch "$arch" \
-		-version "$version" -status "$1" -step "$2" -reason "$3" || exit 2
+		-version "$version" -status "$1" -step "$2" -reason "$3" -attempt "$attempt" || exit 2
 	echo "post-publish-install: $channel $method $os/$arch $version: $1${2:+ at $2}${3:+: $3}"
+}
+
+# detail is the output file of the step running now; a failure keeps it (redacted).
+detail=
+keep_detail() {
+	[ -n "$detail" ] && [ -s "$detail" ] || return 0
+	log="$(dirname "$result")/output.log"
+	mkdir -p "$(dirname "$result")"
+	sed -E 's/[A-Za-z0-9_+=-]{20,}/[redacted]/g' "$detail" | tail -n 200 >"$log"
+	echo "post-publish-install: last lines of the failing step's output (long tokens redacted; output.log in the leg's artifact):" >&2
+	tail -n 20 "$log" | sed 's/^/  | /' >&2
 }
 pass() { finish pass "" ""; exit 0; }
 pending() { finish pending "$1" "$2"; exit 0; }
-fail() { finish fail "$1" "$2"; exit 1; }
+fail() { keep_detail; finish fail "$1" "$2"; exit 1; }
+
+# retry <what> <command...>: run the command until it succeeds or the propagation
+# window is over, with doubling delays; returns the last exit code.
+retry() {
+	what=$1
+	shift
+	delay=$first_delay
+	[ "$delay" -ge 1 ] || delay=1
+	while :; do
+		"$@" && return 0
+		rc=$?
+		if [ $(($(date +%s) - start + delay)) -gt "$propagation" ]; then
+			return "$rc"
+		fi
+		echo "post-publish-install: $what failed (exit $rc); retrying in ${delay}s while the release propagates" >&2
+		sleep "$delay"
+		delay=$((delay * 2))
+		[ "$delay" -le "$max_delay" ] || delay=$max_delay
+	done
+}
 
 # url_ok <url>: the URL answers 2xx (file:// for the self-test).
 url_ok() { curl -fsSL --retry 2 -o /dev/null "$1" >/dev/null 2>&1; }
@@ -127,11 +182,11 @@ bin=
 case $method in
 npx)
 	command -v npx >/dev/null 2>&1 || fail install "npx not found"
-	url_ok "$npm_registry/tokenhound/$version" || pending probe "npm has no tokenhound $version yet"
+	retry "the npm probe" url_ok "$npm_registry/tokenhound/$version" || pending probe "npm has no tokenhound $version yet"
 	;;
 uvx | pipx)
 	command -v "$method" >/dev/null 2>&1 || fail install "$method not found"
-	url_ok "$pypi_url/tokenhound/$version/json" || pending probe "PyPI has no tokenhound $version yet"
+	retry "the PyPI probe" url_ok "$pypi_url/tokenhound/$version/json" || pending probe "PyPI has no tokenhound $version yet"
 	;;
 brew)
 	command -v brew >/dev/null 2>&1 || fail install "brew not found"
@@ -140,6 +195,7 @@ brew)
 	[ -f "$cask" ] || pending probe "the aiagentpro/tap tap has no tokenhound cask yet"
 	have=$(sed -n 's/^[[:space:]]*version "\([^"]*\)".*/\1/p' "$cask" | head -n 1)
 	[ "$have" = "$version" ] || pending probe "the aiagentpro/tap cask is at ${have:-no version}, not $version yet"
+	detail="$work/install.log"
 	brew install aiagentpro/tap/tokenhound >"$work/install.log" 2>&1 || fail install "brew install aiagentpro/tap/tokenhound failed"
 	bin="$(brew --prefix)/bin/tokenhound"
 	;;
@@ -149,6 +205,7 @@ scoop)
 	scoop cat aiagentpro/tokenhound >"$work/manifest.json" 2>/dev/null || pending probe "the aiagentpro scoop bucket has no tokenhound manifest yet"
 	tr -d '\r' <"$work/manifest.json" | grep -Eq "\"version\"[[:space:]]*:[[:space:]]*\"$version\"" ||
 		pending probe "the aiagentpro scoop bucket manifest is not at $version yet"
+	detail="$work/install.log"
 	scoop install aiagentpro/tokenhound >"$work/install.log" 2>&1 || fail install "scoop install aiagentpro/tokenhound failed"
 	prefix=$(scoop prefix tokenhound | tr -d '\r')
 	if command -v cygpath >/dev/null 2>&1; then
@@ -158,11 +215,13 @@ scoop)
 	;;
 docker)
 	command -v docker >/dev/null 2>&1 || fail install "docker not found"
+	detail="$work/install.log"
 	docker pull "$image:$version" >"$work/install.log" 2>&1 || fail install "docker pull $image:$version failed"
 	;;
 go-install)
-	url_ok "$goproxy_url/$module/@v/v$version.info" || pending probe "the Go module proxy has no v$version yet"
+	retry "the Go proxy probe" url_ok "$goproxy_url/$module/@v/v$version.info" || pending probe "the Go module proxy has no v$version yet"
 	mkdir -p "$work/gobin"
+	detail="$work/install.log"
 	GOBIN="$work/gobin" GOFLAGS= "$GO" install "$module/cmd/tokenhound@v$version" >"$work/install.log" 2>&1 ||
 		fail install "go install $module/cmd/tokenhound@v$version failed"
 	bin="$work/gobin/tokenhound$exe"
@@ -184,6 +243,7 @@ download)
 		curl -fsSL --retry 3 -o "$work/$f" "$release_url/$f" >/dev/null 2>&1 || fail install "cannot download $f from the release"
 	done
 	command -v cosign >/dev/null 2>&1 || fail verify "cosign not found"
+	detail="$work/verify.log"
 	cosign verify-blob --bundle "$work/checksums.txt.sigstore.json" --certificate-identity "$identity" \
 		--certificate-oidc-issuer "$issuer" "$work/checksums.txt" >"$work/verify.log" 2>&1 ||
 		fail verify "cosign verify-blob rejected checksums.txt (not signed by the release workflow)"
@@ -224,13 +284,23 @@ th() {
 	esac
 }
 
+# The version and scan runs; npx, uvx and pipx resolve the package from npm or PyPI on
+# every run, so for them a failing run is retried while the release propagates.
+run_version() { th version --format json >"$work/version.json" 2>"$work/version.err"; }
+run_scan() { th scan "$target" --history --no-verify --include-test-keys --format json >"$work/scan.json" 2>"$work/scan.err"; }
+
 # 1. Version and registry snapshot.
 mkdir -p "$work/fixture"
+detail="$work/version.err"
 set +e
-th version --format json >"$work/version.json" 2>"$work/version.err"
+case $method in
+npx | uvx | pipx) retry "tokenhound version" run_version ;;
+*) run_version ;;
+esac
 code=$?
 set -e
 [ "$code" -eq 0 ] || fail version "tokenhound version exited $code"
+detail="$work/check.err"
 if ! "$GATES" check-version -version "$version" ${POST_PUBLISH_SNAPSHOT:+-snapshot "$POST_PUBLISH_SNAPSHOT"} "$work/version.json" >/dev/null 2>"$work/check.err"; then
 	fail version "$(oneline "$work/check.err")"
 fi
@@ -247,11 +317,16 @@ if [ "$method" = docker ]; then
 	chmod -R a+rX "$work"
 	target=/src
 fi
+detail="$work/scan.err"
 set +e
-th scan "$target" --history --no-verify --include-test-keys --format json >"$work/scan.json" 2>"$work/scan.err"
+case $method in
+npx | uvx | pipx) retry "the history scan" run_scan ;;
+*) run_scan ;;
+esac
 code=$?
 set -e
 [ "$code" -eq 0 ] || fail history-scan "the history scan exited $code, want 0"
+detail="$work/check.err"
 if ! "$GATES" check-scan -fixture "$work/fixture.json" -stderr "$work/scan.err" "$work/scan.json" >/dev/null 2>"$work/check.err"; then
 	fail history-scan "$(oneline "$work/check.err")"
 fi

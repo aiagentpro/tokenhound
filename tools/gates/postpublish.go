@@ -58,6 +58,10 @@ type LegResult struct {
 	OS      string `json:"os"`
 	Arch    string `json:"arch"`
 	Version string `json:"version"`
+	// Attempt is the workflow run attempt that wrote the result (GITHUB_RUN_ATTEMPT).
+	// A re-run of failed jobs keeps the earlier attempts' artifacts, so the report
+	// takes each leg's result from its highest attempt (issue #72).
+	Attempt int `json:"attempt,omitempty"`
 	LegState
 }
 
@@ -337,9 +341,10 @@ func cmdResult(args []string, _, stderr io.Writer) int {
 	fs.StringVar(&r.Status, "status", "", "pass, fail or pending")
 	fs.StringVar(&r.Step, "step", "", "failing or pending step")
 	fs.StringVar(&r.Reason, "reason", "", "why")
-	if fs.Parse(args) != nil || fs.NArg() != 0 || *out == "" || !statusRE.MatchString(r.Status) || !versionRE.MatchString(r.Version) ||
+	fs.IntVar(&r.Attempt, "attempt", 0, "workflow run attempt (GITHUB_RUN_ATTEMPT)")
+	if fs.Parse(args) != nil || fs.NArg() != 0 || *out == "" || r.Attempt < 0 || !statusRE.MatchString(r.Status) || !versionRE.MatchString(r.Version) ||
 		!wordRE.MatchString(r.Channel) || !wordRE.MatchString(r.Method) || !wordRE.MatchString(r.OS) || !wordRE.MatchString(r.Arch) {
-		_, _ = fmt.Fprintln(stderr, "usage: gates result -o <file> -channel C -method M -os O -arch A -version X.Y.Z -status pass|fail|pending [-step S] [-reason R]")
+		_, _ = fmt.Fprintln(stderr, "usage: gates result -o <file> -channel C -method M -os O -arch A -version X.Y.Z -status pass|fail|pending [-step S] [-reason R] [-attempt N]")
 		return 2
 	}
 	r.Leg = legID(r.Channel, r.Method, r.OS, r.Arch)
@@ -415,7 +420,10 @@ func loadResults(dir string) map[string]LegResult {
 			return nil
 		}
 		r.Step, r.Reason = clean(r.Step), clean(r.Reason)
-		out[r.Leg] = r
+		// The highest attempt wins; on a tie the later file (WalkDir is lexical) wins.
+		if prev, ok := out[r.Leg]; !ok || r.Attempt >= prev.Attempt {
+			out[r.Leg] = r
+		}
 		return nil
 	})
 	return out

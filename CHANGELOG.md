@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- `npx tokenhound hook install --claude-code` (and the same with `uvx`) without
+  `--command` wrote a hook that ran `tokenhound`, which is not on PATH for npx and
+  uvx users, so the hook failed on every tool call. With no `tokenhound` on PATH, the
+  hook now runs `npx tokenhound` or `uvx tokenhound`, and install says so.
+
 ## [1.0.1] - 2026-11-29
 
 ### Changed

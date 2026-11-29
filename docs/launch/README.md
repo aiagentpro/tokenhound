@@ -51,3 +51,8 @@ history, then `hook install --claude-code`. The keys are randomly generated in t
 real shapes and verification is off, so the first frame says so and nothing is shown
 as live. Use it in the X, LinkedIn and dev.to posts. The README demo is a separate
 recording with disposable real keys ([docs/media/README-recording.md](../media/README-recording.md)).
+
+## Launch plan
+
+[posts/launch-plan.md](posts/launch-plan.md) is the step-by-step plan: what to post on each
+site, in which order, how to post it, and who does each step.

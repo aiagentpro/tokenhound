@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- Post-publish install check: after **Re-run failed jobs**, the report used the first attempt's results and could open a second release-blocker issue; it now takes each row's latest attempt and updates the open issue. Registry probes and npx, uvx and pipx runs retry while a new release propagates, and a failed row keeps the failing step's output (redacted) (#72).
+
 ## [1.0.1] - 2026-11-29
 
 ### Changed

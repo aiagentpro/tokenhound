@@ -56,6 +56,11 @@ env:
   PYTHON_VERSION: "3.13"
   UV_VERSION: "0.13.6"
   PIPX_VERSION: "1.7.1"
+  # Right after a release npm, PyPI and the Go proxy can answer some runners before
+  # others: scripts/post-publish-install.sh retries the probes and the npx, uvx and
+  # pipx runs with backoff for this many seconds before a row is pending or failed.
+  POST_PUBLISH_PROPAGATION_SECONDS: "600"
+  POST_PUBLISH_RETRY_FIRST_SECONDS: "15"
 
 jobs:
   plan:
@@ -251,11 +256,16 @@ jobs:
           HOMEBREW_NO_ANALYTICS: "1"
           POST_PUBLISH_ACTION_OUTCOME: ${{ steps.action.outcome }}
         run: sh scripts/post-publish-install.sh "$CHANNEL" "$METHOD" "$LEG_OS" "$LEG_ARCH" "$VERSION" result/result.json
+      # One artifact per run attempt: a re-run of failed jobs keeps the earlier
+      # attempts' artifacts, and the report takes each leg's highest attempt (#72).
+      # output.log holds the failing step's output (redacted), when there is one.
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: ${{ always() }}
         with:
-          name: post-publish-${{ matrix.version }}-${{ matrix.channel }}-${{ matrix.method }}-${{ matrix.os }}-${{ matrix.arch }}
-          path: result/result.json
+          name: post-publish-${{ matrix.version }}-${{ matrix.channel }}-${{ matrix.method }}-${{ matrix.os }}-${{ matrix.arch }}-a${{ github.run_attempt }}
+          path: |
+            result/result.json
+            result/output.log
           if-no-files-found: ignore
           retention-days: 30
 
@@ -295,6 +305,15 @@ jobs:
         run: |
           mkdir -p bin results
           : > bin/state.md
+          # A re-run of failed jobs keeps the plan job's outputs from the first
+          # attempt, which may predate the issue this version's report opened since:
+          # find it by its exact title so a re-run updates it instead of opening another.
+          if [ -z "$ISSUE" ]; then
+            ISSUE=$(gh issue list --repo "$GITHUB_REPOSITORY" --state open --label release-blocker \
+              --search "\"Post-publish install check: v$VERSION\" in:title" --json number,title \
+              --jq ".[] | select(.title == \"Post-publish install check: v$VERSION\") | .number" | head -n 1)
+          fi
+          echo "issue=$ISSUE" >> "$GITHUB_OUTPUT"
           if [ -n "$ISSUE" ]; then
             gh issue view "$ISSUE" --repo "$GITHUB_REPOSITORY" --json body --jq .body > bin/state.md
           fi
@@ -309,6 +328,8 @@ jobs:
           exit "$code"
       - name: Open or update the release-blocker issue
         if: ${{ always() && steps.report.outputs.status != 'pass' && hashFiles('bin/issue.md') != '' }}
+        env:
+          ISSUE: ${{ steps.report.outputs.issue }}
         run: |
           if [ -n "$ISSUE" ]; then
             gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file bin/issue.md
@@ -317,7 +338,9 @@ jobs:
               --title "Post-publish install check: v$VERSION" --body-file bin/issue.md
           fi
       - name: Close the issue once every row passed
-        if: ${{ steps.report.outputs.status == 'pass' && matrix.issue != '' }}
+        if: ${{ steps.report.outputs.status == 'pass' && steps.report.outputs.issue != '' }}
+        env:
+          ISSUE: ${{ steps.report.outputs.issue }}
         run: |
           gh issue edit "$ISSUE" --repo "$GITHUB_REPOSITORY" --body-file bin/issue.md
           gh issue close "$ISSUE" --repo "$GITHUB_REPOSITORY" --comment "Every post-publish install row of v$VERSION passed."

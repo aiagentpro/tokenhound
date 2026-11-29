@@ -209,6 +209,15 @@ Pending rules:
   until a maintainer resolves it (fix forward with a new release, or run the workflow
   by hand for that version once the channel is fixed: a manual run retries the rows
   that have not passed whatever their age).
+- Right after a release, npm, PyPI and the Go module proxy can answer some runners
+  before others. The script retries the registry probes, and the npx, uvx and pipx
+  runs, with backoff for `POST_PUBLISH_PROPAGATION_SECONDS` (set in `post-publish.yml`)
+  before a row is `pending` or `fail`.
+- A failed row keeps the failing step's output, with long key-like tokens redacted, as
+  `output.log` in its artifact, and prints its last lines in the job log.
+- **Re-run failed jobs** on a post-publish run is safe: each artifact carries the run
+  attempt, the report takes every row from its highest attempt, and the report finds
+  the open issue by title even when the plan job (not re-run) predates it.
 - When every row has passed, the issue is updated and closed.
 - An open post-publish `release-blocker` issue blocks the launch announcement.
 

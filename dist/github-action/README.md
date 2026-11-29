@@ -111,7 +111,19 @@ Release asset contract: tag `v<version>`; archives
 `tokenhound_<version>_<os>_<arch>.tar.gz` (`.zip` for windows) with the binary
 `tokenhound` (`tokenhound.exe`) at the archive root, os `linux`, `darwin` or
 `windows`, arch `amd64` or `arm64`; `checksums.txt` and
-`checksums.txt.sigstore.json`. The Action runs on ubuntu, macos and windows runners.
+`checksums.txt.sigstore.json`.
+
+Supported runners: GitHub-hosted ubuntu, macOS and Windows runners on x64 and arm64
+(`ubuntu-latest`, `ubuntu-24.04-arm`, `macos-latest`, `macos-15-intel`,
+`windows-latest`, `windows-11-arm`).
+cosign comes from `sigstore/cosign-installer` on every runner except Windows ARM64,
+where that installer stops with `unsupported architecture ARM64`. There the Action
+downloads cosign v3.1.4's `cosign-windows-amd64.exe` from the sigstore/cosign GitHub
+release (cosign publishes no Windows ARM64 build; Windows 11 on ARM runs it under x64
+emulation) and checks its sha256 against the value pinned in
+[`scripts/install-cosign.sh`](scripts/install-cosign.sh), taken from that release's
+`cosign_checksums.txt`; on a mismatch nothing is installed and the step fails. On
+Windows ARM runners use a release after `v1.0.0`, which fails there.
 
 ### Test only: `signer-identity` and `TOKENHOUND_TEST_RELEASE_URL`
 

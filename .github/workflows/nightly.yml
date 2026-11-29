@@ -8,9 +8,9 @@ name: Nightly
 # Here: the arm64 test legs, go install and the leak test on the other operating
 # systems, the v1.0 adoption suite on ubuntu, macOS and Windows, coverage, supply
 # chain, registry id stability, the benchmark jobs, every fuzz target, the docs
-# walkthrough, examples, the macOS leg of the Action self-test, the goreleaser
-# snapshot, the macOS, Windows and arm64 npm and PyPI legs, the container image and
-# the reproducible build. Job ids match the ones they had in ci.yml, so the v1.0
+# walkthrough, examples, the macOS and Windows ARM legs of the Action self-test, the
+# goreleaser snapshot, the macOS, Windows and arm64 npm and PyPI legs, the container
+# image and the reproducible build. Job ids match the ones they had in ci.yml, so the v1.0
 # checklist and the threat model cite them as job:nightly.yml/<id>.
 #
 # When any job fails, the report job opens one issue labelled ci-nightly, or comments
@@ -474,7 +474,9 @@ jobs:
   # against those files through the test-only signer-identity input and
   # TOKENHOUND_TEST_RELEASE_URL. A second run with the production identity must fail
   # verification. On a schedule there is no pull request, so the Action posts no
-  # comment and the job needs no pull-requests scope.
+  # comment and the job needs no pull-requests scope. The windows-11-arm leg covers
+  # the Action's own cosign install there (cosign-installer has no Windows ARM64
+  # support; Story 4.30), and this job signs with the same script's cosign.
   action-selftest:
     name: action selftest (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -483,7 +485,7 @@ jobs:
       fail-fast: false
       matrix:
         # ubuntu-latest and windows-latest run in ci.yml.
-        os: [macos-latest]
+        os: [macos-latest, windows-11-arm]
     permissions:
       contents: read
       id-token: write # keyless signing of the test checksums.txt
@@ -499,6 +501,13 @@ jobs:
         with:
           go-version-file: go.mod
       - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        if: ${{ runner.os != 'Windows' || runner.arch != 'ARM64' }}
+        with:
+          cosign-release: v3.1.4
+      - name: Install cosign (Windows ARM64, pinned sha256)
+        if: ${{ runner.os == 'Windows' && runner.arch == 'ARM64' }}
+        shell: bash
+        run: bash dist/github-action/scripts/install-cosign.sh
 
       - name: Build, package and sign test release assets
         shell: bash

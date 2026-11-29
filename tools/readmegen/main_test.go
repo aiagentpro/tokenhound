@@ -600,7 +600,13 @@ func TestDemoTape(t *testing.T) {
 func TestInstallTableMode(t *testing.T) {
 	root := copyRepo(t)
 	before := read(t, root, readmeFile)
-	code, out := call(root, "-install-table", "-version", "1.0.0")
+	// The README pins the Action to the current release; the table for that version
+	// must equal the README block.
+	m := regexp.MustCompile(`github-action@v([0-9]+\.[0-9]+\.[0-9]+)`).FindStringSubmatch(before)
+	if m == nil {
+		t.Fatal("README has no pinned Action version")
+	}
+	code, out := call(root, "-install-table", "-version", m[1])
 	if code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}

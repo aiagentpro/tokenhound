@@ -79,6 +79,11 @@ func (a *app) runClaudeHook(ctx context.Context, install bool, fl claudeHookFlag
 	if err != nil {
 		return a.claudeHookError(target, err)
 	}
+	if runner || fl.commandSet {
+		// Undo through the same command the hook runs: an npx or uvx user has no
+		// bare tokenhound to run.
+		target.Undo = command + strings.TrimPrefix(target.Undo, agenthook.Program)
+	}
 	writeLines(a.stdout, agenthook.InstallLines(target, res))
 	if runner && res.Wrote {
 		writeLine(a.stdout, agenthook.RunnerLinePrefix+command+" (pass --command to change it)")

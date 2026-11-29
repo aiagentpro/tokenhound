@@ -73,7 +73,7 @@ func TestActionPinnedRefsPass(t *testing.T) {
 	} {
 		t.Run(ref, func(t *testing.T) {
 			root := copyRepo(t)
-			edit(t, root, "examples/github-actions/tokenhound.yml", "uses: aiagentpro/tokenhound/dist/github-action@v1.0.0", "uses: aiagentpro/tokenhound/dist/github-action@"+ref)
+			edit(t, root, "examples/github-actions/tokenhound.yml", "uses: aiagentpro/tokenhound/dist/github-action@v1.0.1", "uses: aiagentpro/tokenhound/dist/github-action@"+ref)
 			var out, errb bytes.Buffer
 			if code := run([]string{"-root", root}, &out, &errb); code != 0 {
 				t.Fatalf("exit %d:\n%s%s", code, out.String(), errb.String())
@@ -143,16 +143,16 @@ func TestProblems(t *testing.T) {
 			edit(t, root, "examples/claude-code/settings.json", `"tokenhound hook run --agent claude-code --event session-end"`, `"echo"`)
 		}, "no SessionEnd hook running tokenhound"},
 		{"action example", func(t *testing.T, root string) {
-			edit(t, root, "examples/github-actions/tokenhound.yml", "uses: aiagentpro/tokenhound/dist/github-action@v1.0.0", "uses: someone/else@v1")
+			edit(t, root, "examples/github-actions/tokenhound.yml", "uses: aiagentpro/tokenhound/dist/github-action@v1.0.1", "uses: someone/else@v1")
 		}, "examples/github-actions/tokenhound.yml:1: not a workflow using aiagentpro/tokenhound/dist/github-action@<release tag or commit SHA>"},
 		{"action moving tag", func(t *testing.T, root string) {
-			edit(t, root, "examples/github-actions/tokenhound.yml", "uses: aiagentpro/tokenhound/dist/github-action@v1.0.0", "uses: aiagentpro/tokenhound/dist/github-action@v1")
+			edit(t, root, "examples/github-actions/tokenhound.yml", "uses: aiagentpro/tokenhound/dist/github-action@v1.0.1", "uses: aiagentpro/tokenhound/dist/github-action@v1")
 		}, "examples/github-actions/tokenhound.yml:26: aiagentpro/tokenhound/dist/github-action@v1 is not pinned to a release tag (vX.Y.Z) or a full commit SHA"},
 		{"action branch ref", func(t *testing.T, root string) {
-			edit(t, root, "examples/github-actions/tokenhound.yml", "uses: aiagentpro/tokenhound/dist/github-action@v1.0.0", "uses: aiagentpro/tokenhound/dist/github-action@main")
+			edit(t, root, "examples/github-actions/tokenhound.yml", "uses: aiagentpro/tokenhound/dist/github-action@v1.0.1", "uses: aiagentpro/tokenhound/dist/github-action@main")
 		}, "github-action@main is not pinned"},
 		{"action old repository", func(t *testing.T, root string) {
-			edit(t, root, "examples/github-actions/tokenhound.yml", "uses: aiagentpro/tokenhound/dist/github-action@v1.0.0", "uses: "+oldActionRepo+"@v1.0.0")
+			edit(t, root, "examples/github-actions/tokenhound.yml", "uses: aiagentpro/tokenhound/dist/github-action@v1.0.1", "uses: "+oldActionRepo+"@v1.0.0")
 		}, "examples/github-actions/tokenhound.yml:26: " + oldActionRepo + " is not the Action"},
 	}
 	for _, c := range cases {

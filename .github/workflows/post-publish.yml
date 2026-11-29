@@ -47,6 +47,11 @@ concurrency:
 
 env:
   COSIGN_VERSION: v3.1.4
+  # sha256 of cosign-windows-amd64.exe in the COSIGN_VERSION release, from its
+  # cosign_checksums.txt (https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign_checksums.txt,
+  # fetched 2026-11-29). Bump it with COSIGN_VERSION, and with
+  # dist/github-action/scripts/install-cosign.sh (Story 4.30).
+  COSIGN_WINDOWS_AMD64_SHA256: cbe953787074611f1334cbf37dc1cf953995bb8c45398eb4fc7bb781d29c1f2a
   NODE_VERSION: "22"
   PYTHON_VERSION: "3.13"
   UV_VERSION: "0.13.6"
@@ -166,10 +171,32 @@ jobs:
         if: ${{ matrix.method == 'pipx' }}
         run: command -v pipx >/dev/null 2>&1 || python -m pip install --disable-pip-version-check "pipx==${PIPX_VERSION}"
       - name: Install cosign
-        if: ${{ matrix.channel == 'binaries' }}
+        if: ${{ matrix.channel == 'binaries' && (runner.os != 'Windows' || runner.arch != 'ARM64') }}
         uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
         with:
           cosign-release: ${{ env.COSIGN_VERSION }}
+      # cosign-installer stops with "unsupported architecture ARM64" on windows-11-arm.
+      # The cosign release has no windows-arm64 build, so the amd64 one (run under x64
+      # emulation) is downloaded and must match COSIGN_WINDOWS_AMD64_SHA256. Inline,
+      # not dist/github-action/scripts/install-cosign.sh: this job checks out the
+      # release tag, which may predate that script (Story 4.30).
+      - name: Install cosign (Windows ARM64, pinned sha256)
+        if: ${{ matrix.channel == 'binaries' && runner.os == 'Windows' && runner.arch == 'ARM64' }}
+        run: |
+          set -euo pipefail
+          dir="$RUNNER_TEMP/cosign-bin"
+          mkdir -p "$dir"
+          curl --proto '=https' --tlsv1.2 -fsSL --retry 3 -o "$dir/cosign.part" \
+            "https://github.com/sigstore/cosign/releases/download/${COSIGN_VERSION}/cosign-windows-amd64.exe"
+          got="$(sha256sum < "$dir/cosign.part" | awk '{ print tolower($1) }')"
+          if [ "$got" != "$COSIGN_WINDOWS_AMD64_SHA256" ]; then
+            rm -f "$dir/cosign.part"
+            echo "::error::cosign-windows-amd64.exe ${COSIGN_VERSION}: sha256 $got does not match the pinned checksum"
+            exit 1
+          fi
+          mv "$dir/cosign.part" "$dir/cosign.exe"
+          "$dir/cosign.exe" version
+          cygpath -w "$dir" >> "$GITHUB_PATH"
       - name: Homebrew on PATH (preinstalled on macOS and ubuntu x64; installed elsewhere)
         if: ${{ matrix.channel == 'homebrew' && matrix.os == 'linux' }}
         env:
@@ -181,6 +208,19 @@ jobs:
             bash "$RUNNER_TEMP/brew-install.sh"
           fi
           echo /home/linuxbrew/.linuxbrew/bin >> "$GITHUB_PATH"
+      # A user's `brew install` auto-updates Homebrew first; the runner image's brew can
+      # be too old for the cask (v1.0.0 on macos-15-intel: Homebrew 6.0.18 rejected the
+      # zap stanza, "wrong number of arguments"; after `brew update` the same cask
+      # installed). So the row updates brew explicitly, as a user's install would, and
+      # the install step keeps HOMEBREW_NO_AUTO_UPDATE so brew does not update twice.
+      - name: Update Homebrew (as a user's auto-updating brew does before an install)
+        if: ${{ matrix.channel == 'homebrew' }}
+        env:
+          HOMEBREW_NO_ANALYTICS: "1"
+          HOMEBREW_NO_ENV_HINTS: "1"
+        run: |
+          brew update || { sleep 15; brew update; }
+          brew --version
       - name: Scoop
         if: ${{ matrix.channel == 'scoop' }}
         shell: pwsh

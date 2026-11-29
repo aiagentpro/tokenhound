@@ -344,7 +344,8 @@ jobs:
   # checksums.txt keyless with this workflow's own identity, and runs the Action
   # against those files through the test-only signer-identity input and
   # TOKENHOUND_TEST_RELEASE_URL. A second run with the production identity must fail
-  # verification. The Windows leg found the checksum and CRLF bugs; macOS runs nightly.
+  # verification. The Windows leg found the checksum and CRLF bugs; macOS and Windows
+  # ARM run nightly.
   action-selftest:
     name: action selftest (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

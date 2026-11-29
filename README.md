@@ -212,7 +212,7 @@ everything else; the two work side by side.
 | Scoop | `scoop bucket add aiagentpro https://github.com/aiagentpro/scoop-bucket` then `scoop install tokenhound` | Windows; amd64 and arm64 |
 | Docker | `docker run --rm -v "$PWD:/src" ghcr.io/aiagentpro/tokenhound scan /src` | Linux; amd64 and arm64 |
 | Go | `go install github.com/aiagentpro/tokenhound/cmd/tokenhound@latest` | macOS, Linux and Windows; amd64 and arm64 |
-| GitHub Action | `uses: aiagentpro/tokenhound/dist/github-action@v1.0.0` | macOS, Linux and Windows; amd64 and arm64 |
+| GitHub Action | `uses: aiagentpro/tokenhound/dist/github-action@v1.0.1` | macOS, Linux and Windows; amd64 and arm64 |
 | Binaries | [Releases](https://github.com/aiagentpro/tokenhound/releases), with `checksums.txt` and its cosign bundle | macOS, Linux and Windows; amd64 and arm64 |
 <!-- install-matrix:end -->
 
@@ -258,7 +258,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           fetch-depth: 0
-      - uses: aiagentpro/tokenhound/dist/github-action@v1.0.0
+      - uses: aiagentpro/tokenhound/dist/github-action@v1.0.1
         with:
           new-only: true      # fail only on keys that are not in the baseline
 ```

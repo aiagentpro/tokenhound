@@ -162,12 +162,28 @@ that OS and arch) with `scripts/post-publish-install.sh`:
 | --- | --- |
 | npm | `npx --yes tokenhound@X.Y.Z` |
 | PyPI | `uvx --from tokenhound==X.Y.Z tokenhound` and `pipx run --spec tokenhound==X.Y.Z tokenhound` |
-| Homebrew | `brew install aiagentpro/tap/tokenhound` once the tap's cask is at `X.Y.Z` |
+| Homebrew | `brew update`, then `brew install aiagentpro/tap/tokenhound` once the tap's cask is at `X.Y.Z` |
 | Scoop | `scoop install aiagentpro/tokenhound` once the bucket's manifest is at `X.Y.Z` |
 | Docker | `docker run ghcr.io/aiagentpro/tokenhound:X.Y.Z` (linux amd64 and arm64) |
 | Go | `go install github.com/aiagentpro/tokenhound/cmd/tokenhound@vX.Y.Z` |
 | GitHub Action | `uses: ./dist/github-action` from the release tag checkout (the Action as users reference it, `aiagentpro/tokenhound/dist/github-action@vX.Y.Z`) with `version: X.Y.Z`; it verifies the release with cosign and sha256, and its installed binary is checked |
 | Binaries | the release archive, after `cosign verify-blob` of `checksums.txt` against the release workflow identity and the archive's sha256 (`gh attestation verify` joins in Story 5.16) |
+
+The Homebrew rows mirror a user's auto-updating Homebrew: the workflow runs
+`brew update` (analytics off) before the install, which then runs with
+`HOMEBREW_NO_AUTO_UPDATE=1` so brew does not update a second time. Without it the
+runner image's brew can be older than the cask needs (v1.0.0's `homebrew brew (macos
+amd64)` row: Homebrew 6.0.18 on `macos-15-intel` rejected the cask's `zap` stanza).
+
+On `windows-11-arm`, `sigstore/cosign-installer` has no ARM64 support (`ERROR:
+unsupported architecture ARM64`), so the Binaries row there downloads cosign's
+`cosign-windows-amd64.exe` for `COSIGN_VERSION` and checks it against
+`COSIGN_WINDOWS_AMD64_SHA256` in `post-publish.yml`, and the Action does the same with
+`dist/github-action/scripts/install-cosign.sh` (Story 4.30). A cosign bump changes the
+version and both pinned sha256 values together, each taken from that release's
+`cosign_checksums.txt`; `tests/action` fails when the three disagree. A release tag
+older than this fix keeps the broken Action, so its GitHub Action row on
+`windows-11-arm` fails until the next release (v1.0.0 is one).
 
 Each install then runs `tokenhound version --format json`, which must report `X.Y.Z`
 and the registry snapshot the tag embeds, and
@@ -277,7 +293,7 @@ Steps:
    install matrix and the registry contributor credits), then publishes npm, PyPI,
    Homebrew, Scoop, the Docker image and the MCP registry entry `1.0.0`. The GitHub
    Action ships in this repository and is used by path at the tag,
-   `uses: aiagentpro/tokenhound/dist/github-action@v1.0.0`: there is no separate
+   `uses: aiagentpro/tokenhound/dist/github-action@v1.0.1`: there is no separate
    action repository and no `v1` action tag to cut.
 5. Merge `main` back into `dev`.
 6. Watch the [post-publish install check](#post-publish-install-check) for `v1.0.0`:

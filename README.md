@@ -13,7 +13,7 @@
   <a href="https://github.com/aiagentpro/tokenhound/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/aiagentpro/tokenhound/actions/workflows/ci.yml/badge.svg"></a>
   <a href="LICENSE"><img alt="Licence: Apache-2.0" src="https://img.shields.io/badge/licence-Apache--2.0-blue.svg"></a>
   <a href="https://www.npmjs.com/package/tokenhound"><img alt="npm downloads" src="https://img.shields.io/npm/dm/tokenhound?label=npm"></a>
-  <a href="https://pypi.org/project/tokenhound/"><img alt="PyPI downloads" src="https://img.shields.io/pypi/dm/tokenhound?label=PyPI"></a>
+  <a href="https://pypi.org/project/tokenhound/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/tokenhound?label=PyPI"></a>
   <a href="https://pkg.go.dev/github.com/aiagentpro/tokenhound/pkg/tokenhound"><img alt="Go Reference" src="https://pkg.go.dev/badge/github.com/aiagentpro/tokenhound/pkg/tokenhound.svg"></a>
   <a href="https://github.com/aiagentpro/tokenhound/discussions"><img alt="Discussions" src="https://img.shields.io/github/discussions/aiagentpro/tokenhound"></a>
 </p>

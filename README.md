@@ -16,6 +16,7 @@
   <a href="https://pypi.org/project/tokenhound/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/tokenhound?label=PyPI"></a>
   <a href="https://pkg.go.dev/github.com/aiagentpro/tokenhound/pkg/tokenhound"><img alt="Go Reference" src="https://pkg.go.dev/badge/github.com/aiagentpro/tokenhound/pkg/tokenhound.svg"></a>
   <a href="https://github.com/aiagentpro/tokenhound/discussions"><img alt="Discussions" src="https://img.shields.io/github/discussions/aiagentpro/tokenhound"></a>
+  <a href="https://glama.ai/mcp/servers/aiagentpro/tokenhound"><img alt="Glama MCP server score" src="https://glama.ai/mcp/servers/aiagentpro/tokenhound/badges/score.svg"></a>
 </p>
 <!-- badges:end -->
 

@@ -155,6 +155,23 @@ func TestPendingBadgeIsHidden(t *testing.T) {
 	}
 }
 
+// The Glama badge is the backlink awesome-mcp-servers checks before it lists a server.
+func TestGlamaBadgeEndsTheRow(t *testing.T) {
+	root := copyRepo(t)
+	if code, out := call(root); code != 0 {
+		t.Fatalf("exit %d: %s", code, out)
+	}
+	s := read(t, root, readmeFile)
+	want := `<a href="https://glama.ai/mcp/servers/aiagentpro/tokenhound"><img alt="Glama MCP server score" src="https://glama.ai/mcp/servers/aiagentpro/tokenhound/badges/score.svg"></a>`
+	i := strings.Index(s, want)
+	if i < 0 {
+		t.Fatal("Glama badge missing")
+	}
+	if i < strings.Index(s, `alt="Discussions"`) || i > strings.Index(s, "<!-- badges:end -->") {
+		t.Fatal("the Glama badge is not last in the badge row")
+	}
+}
+
 func TestBadInputWritesNothing(t *testing.T) {
 	cases := map[string]struct{ file, old, new, want string }{
 		"unknown badge id":     {badgesFile, "id: openssf-scorecard", "id: codecov", `id "codecov" has no place`},

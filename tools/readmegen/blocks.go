@@ -78,7 +78,7 @@ var badgeRow = []fixedBadge{
 	{ext: "openssf-best-practices"},
 	{alt: "Licence: Apache-2.0", src: "https://img.shields.io/badge/licence-Apache--2.0-blue.svg", link: "LICENSE"},
 	{alt: "npm downloads", src: "https://img.shields.io/npm/dm/tokenhound?label=npm", link: "https://www.npmjs.com/package/tokenhound"},
-	{alt: "PyPI downloads", src: "https://img.shields.io/pypi/dm/tokenhound?label=PyPI", link: "https://pypi.org/project/tokenhound/"},
+	{alt: "PyPI version", src: "https://img.shields.io/pypi/v/tokenhound?label=PyPI", link: "https://pypi.org/project/tokenhound/"},
 	{alt: "Go Reference", src: "https://pkg.go.dev/badge/github.com/aiagentpro/tokenhound/pkg/tokenhound.svg", link: "https://pkg.go.dev/github.com/aiagentpro/tokenhound/pkg/tokenhound"},
 	{alt: "Discussions", src: "https://img.shields.io/github/discussions/aiagentpro/tokenhound", link: "https://github.com/aiagentpro/tokenhound/discussions"},
 }

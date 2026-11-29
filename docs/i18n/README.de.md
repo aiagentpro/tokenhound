@@ -13,7 +13,7 @@
   <a href="https://scorecard.dev/viewer/?uri=github.com/aiagentpro/tokenhound"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/aiagentpro/tokenhound/badge"></a>
   <a href="../../LICENSE"><img alt="Lizenz: Apache-2.0" src="https://img.shields.io/badge/licence-Apache--2.0-blue.svg"></a>
   <a href="https://www.npmjs.com/package/tokenhound"><img alt="npm-Downloads" src="https://img.shields.io/npm/dm/tokenhound?label=npm"></a>
-  <a href="https://pypi.org/project/tokenhound/"><img alt="PyPI-Downloads" src="https://img.shields.io/pypi/dm/tokenhound?label=PyPI"></a>
+  <a href="https://pypi.org/project/tokenhound/"><img alt="PyPI" src="https://img.shields.io/pypi/v/tokenhound?label=PyPI"></a>
   <a href="https://pkg.go.dev/github.com/aiagentpro/tokenhound/pkg/tokenhound"><img alt="Go Reference" src="https://pkg.go.dev/badge/github.com/aiagentpro/tokenhound/pkg/tokenhound.svg"></a>
   <a href="https://github.com/aiagentpro/tokenhound/discussions"><img alt="Discussions" src="https://img.shields.io/github/discussions/aiagentpro/tokenhound"></a>
 </p>

@@ -7,10 +7,10 @@ package verify
 
 import (
 	"context"
-	"net/http"
 	"testing"
 	"time"
 
+	"github.com/aiagentpro/tokenhound/internal/netx/netxtest"
 	"github.com/aiagentpro/tokenhound/pkg/model"
 )
 
@@ -20,12 +20,7 @@ func TestLiveDeadlineCutsHangingCall(t *testing.T) {
 	reg := embeddedReg(t)
 	release := make(chan struct{})
 	defer close(release)
-	hang := func(w http.ResponseWriter, r *http.Request) {
-		select {
-		case <-release:
-		case <-r.Context().Done():
-		}
-	}
+	hang := netxtest.Hang(release)
 	start := time.Now()
 	h := newHarness(t, reg, hang, func(o *Options) {
 		o.Timeout = 30 * time.Second

@@ -532,16 +532,12 @@ func TestWrongHostCertificate(t *testing.T) {
 	wantCode(t, err, CodeTLS)
 }
 
-// blockingHandler blocks until the request is done or the test ends.
+// blockingHandler blocks until the request is done or the test ends, and never
+// sends a response (netxtest.Hang).
 func blockingHandler(t *testing.T) http.Handler {
 	done := make(chan struct{})
 	t.Cleanup(func() { close(done) })
-	return http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
-		select {
-		case <-r.Context().Done():
-		case <-done:
-		}
-	})
+	return netxtest.Hang(done)
 }
 
 func TestTimeout(t *testing.T) {

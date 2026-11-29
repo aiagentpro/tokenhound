@@ -45,12 +45,7 @@ func TestLiveOpenAIMatrix(t *testing.T) {
 		{"unexpected", status(500), nil, model.StatusUnknown, ReasonUnexpectedResponse, false},
 		{"forbidden is not in dead_when", status(403), nil, model.StatusUnknown, ReasonUnexpectedResponse, false},
 		{"redirect", status(302, "Location", "https://evil.example.com/"), nil, model.StatusUnknown, ReasonRedirect, false},
-		{"timeout", func(w http.ResponseWriter, r *http.Request) {
-			select {
-			case <-r.Context().Done():
-			case <-time.After(5 * time.Second):
-			}
-		}, func(o *Options) { o.Timeout = 150 * time.Millisecond }, model.StatusUnknown, ReasonTimeout, false},
+		{"timeout", netxtest.Hang(nil), func(o *Options) { o.Timeout = 150 * time.Millisecond }, model.StatusUnknown, ReasonTimeout, false},
 	}
 	for _, tc := range rows {
 		t.Run(tc.name, func(t *testing.T) {

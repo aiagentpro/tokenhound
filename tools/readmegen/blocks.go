@@ -81,6 +81,7 @@ var badgeRow = []fixedBadge{
 	{alt: "PyPI version", src: "https://img.shields.io/pypi/v/tokenhound?label=PyPI", link: "https://pypi.org/project/tokenhound/"},
 	{alt: "Go Reference", src: "https://pkg.go.dev/badge/github.com/aiagentpro/tokenhound/pkg/tokenhound.svg", link: "https://pkg.go.dev/github.com/aiagentpro/tokenhound/pkg/tokenhound"},
 	{alt: "Discussions", src: "https://img.shields.io/github/discussions/aiagentpro/tokenhound", link: "https://github.com/aiagentpro/tokenhound/discussions"},
+	{alt: "Glama MCP server score", src: "https://glama.ai/mcp/servers/aiagentpro/tokenhound/badges/score.svg", link: "https://glama.ai/mcp/servers/aiagentpro/tokenhound"},
 }
 
 // badgeStatuses are the statuses badges.yaml may use; only pending hides a badge.

@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -448,6 +449,40 @@ func TestResultCommand(t *testing.T) {
 		if code := run(bad, &out, &errOut); code != 2 {
 			t.Errorf("%v: code = %d", bad, code)
 		}
+	}
+}
+
+// TestLoadResultsLatestAttempt: after `gh run rerun --failed`, the report sees a
+// leg's result from every attempt and must use the highest one, whatever the file
+// order (issue #72: attempt 2 passed but the report used attempt 1).
+func TestLoadResultsLatestAttempt(t *testing.T) {
+	dir := t.TempDir()
+	write := func(sub string, attempt int, status string) {
+		t.Helper()
+		file := filepath.Join(dir, sub, "result.json")
+		args := []string{"result", "-o", file, "-channel", "pypi", "-method", "uvx", "-os", "macos", "-arch", "amd64",
+			"-version", "1.0.1", "-status", status, "-attempt", strconv.Itoa(attempt)}
+		if status == StatusFail {
+			args = append(args, "-step", "history-scan", "-reason", "exited 1")
+		}
+		var out, errOut bytes.Buffer
+		if code := run(args, &out, &errOut); code != 0 {
+			t.Fatalf("code = %d %s", code, errOut.String())
+		}
+	}
+	// File order must not matter: "a10" sorts before "a2", and "z" after everything.
+	write("post-publish-1.0.1-pypi-uvx-macos-amd64-a10", 10, StatusPass)
+	write("post-publish-1.0.1-pypi-uvx-macos-amd64-a2", 2, StatusFail)
+	write("post-publish-1.0.1-pypi-uvx-macos-amd64-a1", 1, StatusFail)
+	write("z-legacy-without-attempt", 0, StatusFail)
+	got := loadResults(dir)["pypi/uvx/macos/amd64"]
+	if got.Status != StatusPass || got.Attempt != 10 {
+		t.Errorf("result = %+v, want attempt 10 pass", got)
+	}
+	var out, errOut bytes.Buffer
+	if code := run([]string{"result", "-o", filepath.Join(dir, "x.json"), "-channel", "npm", "-method", "npx", "-os", "linux", "-arch", "amd64",
+		"-version", "1.0.0", "-status", "pass", "-attempt", "-1"}, &out, &errOut); code != 2 {
+		t.Errorf("negative attempt: code = %d", code)
 	}
 }
 

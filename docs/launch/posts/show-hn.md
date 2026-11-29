@@ -4,27 +4,40 @@
 
 # Show HN draft
 
-**Title:** TokenHound: find leaked AI keys in your repos and in the files your coding agents write
+**Title:** Show HN: TokenHound, find the AI API keys your coding agents left behind
 **URL:** https://github.com/aiagentpro/tokenhound
 
-## Text
+<!-- Submit the title and URL. Then post the text under "First comment" straight away as
+the first comment (HN shows no text for a URL submission). HN comments are plain text: no
+Markdown, links become clickable on their own, and lines indented by two spaces show as code. -->
 
-100.00% recall on 1,047 planted AI keys, against 87.01% for gitleaks and TruffleHog combined, and 416 of 416 keys found in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall. TokenHound's precision is 96.41%, below TruffleHog's 98.21%: it raises more false alarms (39 against 8). Method: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/METHOD.md; raw results: https://github.com/aiagentpro/agent-leak-benchmark/blob/main/results/2026-11-19/summary.json.
+## First comment
 
-Coding agents copy API keys into places nobody reviews: Claude Code's "don't ask
-again" allowlist stores the whole approved command, `curl` header and all; MCP
-configs hold keys in `env` sections; transcripts and shell history keep what was typed.
-TokenHound scans those files and your repository and its history, checks which keys
-are live with one read-only call per provider, and shows what each live key could
-cost per day, with keys only ever shown redacted.
+20 kinds of files hold the AI API keys that coding agents and their tools leave behind (agent configs, MCP configs, transcripts, shell history, dotenv files), and most secret scanners only look at your repository. TokenHound is an open source (Apache-2.0) CLI that finds those keys, tells you which ones still work, and blocks new live and high-confidence keys before Claude Code writes or runs them.
 
-Try it: `npx tokenhound` (or `uvx tokenhound`). `npx tokenhound fix <finding-id>`
-shows the revoke link and the files to clean. `npx tokenhound hook install
---claude-code` adds the agent hook. The Claude Code hook blocks live and high-confidence keys in Bash commands, file writes, edits and MCP calls before they run, and keeps a blocked command out of the "don't ask again" allowlist. It does not see keys pasted into a prompt or keys the agent reads into its context.
+Why: agents copy keys into files nobody reviews. Claude Code's "don't ask again" allowlist stores the whole approved command, so a curl with an Authorization header keeps the key in ~/.claude. MCP configs hold keys in env sections. Session transcripts and shell history keep whatever was typed or printed. Most secret scanners look at your repository; these files sit in your home directory.
 
-It covers 26 providers and 20 places keys hide (agent configs, transcripts, shell history, dotenv files) today; the
-registry is YAML, and adding a provider takes a pull request. Feedback on the
-benchmark method is very welcome, especially from gitleaks and TruffleHog users.
+What it does:
+
+- scans those files plus your repo and, with --history, its git history, for keys of 26 providers
+- checks whether a key is live with one read-only call to its own provider (for example listing models), for the providers that offer such a call; keys are only ever printed redacted
+- puts a rough worst-case dollars-per-day figure on each live key (rate limit times list price; the price tables are order-of-magnitude estimates, see docs/spend.md) and grades each repo and machine A to F
+- `tokenhound fix <id>` gives the revoke link and every file that still holds the key
+- a Claude Code PreToolUse hook blocks live and high-confidence keys in Bash commands, file writes and MCP calls; there are also git pre-commit and pre-push hooks and a GitHub Action
+
+Try it (no account, no telemetry; the only network calls are the verification calls, and --no-verify turns those off):
+
+  npx tokenhound
+  uvx tokenhound
+  npx tokenhound hook install --claude-code --command "npx tokenhound"
+
+Homebrew, Scoop, Docker, go install and signed binaries are in the README.
+
+Limits: the hook does not see keys pasted into a prompt or keys the agent reads into its context, and only part of the providers support the live check; the rest are reported as not verified.
+
+Benchmark, with its caveat: on 1,047 planted AI keys TokenHound found 100.00%, against 87.01% for gitleaks and TruffleHog combined, and 416 of 416 keys in coding agent files. The corpus is generated from TokenHound's own registry patterns, which favours TokenHound's recall. Its precision is lower than TruffleHog's (96.41% against 98.21%; 39 false alarms against 8). Method: https://github.com/aiagentpro/tokenhound/blob/main/benchmark/METHOD.md and raw results: https://github.com/aiagentpro/tokenhound/blob/main/benchmark/results/2026-11-19/summary.json
+
+I'd like feedback on false positives, on the benchmark method (especially from gitleaks and TruffleHog users), and on which providers or agent files to add next. The provider registry is YAML, so a new provider is one pull request.
 
 ![Demo: 2 live keys, $29,227.68 a day at risk, grade F](../share-card.png)
 

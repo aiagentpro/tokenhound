@@ -34,15 +34,15 @@ links to them, and holds the Reddit and Discord texts that have no file of their
 | Step | Who | How |
 | --- | --- | --- |
 | Hacker News account and profile | You | See [Hacker News](#hacker-news) below. |
-| Email the HN moderators about the new-account limit | You | Text in [Hacker News](#hacker-news). |
+| Start taking part on HN (Show HN comes later) | You | See [Hacker News](#hacker-news). |
 | Same short bio everywhere | You (or Claude through the GitHub CLI, if you approve) | Use the bio in [Profile bio](#profile-bio) on GitHub, HN, Reddit and X. |
 | Submit the awesome-claude-code form | You | Text in [pr-awesome-claude-code.md](pr-awesome-claude-code.md). |
 | Optional: record the README demo with throwaway real keys | You | [README-recording.md](../../media/README-recording.md). |
 
 ## Schedule
 
-The day numbers count from the first posting day. Hacker News moves to whichever day the
-moderators (or the account's age) allow; everything else does not wait for it.
+The day numbers count from the first posting day. Hacker News comes last, once the account
+has taken part for a while; everything else does not wait for it.
 
 | Day | You post | Claude does |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ moderators (or the account's age) allow; everything else does not wait for it.
 | Day three | r/netsec (the write-up link), dev.to article | Same |
 | Day four | r/golang | Same |
 | Day five | r/devops or r/cybersecurity | Same, plus the first growth report |
-| When HN allows it | Show HN | Drafts replies live while you answer |
+| After about two weeks on HN | Show HN | Drafts replies live while you answer |
 | The week after | Product Hunt (optional) | Listing batch two, a patch release with the fixes people asked for |
 
 ## Profile bio
@@ -77,19 +77,17 @@ Happy to talk about agent security, guardrails and open source tooling.
 2. Click your user name (top right), paste the bio above into **about**, put your email
    in **email** (only HN admins see it), and press **update**.
 
-**New-account limit.** HN limits what new accounts can submit, as a measure against spam. Do not work
-around it. Two honest routes, and the first is usually fastest:
+**New-account limit.** HN has temporarily stopped Show HN posts from new accounts (it
+shows an "Update re Show HNs" page) because of a flood of submissions from people new to
+the site. Do not work around it: no second account, and no posting the repository as an
+ordinary link instead. Become a regular member first:
 
-1. Email **hn@ycombinator.com** from your own address:
-
-   ```text
-   Subject: Show HN from a new account
-
-   Hi, I'm the maintainer of TokenHound (https://github.com/aiagentpro/tokenhound), an open source Apache-2.0 CLI that finds AI API keys left in coding agent files. I created the account aiagentpro to post a Show HN, and the submission is restricted for new accounts. Could you let me post it, or tell me what I should do first? Thanks.
-   ```
-
-2. Use the account normally for a few days: read, and leave a few genuinely useful
-   comments on threads about AI coding tools or security.
+1. Read the pages HN links on that screen: https://news.ycombinator.com/newsguidelines.html,
+   https://news.ycombinator.com/newswelcome.html and https://news.ycombinator.com/showhn.html.
+2. For about two weeks, read daily, upvote what you find useful, and leave a few
+   thoughtful comments on threads you know about (AI coding agents, Claude Code,
+   security, Go). Real answers, no links to TokenHound unless someone asks directly.
+3. Then post the Show HN as below. Everything else in this plan goes ahead without it.
 
 **Posting**
 

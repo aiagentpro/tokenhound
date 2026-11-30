@@ -133,6 +133,9 @@ func TestBenchmarkBlockIsLeftAlone(t *testing.T) {
 
 func TestPendingBadgeIsHidden(t *testing.T) {
 	root := copyRepo(t)
+	// Start with both OpenSSF badges pending, whatever the live data says.
+	edit(t, root, badgesFile, "project_id: github.com/aiagentpro/tokenhound\n    status: published",
+		"project_id: github.com/aiagentpro/tokenhound\n    status: pending")
 	if code, out := call(root); code != 0 {
 		t.Fatalf("exit %d: %s", code, out)
 	}

@@ -11,6 +11,7 @@
 <p align="center">
   <a href="https://github.com/aiagentpro/tokenhound/releases/latest"><img alt="Release" src="https://img.shields.io/github/v/release/aiagentpro/tokenhound?sort=semver"></a>
   <a href="https://github.com/aiagentpro/tokenhound/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/aiagentpro/tokenhound/actions/workflows/ci.yml/badge.svg"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/aiagentpro/tokenhound"><img alt="OpenSSF Scorecard" src="https://api.scorecard.dev/projects/github.com/aiagentpro/tokenhound/badge"></a>
   <a href="LICENSE"><img alt="Licence: Apache-2.0" src="https://img.shields.io/badge/licence-Apache--2.0-blue.svg"></a>
   <a href="https://www.npmjs.com/package/tokenhound"><img alt="npm downloads" src="https://img.shields.io/npm/dm/tokenhound?label=npm"></a>
   <a href="https://pypi.org/project/tokenhound/"><img alt="PyPI version" src="https://img.shields.io/pypi/v/tokenhound?label=PyPI"></a>

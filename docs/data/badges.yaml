@@ -15,6 +15,6 @@ badges:
     # Published by .github/workflows/scorecard.yml once the repository is public.
     # Change status to published after the first run shows a score at the link.
     project_id: github.com/aiagentpro/tokenhound
-    status: pending
+    status: published
     url: https://api.scorecard.dev/projects/github.com/aiagentpro/tokenhound/badge
     link: https://scorecard.dev/viewer/?uri=github.com/aiagentpro/tokenhound
